@@ -10,6 +10,8 @@ import {
   CARD_H,
   CARD_W,
   DM,
+  arcPathD,
+  opFontFamily,
   Op,
   SERIF,
   drawOps,
@@ -257,6 +259,7 @@ export function ShareCardModal({
         document.fonts.load(`800 40px ${DM}`),
         document.fonts.load(`500 20px ${DM}`),
         document.fonts.load(`40px ${SERIF}`),
+        document.fonts.load("400 100px Anton"),
       ]);
     } catch {
       // fall back to system fonts
@@ -495,6 +498,57 @@ function SceneView({ ops }: { ops: Op[] }) {
   return (
     <div style={{ width: CARD_W, height: CARD_H, position: "relative", background: "#121212" }}>
       {ops.map((op, i) => {
+        if (op.t === "rect" && op.dash) {
+          const sw = op.strokeWidth ?? 1;
+          const h = sw / 2;
+          const rad = Array.isArray(op.r) ? op.r[0] : op.r ?? 0;
+          return (
+            <svg
+              key={i}
+              width={op.w}
+              height={op.h}
+              style={{
+                position: "absolute", left: op.x, top: op.y, overflow: "visible",
+                ...(op.rot ? { transform: `rotate(${op.rot}deg)`, transformOrigin: `${op.pivot![0] - op.x}px ${op.pivot![1] - op.y}px` } : {}),
+              }}
+            >
+              <rect
+                x={h} y={h} width={op.w - sw} height={op.h - sw} rx={Math.max(0, rad - h)}
+                fill={op.fill} stroke={op.stroke ?? "none"} strokeWidth={sw} strokeDasharray={op.dash.join(" ")}
+              />
+            </svg>
+          );
+        }
+        if (op.t === "path" || op.t === "arc") {
+          const common = { position: "absolute", left: 0, top: 0, overflow: "visible", pointerEvents: "none" } as const;
+          if (op.t === "path") {
+            const pts = op.points.map((p) => p.join(",")).join(" ");
+            return (
+              <svg key={i} width={CARD_W} height={CARD_H} style={common}>
+                <polygon
+                  points={pts}
+                  fill={op.fill ?? "none"}
+                  stroke={op.stroke ?? "none"}
+                  strokeWidth={op.strokeWidth ?? 1}
+                  strokeLinejoin="round"
+                  strokeDasharray={op.dash?.join(" ")}
+                  transform={op.rot ? `rotate(${op.rot} ${op.pivot![0]} ${op.pivot![1]})` : undefined}
+                />
+              </svg>
+            );
+          }
+          return (
+            <svg key={i} width={CARD_W} height={CARD_H} style={common}>
+              <path
+                d={arcPathD(op.cx, op.cy, op.r, op.thickness, op.start, op.end)}
+                fill="none"
+                stroke={op.color}
+                strokeWidth={op.thickness}
+                strokeLinecap={op.cap ?? "butt"}
+              />
+            </svg>
+          );
+        }
         if (op.t === "rect") {
           const r = Array.isArray(op.r) ? op.r.map((n) => `${n}px`).join(" ") : op.r ? `${op.r}px` : 0;
           const meshBg = op.mesh
@@ -510,7 +564,7 @@ function SceneView({ ops }: { ops: Op[] }) {
               key={i}
               style={{
                 position: "absolute", left: op.x, top: op.y, width: op.w, height: op.h, background, borderRadius: r,
-                ...(op.stroke ? { boxShadow: `inset 0 0 0 1px ${op.stroke}` } : {}),
+                ...(op.stroke ? { boxShadow: `inset 0 0 0 ${op.strokeWidth ?? 1}px ${op.stroke}` } : {}),
                 ...(op.rot ? { transform: `rotate(${op.rot}deg)`, transformOrigin: `${op.pivot![0] - op.x}px ${op.pivot![1] - op.y}px` } : {}),
               }}
             />
@@ -520,7 +574,10 @@ function SceneView({ ops }: { ops: Op[] }) {
           return (
             <div
               key={i}
-              style={{ position: "absolute", left: op.x, top: op.y, width: op.d, height: op.d, borderRadius: "50%", background: op.fill }}
+              style={{
+                position: "absolute", left: op.x, top: op.y, width: op.d, height: op.d, borderRadius: "50%", background: op.fill,
+                ...(op.stroke ? { boxSizing: "border-box", border: `${op.strokeWidth ?? 1}px solid ${op.stroke}` } : {}),
+              }}
             />
           );
         }
@@ -553,10 +610,10 @@ function SceneView({ ops }: { ops: Op[] }) {
               top: op.top,
               width: op.align === "right" || op.align === "center" ? op.w : undefined,
               textAlign: op.align === "right" ? "right" : op.align === "center" ? "center" : "left",
-              fontFamily: op.serif ? SERIF : DM,
+              fontFamily: opFontFamily(op),
               fontSize: op.size,
               lineHeight: `${op.lh}px`,
-              fontWeight: op.weight,
+              fontWeight: op.font === "anton" ? 400 : op.weight,
               letterSpacing: op.ls ?? 0,
               color: op.color,
               whiteSpace: "nowrap",

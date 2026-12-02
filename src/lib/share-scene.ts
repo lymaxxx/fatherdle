@@ -10,6 +10,38 @@ export const CARD_W = 1080;
 export const CARD_H = 1350;
 export const DM = '"Spline Sans", system-ui, sans-serif';
 export const SERIF = '"Instrument Serif", Georgia, serif';
+export const ANTON = 'Anton, Impact, sans-serif';
+
+export type FontKey = "anton" | "spline";
+
+/** CSS font-family for a text op (`font` wins over the legacy `serif` flag). */
+export function opFontFamily(op: { font?: FontKey; serif?: boolean }): string {
+  if (op.font === "anton") return ANTON;
+  if (op.font === "spline") return DM;
+  return op.serif ? SERIF : DM;
+}
+
+/**
+ * Centre-line path of an arc ring, for stroking with lineWidth = thickness (SVG preview).
+ * `start`/`end` are fractions of a turn, 0 = 12 o'clock, clockwise. `r` is the OUTER radius.
+ */
+export function arcPathD(cx: number, cy: number, r: number, thickness: number, start: number, end: number): string {
+  const rr = r - thickness / 2;
+  const pt = (f: number) => {
+    const a = -Math.PI / 2 + 2 * Math.PI * f;
+    return [cx + rr * Math.cos(a), cy + rr * Math.sin(a)] as const;
+  };
+  const sweep = Math.max(0, Math.min(1, end - start));
+  if (sweep <= 0) return "";
+  if (sweep >= 0.9999) {
+    const [x0, y0] = pt(start);
+    const [x1, y1] = pt(start + 0.5);
+    return `M ${x0} ${y0} A ${rr} ${rr} 0 1 1 ${x1} ${y1} A ${rr} ${rr} 0 1 1 ${x0} ${y0}`;
+  }
+  const [x0, y0] = pt(start);
+  const [x1, y1] = pt(start + sweep);
+  return `M ${x0} ${y0} A ${rr} ${rr} 0 ${sweep > 0.5 ? 1 : 0} 1 ${x1} ${y1}`;
+}
 
 export type Op =
   | {
@@ -20,14 +52,37 @@ export type Op =
       h: number;
       fill: string;
       r?: number | [number, number, number, number];
-      stroke?: string; // 1px hairline just inside the edge
+      stroke?: string; // hairline just inside the edge (strokeWidth, default 1)
+      strokeWidth?: number;
+      dash?: [number, number]; // dashed stroke; with fill "transparent" this is an outline only
       grad?: [string, string]; // left-to-right gradient, overrides fill
       halo?: [string, string]; // centred edge-halo radial gradient: core colour, edge colour
       mesh?: string[]; // 3x3 mesh gradient (9 colours, row-major), drawn over `fill`
       rot?: number; // degrees, about `pivot`
       pivot?: [number, number];
     }
-  | { t: "circle"; x: number; y: number; d: number; fill: string }
+  | { t: "circle"; x: number; y: number; d: number; fill: string; stroke?: string; strokeWidth?: number }
+  | {
+      t: "path"; // closed polygon
+      points: [number, number][];
+      fill?: string;
+      stroke?: string;
+      strokeWidth?: number;
+      dash?: [number, number];
+      rot?: number;
+      pivot?: [number, number];
+    }
+  | {
+      t: "arc"; // ring segment; r is the outer radius
+      cx: number;
+      cy: number;
+      r: number;
+      thickness: number;
+      start: number; // fraction 0..1, 0 = 12 o'clock, clockwise
+      end: number;
+      color: string;
+      cap?: "round" | "butt";
+    }
   | {
       t: "text";
       x: number;
@@ -38,6 +93,7 @@ export type Op =
       weight: number;
       color: string;
       serif?: boolean;
+      font?: FontKey;
       ls?: number;
       align?: "left" | "right" | "center";
       w?: number; // box width for right/centre-aligned text
@@ -784,7 +840,7 @@ function drawMesh(ctx: CanvasRenderingContext2D, op: Extract<Op, { t: "rect" }>)
 export function drawOps(ctx: CanvasRenderingContext2D, ops: Op[]) {
   ctx.textBaseline = "middle";
   for (const op of ops) {
-    const rot = (op.t === "rect" || op.t === "text") && op.rot ? op : null;
+    const rot = (op.t === "rect" || op.t === "text" || op.t === "path") && op.rot ? op : null;
     if (rot) {
       ctx.save();
       ctx.translate(rot.pivot![0], rot.pivot![1]);
@@ -815,22 +871,65 @@ export function drawOps(ctx: CanvasRenderingContext2D, ops: Op[]) {
       roundedRect(ctx, op);
       if (op.mesh) drawMesh(ctx, op);
       if (op.stroke) {
+        const sw = op.strokeWidth ?? 1;
+        const h = sw / 2;
         ctx.strokeStyle = op.stroke;
-        ctx.lineWidth = 1;
+        ctx.lineWidth = sw;
+        if (op.dash) ctx.setLineDash(op.dash);
         ctx.beginPath();
-        if (op.r === undefined) ctx.rect(op.x + 0.5, op.y + 0.5, op.w - 1, op.h - 1);
-        else ctx.roundRect(op.x + 0.5, op.y + 0.5, op.w - 1, op.h - 1, op.r);
+        if (op.r === undefined) ctx.rect(op.x + h, op.y + h, op.w - sw, op.h - sw);
+        else if (Array.isArray(op.r)) ctx.roundRect(op.x + h, op.y + h, op.w - sw, op.h - sw, op.r.map((n) => Math.max(0, n - h)));
+        else ctx.roundRect(op.x + h, op.y + h, op.w - sw, op.h - sw, Math.max(0, op.r - h));
         ctx.stroke();
+        if (op.dash) ctx.setLineDash([]);
       }
     } else if (op.t === "circle") {
       ctx.fillStyle = op.fill;
       ctx.beginPath();
       ctx.arc(op.x + op.d / 2, op.y + op.d / 2, op.d / 2, 0, Math.PI * 2);
       ctx.fill();
+      if (op.stroke) {
+        const sw = op.strokeWidth ?? 1;
+        ctx.strokeStyle = op.stroke;
+        ctx.lineWidth = sw;
+        ctx.beginPath();
+        ctx.arc(op.x + op.d / 2, op.y + op.d / 2, Math.max(0, op.d / 2 - sw / 2), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (op.t === "path") {
+      if (op.points.length > 1) {
+        ctx.beginPath();
+        op.points.forEach(([px, py], k) => (k === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+        ctx.closePath();
+        if (op.fill) {
+          ctx.fillStyle = op.fill;
+          ctx.fill();
+        }
+        if (op.stroke) {
+          ctx.strokeStyle = op.stroke;
+          ctx.lineWidth = op.strokeWidth ?? 1;
+          ctx.lineJoin = "round";
+          if (op.dash) ctx.setLineDash(op.dash);
+          ctx.stroke();
+          if (op.dash) ctx.setLineDash([]);
+        }
+      }
+    } else if (op.t === "arc") {
+      const sweep = Math.max(0, Math.min(1, op.end - op.start));
+      if (sweep > 0) {
+        const a0 = -Math.PI / 2 + 2 * Math.PI * op.start;
+        ctx.strokeStyle = op.color;
+        ctx.lineWidth = op.thickness;
+        ctx.lineCap = op.cap ?? "butt";
+        ctx.beginPath();
+        ctx.arc(op.cx, op.cy, op.r - op.thickness / 2, a0, a0 + 2 * Math.PI * sweep);
+        ctx.stroke();
+        ctx.lineCap = "butt";
+      }
     } else if (op.t === "text") {
       ctx.fillStyle = op.color;
       ctx.letterSpacing = `${op.ls ?? 0}px`;
-      ctx.font = `${op.weight} ${op.size}px ${op.serif ? SERIF : DM}`;
+      ctx.font = `${op.font === "anton" ? 400 : op.weight} ${op.size}px ${opFontFamily(op)}`;
       if (op.align === "right") {
         ctx.textAlign = "right";
         ctx.fillText(op.text, op.x + (op.w ?? 0), op.top + op.lh / 2);
