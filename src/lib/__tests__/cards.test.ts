@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { GameSlug, Player, Submission } from "../types";
+import { calculateLeagueStandings } from "../analytics/engine";
+import { resolveDatePeriod } from "../analytics/dates";
 import {
   buildGameCard,
   buildLeagueCard,
@@ -118,7 +120,7 @@ describe("today card", () => {
     const card = buildTodayCard(input([]), { playerId: "a" });
     expect(card.state).toBe("empty");
     expect(card.verdict).toBeNull();
-    expect(card.sentence).toBe("16 games open · first result takes the lead.");
+    expect(card.sentence).toBe("16 games open. First result takes the lead.");
   });
 
   it("number in the sentence is not repeated in the badge", () => {
@@ -198,5 +200,64 @@ describe("league + game cards", () => {
   it("special slot is removed below 5 results", () => {
     const subs = [sub("a", "maptap", "2026-11-17", 900), sub("b", "maptap", "2026-11-17", 800)];
     expect(buildGameCard(input(subs), { slug: "maptap" }).special).toBeNull();
+  });
+});
+
+describe("today day standings match the engine (League tab 'Today')", () => {
+  // Alex plays alone in four games (pending, 0 points) and is 2nd in two qualified games;
+  // Maya and Sam play the qualified games. The day table must follow the engine, not raw placements.
+  const subs: Submission[] = [
+    sub("a", "wordle", TODAY, 4),
+    sub("b", "wordle", TODAY, 3),
+    sub("c", "wordle", TODAY, 5),
+    sub("a", "maptap", TODAY, 800),
+    sub("b", "maptap", TODAY, 900),
+    sub("c", "maptap", TODAY, 700),
+    // Solo wins: pending games, no points
+    sub("a", "krillion", TODAY, 500),
+    sub("a", "noillirk", TODAY, 500),
+    sub("a", "huedle", TODAY, 10),
+    sub("a", "flagcognito", TODAY, 2000),
+  ];
+
+  it("place, points and games won equal calculateLeagueStandings for the day", () => {
+    const engine = calculateLeagueStandings(resolveDatePeriod("custom", TODAY, TODAY, TODAY), subs, PLAYERS, TODAY).filter(
+      (r) => r.gamesPlayed > 0,
+    );
+    const group = buildTodayCard(input(subs), { scope: "group" });
+    expect(group.table.map((r) => [r.playerId, r.points, r.gamesWon])).toEqual(
+      engine.map((r) => [r.player.id, r.totalPoints, r.firstPlaces]),
+    );
+    for (const row of engine) {
+      const card = buildTodayCard(input(subs), { playerId: row.player.id });
+      const tableRow = group.table.find((r) => r.playerId === row.player.id)!;
+      expect(card.points).toBe(row.totalPoints);
+      expect(card.gamesWon).toBe(row.firstPlaces);
+      expect(card.place).toBe(tableRow.rank);
+    }
+  });
+
+  it("pending solo wins neither count as wins nor appear as 1ST pills", () => {
+    const card = buildTodayCard(input(subs), { playerId: "a" });
+    expect(card.gamesWon).toBe(0);
+    expect(card.byPlace.find((p) => p.place === 1)).toBeUndefined();
+    expect(card.verdict?.join(" ")).not.toContain("1ST");
+  });
+
+  it("group card lists the winner of each counted game", () => {
+    const group = buildTodayCard(input(subs), { scope: "group" });
+    expect(group.gamesCounted).toBe(2);
+    expect(group.winners.map((w) => [w.slug, w.name]).sort()).toEqual([["maptap", "Maya"], ["wordle", "Maya"]]);
+    // 2 counted games: result modules ride along
+    expect(group.winners.every((w) => !!w.module)).toBe(true);
+    expect(group.isLive).toBe(false);
+  });
+
+  it("uses singular and plural units in the sentence", () => {
+    const one = [sub("a", "wordle", TODAY, 3), sub("b", "wordle", TODAY, 4), sub("a", "maptap", TODAY, 800), sub("b", "maptap", TODAY, 700), sub("a", "krillion", TODAY, 5), sub("b", "krillion", TODAY, 1), sub("c", "huedle", TODAY, 9)];
+    const lead = buildTodayCard(input(one), { playerId: "a" });
+    expect(lead.sentence).toMatch(/^Leads Maya by \d+ points? with \d+ games? still open\.$/);
+    const behind = buildTodayCard(input(one), { playerId: "b" });
+    expect(behind.sentence).toMatch(/^\d+ points? behind Alex so far\.$/);
   });
 });

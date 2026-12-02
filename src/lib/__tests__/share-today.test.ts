@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { buildTodayCardOps } from "../share/cards";
-import type { TodayCard } from "../analytics/cards";
+import { buildTodayCardOps, buildWeekCardOps } from "../share/cards";
+import type { TodayCard, WeekCard } from "../analytics/cards";
 import type { Op } from "../share-scene";
 
 const base: TodayCard = {
@@ -18,7 +18,7 @@ const base: TodayCard = {
     { slug: "maptap", short: "MapTap", label: "MAPTAP · 872 / 1000", place: 1, data: { kind: "maptap", rounds: [90, 84, 91, 60, 70], total: 872 } },
     { slug: "connections", short: "Connections", label: "CONNECTIONS · 0 MISTAKES", place: 1, data: { kind: "connections", solveOrder: ["yellow", "green", "blue", "purple"], mistakes: 0, groups: 4, purpleFirst: false } },
   ],
-  moreCount: 2, table: [], openGames: [],
+  moreCount: 2, table: [], openGames: [], winners: [],
 };
 
 const bounds = (op: Op): [number, number, number, number] => {
@@ -74,5 +74,56 @@ describe("Today card ops", () => {
     const without = buildTodayCardOps({ ...base, byPlace: [] });
     const panelTop = (o: Op[]) => Math.min(...o.filter((x) => x.t === "rect" && x.r === 52 && x.fill === "#121212").map((x) => (x as { y: number }).y));
     expect(panelTop(without)).toBeLessThan(panelTop(withRows));
+  });
+});
+
+describe("Week card ops", () => {
+  const days = ["M", "T", "W", "T", "F", "S", "S"].map((day, i) => ({
+    day, date: `2026-11-${16 + i}`, points: [3, 5, 0, 12, 8, 0, 0][i], isBest: i === 3, future: i > 4,
+  }));
+  const week: WeekCard = {
+    kind: "week", metaLeft: "FATHERDLE", metaRight: "WEEK 47 · 16–22 NOV", weekNumber: 47, weekStart: "2026-11-16", weekEnd: "2026-11-22",
+    playerId: "p_maya", name: "Maya", playerColor: "#F2A7C3", pointsByDay: days, dotStep: 2, state: "final", isLive: false, tied: false,
+    placeLabel: "1ST", verdict: ["3 PTS", "CLEAR"], sentence: "Took the lead on Thursday and never gave it back.", points: 28,
+    streak: { n: 23, slug: "wordle", label: "DAY WORDLE STREAK" },
+    signature: { slug: "maptap", short: "MapTap", won: 4, played: 6, caption: "Won MapTap on 4 of 6 days." },
+  };
+  const texts = (ops: Op[]) => ops.filter((o): o is Extract<Op, { t: "text" }> => o.t === "text").map((o) => o.text);
+  const hasOrange = (ops: Op[]) => ops.some((o) => o.t === "rect" && o.fill === "#FF8A3D");
+  const hasRing = (ops: Op[]) => ops.some((o) => o.t === "arc" && o.color === "#6FA8DC");
+
+  it("full week: streak, signature ring, one badge, inside the card", () => {
+    const ops = buildWeekCardOps(week);
+    expect(hasOrange(ops)).toBe(true);
+    expect(hasRing(ops)).toBe(true);
+    expect(texts(ops)).toContain("YOUR GAME");
+    expect(fills(ops)).toBe(1);
+    // Sentence lines (>= 19px design) stay within two; the smaller ones are the signature caption
+    expect(spline(ops).filter((o) => (o as { size: number }).size >= 38).length).toBeLessThanOrEqual(2);
+    inside(ops);
+  });
+  it("gates: streak and signature are dropped when null", () => {
+    const none = buildWeekCardOps({ ...week, streak: null, signature: null });
+    expect(hasOrange(none)).toBe(false);
+    expect(hasRing(none)).toBe(false);
+    expect(texts(none)).not.toContain("YOUR GAME");
+    expect(texts(none)).toContain("POINTS BY DAY");
+    const onlyStreak = buildWeekCardOps({ ...week, signature: null });
+    expect(hasOrange(onlyStreak)).toBe(true);
+    expect(hasRing(onlyStreak)).toBe(false);
+    inside(none);
+    inside(onlyStreak);
+  });
+  it("the best day is lime, future days are dashed, the total points never appear", () => {
+    const ops = buildWeekCardOps(week);
+    const lime = ops.filter((o) => o.t === "circle" && o.fill === "#E6EB5E");
+    expect(lime.length).toBe(6); // ceil(12/2)
+    expect(ops.filter((o) => o.t === "circle" && o.dash).length).toBe(14); // two future days x 7 rows
+    expect(texts(ops)).not.toContain("28");
+  });
+  it("live weeks prefix the meta line and empty weeks skip the matrix", () => {
+    expect(texts(buildWeekCardOps({ ...week, isLive: true }))).toContain("LIVE · WEEK 47 · 16–22 NOV");
+    const empty = buildWeekCardOps({ ...week, state: "empty", placeLabel: "", verdict: null, streak: null, signature: null });
+    expect(texts(empty)).not.toContain("POINTS BY DAY");
   });
 });

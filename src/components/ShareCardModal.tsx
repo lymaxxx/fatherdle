@@ -10,8 +10,6 @@ import {
   CARD_H,
   CARD_W,
   DM,
-  arcPathD,
-  opFontFamily,
   Op,
   SERIF,
   drawOps,
@@ -23,8 +21,8 @@ import {
 import type { GameStatsPanel } from "@/lib/analytics/game-stats";
 import type { DailyPointsSeriesPoint, PlayerGameStrengthRow } from "@/lib/analytics/engine";
 import type { LeagueWeek } from "@/lib/analytics/feed";
-import type { TodayCard } from "@/lib/analytics/cards";
-import { buildTodayCardOps, type Measurers } from "@/lib/share/cards";
+import type { TodayCard, WeekCard } from "@/lib/analytics/cards";
+import { buildTodayCardOps, buildWeekCardOps, type Measurers } from "@/lib/share/cards";
 import { ANTON } from "@/lib/share-scene";
 
 function playerNameSize(name: string): number {
@@ -89,9 +87,18 @@ export function ShareCardModal({
   const cardRef = useRef<HTMLDivElement>(null);
   const [wholeDay, setWholeDay] = useState(false);
   const [fontsReady, setFontsReady] = useState(false);
-  const [todayModel, setTodayModel] = useState<{ key: string; card: TodayCard | null; error?: boolean } | null>(null);
+  const [todayModel, setTodayModel] = useState<{ key: string; card: TodayCard | WeekCard | null; error?: boolean } | null>(null);
 
-  const dayKey = mode === "day" ? `${wholeDay ? "todayGroup" : "today"}|${playerRow.player.id}|${period.endDate}` : "";
+  // Cards fed by /api/share-card: the day card, and the week card for week-sized player periods
+  const spanDays = Math.round((Date.parse(`${period.endDate}T12:00:00Z`) - Date.parse(`${period.startDate}T12:00:00Z`)) / 86400000) + 1;
+  const isWeekPeriod = mode === "player" && (period.preset === "week" || (period.preset === "custom" && spanDays >= 2 && spanDays <= 7));
+  const periodParam = period.preset === "week" ? "week" : `${period.startDate}..${period.endDate}`;
+  const dayKey =
+    mode === "day"
+      ? `${wholeDay ? "todayGroup" : "today"}|${playerRow.player.id}|${period.endDate}|`
+      : isWeekPeriod
+      ? `week|${playerRow.player.id}|${period.endDate}|${periodParam}`
+      : "";
 
   useEffect(() => {
     if (!isOpen) return;
@@ -109,22 +116,23 @@ export function ShareCardModal({
   }, [isOpen]);
 
   useEffect(() => {
-    if (!isOpen || mode !== "day") return;
-    const [kind, player, date] = dayKey.split("|");
+    if (!isOpen || !dayKey) return;
+    const [kind, player, date, per] = dayKey.split("|");
     let cancelled = false;
-    fetch(`/api/share-card?kind=${kind}&player=${encodeURIComponent(player)}&date=${date}`)
-      .then((r) => (r.ok ? (r.json() as Promise<TodayCard>) : Promise.reject(new Error(String(r.status)))))
+    fetch(`/api/share-card?kind=${kind}&player=${encodeURIComponent(player)}&date=${date}${per ? `&period=${per}` : ""}`)
+      .then((r) => (r.ok ? (r.json() as Promise<TodayCard | WeekCard>) : Promise.reject(new Error(String(r.status)))))
       .then((card) => !cancelled && setTodayModel({ key: dayKey, card }))
       .catch(() => !cancelled && setTodayModel({ key: dayKey, card: null, error: true }));
     return () => {
       cancelled = true;
     };
-  }, [isOpen, mode, dayKey]);
+  }, [isOpen, dayKey]);
 
   if (!isOpen) return null;
 
-  const dayCard = mode === "day" && todayModel?.key === dayKey ? todayModel : null;
-  const dayLoading = mode === "day" && (!dayCard || !dayCard.card || !fontsReady);
+  const newCard = !!dayKey;
+  const dayCard = newCard && todayModel?.key === dayKey ? todayModel : null;
+  const dayLoading = newCard && (!dayCard || !dayCard.card || !fontsReady);
 
   const leader = allStandings[0];
   const pointsBehind =
@@ -210,8 +218,14 @@ export function ShareCardModal({
         ["Range", rangeLabel.length > 14 ? rangeLabel.slice(0, 13) + "…" : rangeLabel],
       ],
     });
-  } else if (mode === "day") {
-    sceneOps = dayCard?.card && fontsReady ? buildTodayCardOps(dayCard.card, canvasMeasurers()) : [];
+  } else if (newCard) {
+    const card = dayCard?.card;
+    sceneOps =
+      card && fontsReady
+        ? card.kind === "week"
+          ? buildWeekCardOps(card, canvasMeasurers())
+          : buildTodayCardOps(card, canvasMeasurers())
+        : [];
   } else if (week && mode === "final") {
     sceneOps = leagueFinalOps(week);
   } else if (week && mode === "league") {
@@ -248,7 +262,7 @@ export function ShareCardModal({
   }
 
   const handleDownloadSvgCard = async (useWebShare = false) => {
-    if (mode === "day" && sceneOps.length === 0) return;
+    if (newCard && sceneOps.length === 0) return;
     // Make sure the brand fonts are ready before painting to canvas.
     try {
       await Promise.all([
@@ -446,7 +460,7 @@ export function ShareCardModal({
               {dayCard?.error ? "Couldn't load this card" : ""}
             </div>
           ) : (
-            <SceneView ops={sceneOps} />
+            <OpsCanvas ops={sceneOps} />
           )}
         </ScaledCard>
       </div>
@@ -509,139 +523,17 @@ function ScaledCard({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Per-player daily card, laid out as in the design reference (1080x1350). */
-/** Draws a list of share-card shapes and text as absolutely positioned elements. */
-function SceneView({ ops }: { ops: Op[] }) {
-  return (
-    <div style={{ width: CARD_W, height: CARD_H, position: "relative", background: "#121212" }}>
-      {ops.map((op, i) => {
-        if (op.t === "rect" && op.dash) {
-          const sw = op.strokeWidth ?? 1;
-          const h = sw / 2;
-          const rad = Array.isArray(op.r) ? op.r[0] : op.r ?? 0;
-          return (
-            <svg
-              key={i}
-              width={op.w}
-              height={op.h}
-              style={{
-                position: "absolute", left: op.x, top: op.y, overflow: "visible",
-                ...(op.rot ? { transform: `rotate(${op.rot}deg)`, transformOrigin: `${op.pivot![0] - op.x}px ${op.pivot![1] - op.y}px` } : {}),
-              }}
-            >
-              <rect
-                x={h} y={h} width={op.w - sw} height={op.h - sw} rx={Math.max(0, rad - h)}
-                fill={op.fill} stroke={op.stroke ?? "none"} strokeWidth={sw} strokeDasharray={op.dash.join(" ")}
-              />
-            </svg>
-          );
-        }
-        if (op.t === "path" || op.t === "arc") {
-          const common = { position: "absolute", left: 0, top: 0, overflow: "visible", pointerEvents: "none" } as const;
-          if (op.t === "path") {
-            const pts = op.points.map((p) => p.join(",")).join(" ");
-            return (
-              <svg key={i} width={CARD_W} height={CARD_H} style={common}>
-                <polygon
-                  points={pts}
-                  fill={op.fill ?? "none"}
-                  stroke={op.stroke ?? "none"}
-                  strokeWidth={op.strokeWidth ?? 1}
-                  strokeLinejoin="round"
-                  strokeDasharray={op.dash?.join(" ")}
-                  transform={op.rot ? `rotate(${op.rot} ${op.pivot![0]} ${op.pivot![1]})` : undefined}
-                />
-              </svg>
-            );
-          }
-          return (
-            <svg key={i} width={CARD_W} height={CARD_H} style={common}>
-              <path
-                d={arcPathD(op.cx, op.cy, op.r, op.thickness, op.start, op.end)}
-                fill="none"
-                stroke={op.color}
-                strokeWidth={op.thickness}
-                strokeLinecap={op.cap ?? "butt"}
-              />
-            </svg>
-          );
-        }
-        if (op.t === "rect") {
-          const r = Array.isArray(op.r) ? op.r.map((n) => `${n}px`).join(" ") : op.r ? `${op.r}px` : 0;
-          const meshBg = op.mesh
-            ? [...op.mesh.map((c, i) => `radial-gradient(circle at ${(i % 3) * 50}% ${Math.floor(i / 3) * 50}%, ${c} 0%, ${c}00 62%)`), op.fill].join(", ")
-            : null;
-          const background = meshBg ?? (op.halo
-            ? `radial-gradient(ellipse at 50% 50%, ${op.halo[0]} 0%, ${op.halo[0]} 42%, ${op.halo[1]} 100%)`
-            : op.grad
-            ? `linear-gradient(90deg, ${op.grad[0]}, ${op.grad[1]})`
-            : op.fill);
-          return (
-            <div
-              key={i}
-              style={{
-                position: "absolute", left: op.x, top: op.y, width: op.w, height: op.h, background, borderRadius: r,
-                ...(op.stroke ? { boxShadow: `inset 0 0 0 ${op.strokeWidth ?? 1}px ${op.stroke}` } : {}),
-                ...(op.rot ? { transform: `rotate(${op.rot}deg)`, transformOrigin: `${op.pivot![0] - op.x}px ${op.pivot![1] - op.y}px` } : {}),
-              }}
-            />
-          );
-        }
-        if (op.t === "circle") {
-          return (
-            <div
-              key={i}
-              style={{
-                position: "absolute", left: op.x, top: op.y, width: op.d, height: op.d, borderRadius: "50%", background: op.fill,
-                ...(op.stroke ? { boxSizing: "border-box", border: `${op.strokeWidth ?? 1}px solid ${op.stroke}` } : {}),
-              }}
-            />
-          );
-        }
-        if (op.t === "icon") {
-          return (
-            <svg
-              key={i}
-              viewBox="0 0 24 24"
-              width={op.size}
-              height={op.size}
-              fill="none"
-              stroke={op.color}
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              style={{ position: "absolute", left: op.x, top: op.y }}
-            >
-              {op.paths.map((d) => (
-                <path key={d} d={d} />
-              ))}
-            </svg>
-          );
-        }
-        return (
-          <div
-            key={i}
-            style={{
-              position: "absolute",
-              left: op.x,
-              top: op.top,
-              width: op.align === "right" || op.align === "center" ? op.w : undefined,
-              textAlign: op.align === "right" ? "right" : op.align === "center" ? "center" : "left",
-              fontFamily: opFontFamily(op),
-              fontSize: op.size,
-              lineHeight: `${op.lh}px`,
-              fontWeight: op.font === "anton" ? 400 : op.weight,
-              letterSpacing: op.ls ?? 0,
-              color: op.color,
-              whiteSpace: "nowrap",
-              ...(op.stroke ? { WebkitTextStroke: `${op.strokeWidth ?? 2}px ${op.stroke}` } : {}),
-              ...(op.rot ? { transform: `rotate(${op.rot}deg)`, transformOrigin: `${op.pivot![0] - op.x}px ${op.pivot![1] - op.top}px` } : {}),
-            }}
-          >
-            {op.text}
-          </div>
-        );
-      })}
-    </div>
-  );
+/** Preview: paints the very same ops the PNG export uses onto a canvas, so the two always match. */
+function OpsCanvas({ ops }: { ops: Op[] }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    ctx.clearRect(0, 0, CARD_W, CARD_H);
+    ctx.fillStyle = "#121212";
+    ctx.fillRect(0, 0, CARD_W, CARD_H);
+    drawOps(ctx, ops);
+  }, [ops]);
+  return <canvas ref={ref} width={CARD_W} height={CARD_H} style={{ width: CARD_W, height: CARD_H, display: "block" }} />;
 }

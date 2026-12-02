@@ -70,9 +70,24 @@ export interface ResultModule {
   short: string;
   /** e.g. "WORDLE · 3/6" (max 24 chars). */
   label: string;
+  /** The result as the app shows it ("3/6", "872", "No hints"). */
+  display?: string;
   tag?: ModuleTag;
   place: number;
   data: ResultModuleData;
+}
+
+export interface TodayWinner {
+  slug: GameSlug;
+  short: string;
+  playerId: string;
+  name: string;
+  color: string;
+  initial: string;
+  /** Winner's result as the app shows it ("3/6"). */
+  display: string;
+  /** Winner's result module, only set when 3 or fewer games count (group scope). */
+  module?: ResultModule;
 }
 
 export interface TodayPlaceRow {
@@ -114,8 +129,10 @@ export interface TodayCard extends CardCommon {
   modules: ResultModule[];
   moreCount: number;
   table: TodayTableRow[];
-  /** Games nobody has played yet today (live/empty only). */
+  /** Games that do not count yet today (live/empty only): nobody, or only one player, has played them. */
   openGames: Array<{ slug: GameSlug; short: string }>;
+  /** Group scope: the winner of each counted game, in game order. */
+  winners: TodayWinner[];
 }
 
 export interface WeekDayPoints {
@@ -382,6 +399,8 @@ interface DayInfo {
   games: DailyGameStanding[];
   /** Standings that count: results exist and the game was not excluded. */
   counted: DailyGameStanding[];
+  /** Games that score: enough results to qualify. */
+  qualified: DailyGameStanding[];
   active: string[];
   points: Map<string, number>;
   wins: Map<string, number>;
@@ -443,26 +462,20 @@ function dayInfo(ctx: Ctx, date: string): DayInfo {
   const counted = games.filter((g) => g.status !== "Excluded");
   const qualified = games.filter((g) => g.status === "Qualified");
   const active = [...new Set(subs.map((s) => s.playerId))];
+  // Day standings come from the engine's own league-standings function (the same one behind the
+  // League tab's "Today" table), so place, points and wins can never disagree with the app. Only
+  // Qualified games score and count as wins; a game with too few results yet is still pending.
+  const period = resolveDatePeriod("custom", ctx.today, date, date);
+  const engineRows = calculateLeagueStandings(period, subs, ctx.players, ctx.today).filter((r) => r.gamesPlayed > 0);
   const points = new Map<string, number>();
   const wins = new Map<string, number>();
-  for (const g of counted) {
-    for (const r of g.rankings) {
-      points.set(r.playerId, (points.get(r.playerId) ?? 0) + r.leaguePoints);
-      if (r.placement === 1) wins.set(r.playerId, (wins.get(r.playerId) ?? 0) + 1);
-    }
-  }
-  const sorted = active
-    .map((playerId) => ({ playerId, points: points.get(playerId) ?? 0, wins: wins.get(playerId) ?? 0 }))
-    .sort(
-      (a, b) =>
-        b.points - a.points ||
-        b.wins - a.wins ||
-        (ctx.playerById.get(a.playerId)?.name ?? "").localeCompare(ctx.playerById.get(b.playerId)?.name ?? "")
-    );
-  const ranks: DayRank[] = sorted.map((r, i) => {
-    const prev = sorted[i - 1];
-    const rank = i > 0 && prev.points === r.points && prev.wins === r.wins ? 0 : i + 1;
-    return { ...r, rank };
+  const ranks: DayRank[] = engineRows.map((r, i) => {
+    points.set(r.player.id, r.totalPoints);
+    wins.set(r.player.id, r.firstPlaces);
+    const prev = engineRows[i - 1];
+    // Same tie rule as the engine: equal points and first places share a rank
+    const rank = i > 0 && prev.totalPoints === r.totalPoints && prev.firstPlaces === r.firstPlaces && r.qualifiedGamesPlayed > 0 ? 0 : i + 1;
+    return { playerId: r.player.id, points: r.totalPoints, wins: r.firstPlaces, rank };
   });
   for (let i = 0; i < ranks.length; i++) if (ranks[i].rank === 0) ranks[i].rank = ranks[i - 1].rank;
   const done =
@@ -474,6 +487,7 @@ function dayInfo(ctx: Ctx, date: string): DayInfo {
     subs,
     games,
     counted,
+    qualified,
     active,
     points,
     wins,
@@ -738,7 +752,7 @@ function moduleFor(ctx: Ctx, standing: DailyGameStanding, sub: Submission & { pl
     const room = 24 - (key.length + 3);
     label = `${shortUp.slice(0, Math.max(3, room - 1))}… · ${key}`;
   }
-  return { slug, short: g.shortName, label, ...(tag ? { tag } : {}), place, data };
+  return { slug, short: g.shortName, label, display: sub.displayResult.replace(/\*$/, ""), ...(tag ? { tag } : {}), place, data };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -759,17 +773,17 @@ function todayFrom(ctx: Ctx, opts: TodayOpts): TodayCard {
   const scope = opts.scope ?? "player";
   const date = clampDate(ctx, opts.date);
   const day = dayInfo(ctx, date);
-  const N = day.counted.length;
+  const N = day.qualified.length;
   const player = scope === "player" ? resolvePlayer(ctx, opts.playerId) : null;
   const nameOf = (id: string) => ctx.playerById.get(id)?.name ?? "";
-  const openGames = ACTIVE_GAME_SLUGS.filter((s) => !day.games.some((g) => g.gameSlug === s)).map((slug) => ({
+  const openGames = ACTIVE_GAME_SLUGS.filter((s) => !day.qualified.some((g) => g.gameSlug === s)).map((slug) => ({
     slug,
     short: short(slug),
   }));
   const open = openGames.length;
   const emptyLine =
     day.subs.length === 0
-      ? `${plural(open, "game")} open · first result takes the lead.`
+      ? `${plural(open, "game")} open. First result takes the lead.`
       : null;
 
   const table: TodayTableRow[] = day.ranks.map((r) => {
@@ -795,6 +809,7 @@ function todayFrom(ctx: Ctx, opts: TodayOpts): TodayCard {
     openGames: day.live || day.subs.length === 0 ? openGames : [],
     gamesCounted: N,
   };
+  const noWinners: TodayWinner[] = [];
 
   const maxPts = day.ranks.length ? day.ranks[0].points : 0;
   const pending = day.ranks.length > 0 && maxPts === 0;
@@ -835,6 +850,7 @@ function todayFrom(ctx: Ctx, opts: TodayOpts): TodayCard {
       byPlace: [],
       modules: [],
       moreCount: 0,
+      winners: noWinners,
     };
   }
 
@@ -845,12 +861,12 @@ function todayFrom(ctx: Ctx, opts: TodayOpts): TodayCard {
   const live = day.live;
 
   // Hero's counted results
-  const mine = day.counted
+  const mine = day.qualified
     .map((g) => ({ g, r: g.rankings.find((x) => x.playerId === heroIds[0]) }))
     .filter((x): x is { g: DailyGameStanding; r: NonNullable<typeof x.r> } => !!x.r);
   const played = mine.length;
   const won = hero.wins;
-  const resultCount = scope === "player" ? played : day.subs.length;
+  const resultCount = scope === "player" ? day.subs.filter((x) => x.playerId === heroIds[0]).length : day.subs.length;
   const state: CardState = resultCount <= 2 ? "low" : live ? "live" : "final";
 
   // --- Verdict + sentence ----------------------------------------------------------------
@@ -859,6 +875,9 @@ function todayFrom(ctx: Ctx, opts: TodayOpts): TodayCard {
   const margin = place === 1 ? (second ? hero.points - second.points : 0) : maxPts - hero.points;
   const others = day.ranks.filter((r) => r.rank === place && r.playerId !== hero.playerId).map((r) => nameOf(r.playerId));
   const leaderNames = leaderIds.map(nameOf);
+
+  const gap = (n: number) => plural(n, "point");
+  const openTail = live && open > 0 ? ` with ${plural(open, "game")} still open` : "";
 
   let verdict: [string, string];
   let verdictAlt: [string, string];
@@ -871,32 +890,25 @@ function todayFrom(ctx: Ctx, opts: TodayOpts): TodayCard {
     verdict = verdictAlt = ["JOINT", "1ST"];
     sentence =
       scope === "group"
-        ? `Level on ${plural(hero.points, "point")}${live ? " so far" : ""}.`
-        : `Level with ${joinNames(others)} on ${plural(hero.points, "point")}${live ? " so far" : ""}.`;
+        ? `Level at the top${live ? " so far" : ""}.`
+        : `Level with ${joinNames(others)}${live ? " so far" : ""}.`;
   } else if (place === 1) {
     verdict = live ? ["WINNING", "SO FAR"] : ["WON", "THE DAY"];
     verdictAlt = verdict;
     if (!second) {
       sentence = live ? "Only one on the board so far." : "Played solo today.";
     } else if (live) {
-      sentence =
-        won > 0
-          ? `Took ${won} of ${N} games so far and leads ${second ? nameOf(second.playerId) : ""} by ${margin}.`
-          : `Leads ${nameOf(second.playerId)} by ${margin} so far.`;
+      sentence = `Leads ${nameOf(second.playerId)} by ${gap(margin)}${openTail}.`;
     } else {
       sentence =
         won > 0
-          ? `Took ${won} of ${N} games and finished ${margin} clear of ${nameOf(second.playerId)}.`
-          : `Won the day without taking a game, ${margin} clear of ${nameOf(second.playerId)}.`;
+          ? `Finished ${gap(margin)} clear of ${nameOf(second.playerId)}.`
+          : `Won the day without taking a game, ${gap(margin)} clear of ${nameOf(second.playerId)}.`;
     }
   } else {
-    verdict = verdictAlt = [live ? ordinal(place) : ordinal(place), live ? "SO FAR" : "TODAY"];
+    verdict = verdictAlt = [ordinal(place), live ? "SO FAR" : "TODAY"];
     const lead = joinNames(leaderNames);
-    sentence = live
-      ? `${margin} behind ${lead} so far.`
-      : won > 0
-      ? `Finished ${margin} behind ${lead}, with ${won} of ${N} games won.`
-      : `Finished ${margin} behind ${lead}.`;
+    sentence = live ? `${gap(margin)} behind ${lead} so far.` : `Finished ${gap(margin)} behind ${lead}.`;
   }
 
   // Low: first on the board / played N so far
@@ -913,6 +925,28 @@ function todayFrom(ctx: Ctx, opts: TodayOpts): TodayCard {
   let byPlace: TodayPlaceRow[] = [];
   let modules: ResultModule[] = [];
   let moreCount = 0;
+  const winners: TodayWinner[] = [];
+  if (scope === "group") {
+    for (const g of day.qualified) {
+      const w = g.rankings[0];
+      if (!w) continue;
+      const p = ctx.playerById.get(w.playerId);
+      if (!p) continue;
+      const mod = moduleFor(ctx, g, w as Submission & { placement: number });
+      winners.push({
+        slug: g.gameSlug,
+        short: short(g.gameSlug),
+        playerId: p.id,
+        name: p.name,
+        color: p.color,
+        initial: p.avatarInitials,
+        display: mod.display ?? w.displayResult,
+        ...(N <= 3 ? { module: mod } : {}),
+      });
+    }
+    const order = (slug: GameSlug) => ACTIVE_GAME_SLUGS.indexOf(slug);
+    winners.sort((a, b) => order(a.slug) - order(b.slug));
+  }
   if (scope === "player") {
     const grouped = new Map<number, Array<{ slug: GameSlug; short: string }>>();
     for (const { g, r } of mine) {
@@ -926,7 +960,10 @@ function todayFrom(ctx: Ctx, opts: TodayOpts): TodayCard {
         .map(([p, games]) => ({ place: p, label: ordinal(p), games }));
     }
     const all = mine.map(({ g, r }) => moduleFor(ctx, g, r as Submission & { placement: number }));
-    const priority = (m: ResultModule) => (m.place === 1 ? 0 : m.tag === "NEW BEST" ? 1 : 2);
+    // An open-ended module (distance, altitude) where the player is simply the day's best says
+    // little, so it ranks last and is only shown when nothing else is available.
+    const priority = (m: ResultModule) =>
+      m.data.kind === "openEnded" && m.place === 1 ? 3 : m.place === 1 ? 0 : m.tag === "NEW BEST" ? 1 : 2;
     all.sort((a, b) => priority(a) - priority(b) || a.place - b.place);
     const maxModules = state === "low" ? 1 : 3;
     modules = all.slice(0, maxModules);
@@ -950,6 +987,7 @@ function todayFrom(ctx: Ctx, opts: TodayOpts): TodayCard {
     byPlace,
     modules,
     moreCount,
+    winners,
   };
 }
 

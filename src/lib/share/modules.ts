@@ -2,7 +2,7 @@ import type { Op } from "../share-scene";
 import type { ResultModule, ResultModuleData, ConnectionsColour, ModuleTag } from "../analytics/cards";
 import { S, formatNumber } from "./layout";
 import { THEME } from "./theme";
-import { tag as tagPrimitive, type MeasureFn } from "./primitives";
+import { pill as pillPrimitive, tag as tagPrimitive, type MeasureFn } from "./primitives";
 
 /**
  * Result modules for the Today card (handover §5). Each module is a 64-design-px tall visual
@@ -176,7 +176,7 @@ function catfishingVisual(d: Extract<ResultModuleData, { kind: "catfishing" }>):
 }
 
 function ringVisual(frac: number, centre: string, color: string): Visual {
-  const r = 31;
+  const r = VISUAL_H / 2;
   return {
     w: r * 2,
     ops: (x, bottom) => {
@@ -222,22 +222,31 @@ function huedleVisual(d: Extract<ResultModuleData, { kind: "huedle" }>): Visual 
 
 function openEndedVisual(d: Extract<ResultModuleData, { kind: "openEnded" }>, measure: ModuleMeasure): Visual {
   const w = 108;
-  const value = formatNumber(d.value, "tight");
+  const unit = d.unit ? ` ${d.unit.toUpperCase()}` : "";
+  const value = `${formatNumber(d.value, "tight")}${unit}`;
   const ratio = d.dayBest > 0 ? Math.min(1, d.value / d.dayBest) : 1;
-  const numSize = value.length > 6 ? 24 : 30;
-  const unit = d.unit ? ` ${d.unit}` : "";
+  const numSize = value.length > 7 ? 24 : 30;
   void measure;
+  // Bottom-aligned to the 64 box: caption on the bottom edge, then (when not the day's best) a
+  // bar against today's best, then the value.
   return {
     w,
     ops: (x, bottom) => {
-      const barY = bottom - 22;
-      const capText = d.isBest ? "TODAY'S BEST" : `TODAY'S BEST ${formatNumber(d.dayBest, "tight")}${unit}`;
-      return [
-        antonText(x, barY - numSize - 6, w, numSize + 2, `${value}${unit}`, numSize, THEME.text),
-        rect(x, barY, w, 8, THEME.surface2, 4),
-        rect(x, barY, Math.max(8, w * (d.isBest ? 1 : ratio)), 8, THEME.lime, 4),
-        antonText(x - 10, barY + 11, w + 20, 11, capText, 9, d.isBest ? THEME.lime : THEME.muted, "center", 1),
-      ];
+      const capH = 11;
+      const capTop = bottom - capH;
+      const ops: Op[] = [];
+      let numBottom = capTop - 4;
+      if (d.isBest) {
+        ops.push(antonText(x - 10, capTop, w + 20, capH, "TODAY'S BEST", 9, THEME.lime, "center", 1));
+      } else {
+        const barY = capTop - 6 - 8;
+        ops.push(rect(x, barY, w, 8, THEME.surface2, 4));
+        ops.push(rect(x, barY, Math.max(8, w * ratio), 8, THEME.lime, 4));
+        ops.push(antonText(x - 10, capTop, w + 20, capH, `BEST ${formatNumber(d.dayBest, "tight")}${unit}`, 9, THEME.muted, "center", 1));
+        numBottom = barY - 4;
+      }
+      ops.push(antonText(x, numBottom - (numSize + 2), w, numSize + 2, value, numSize, THEME.text));
+      return ops;
     },
   };
 }
@@ -351,13 +360,15 @@ export interface LaidOutModule {
 }
 
 /** Lay out one module. `labelSize` lets the caller shrink labels when three modules need to share a narrow panel. */
-export function layoutModule(m: ResultModule, labelSize = 12, measure: ModuleMeasure = { anton: defaultAnton }): LaidOutModule {
+export function layoutModule(m: ResultModule, labelSize = 12, measure: ModuleMeasure = { anton: defaultAnton }, extra?: string): LaidOutModule {
   const visual = visualFor(m, measure);
   const label = m.label.toUpperCase();
   const labelW = measure.anton(label, labelSize) + LABEL_LS * label.length;
   const tagSize = Math.max(8, labelSize - 2);
   const tg = m.tag ? tagPrimitive({ x: 0, y: 0, text: m.tag, fill: TAG_FILL[m.tag], ink: THEME.bg, size: tagSize, measure: measure.anton }) : null;
-  const rowW = labelW + (tg ? 8 + tg.width : 0);
+  const moreSize = Math.max(8, labelSize - 3);
+  const more = extra ? pillPrimitive({ x: 0, y: 0, text: extra, fill: THEME.surface2, ink: THEME.text, size: moreSize, measure: measure.anton }) : null;
+  const rowW = labelW + (tg ? 8 + tg.width : 0) + (more ? 8 + more.width : 0);
   const width = Math.max(visual?.w ?? 0, rowW);
 
   return {
@@ -369,6 +380,7 @@ export function layoutModule(m: ResultModule, labelSize = 12, measure: ModuleMea
       const ops: Op[] = [];
       if (visual) ops.push(...visual.ops(cx - visual.w / 2, labelTop - LABEL_GAP));
       ops.push(antonText(rowLeft, labelTop, labelW, LABEL_H, label, labelSize, THEME.text, "left", LABEL_LS));
+      let after = rowLeft + labelW;
       if (m.tag) {
         const t = tagPrimitive({
           x: rowLeft + labelW + 8,
@@ -380,6 +392,20 @@ export function layoutModule(m: ResultModule, labelSize = 12, measure: ModuleMea
           measure: measure.anton,
         });
         ops.push(...t.ops);
+        after += 8 + t.width;
+      }
+      if (extra) {
+        // Inline after the last label, centred on the label row so baselines line up
+        const mp = pillPrimitive({
+          x: after + 8,
+          y: labelTop + (LABEL_H - Math.round(moreSize * 2)) / 2,
+          text: extra,
+          fill: THEME.surface2,
+          ink: THEME.text,
+          size: moreSize,
+          measure: measure.anton,
+        });
+        ops.push(...mp.ops);
       }
       return ops;
     },

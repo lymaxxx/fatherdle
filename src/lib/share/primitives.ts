@@ -25,7 +25,7 @@ function polar(cx: number, cy: number, radius: (theta: number, i: number) => num
 
 function badgeText(cx: number, cy: number, r: number, text: string[], ink: string, rot: number): Op[] {
   const longest = Math.max(1, ...text.map((t) => t.length));
-  const size = Math.min(r * 0.3, fitSize("X".repeat(longest), r * 1.4, 99));
+  const size = Math.min(r * 0.4, fitSize("X".repeat(longest), r * 1.5, 99));
   const lh = size * 0.95;
   const total = lh * text.length;
   return text.map((line, i) => ({
@@ -71,7 +71,7 @@ export function starBurst(o: {
 }
 
 export function pill(o: {
-  x: number; y: number; text: string; fill: string; ink: string; outline?: string; size?: number; measure?: MeasureFn;
+  x: number; y: number; text: string; fill: string; ink: string; outline?: string; dashed?: boolean; size?: number; measure?: MeasureFn;
 }): { ops: Op[]; width: number } {
   const size = o.size ?? 13;
   const h = Math.round(size * 2);
@@ -82,7 +82,7 @@ export function pill(o: {
   return {
     width,
     ops: [
-      { t: "rect", x: o.x * S, y: o.y * S, w: width * S, h: h * S, r: (h / 2) * S, fill: o.fill, ...(o.outline ? { stroke: o.outline, strokeWidth: 1.5 * S } : {}) },
+      { t: "rect", x: o.x * S, y: o.y * S, w: width * S, h: h * S, r: (h / 2) * S, fill: o.fill, ...(o.outline ? { stroke: o.outline, strokeWidth: 1.5 * S, ...(o.dashed ? { dash: [3 * S, 3 * S] as [number, number] } : {}) } : {}) },
       {
         t: "text", x: (o.x + pad) * S, top: o.y * S, lh: h * S, text, size: size * S, weight: 400, font: "anton", color: o.ink, ls: ls * S,
       },
@@ -90,10 +90,12 @@ export function pill(o: {
   };
 }
 
-export function playerCircle(o: { x: number; y: number; d: number; color: string; initial: string }): Op[] {
+/** `bg` is the colour behind the circle: a player whose colour equals it gets a 1.5px ink outline. */
+export function playerCircle(o: { x: number; y: number; d: number; color: string; initial: string; bg?: string; ink?: string }): Op[] {
   const lh = o.d;
+  const clash = !!o.bg && o.bg.toUpperCase() === o.color.toUpperCase();
   return [
-    { t: "circle", x: o.x * S, y: o.y * S, d: o.d * S, fill: o.color, stroke: THEME.bg, strokeWidth: 1.5 * S },
+    { t: "circle", x: o.x * S, y: o.y * S, d: o.d * S, fill: o.color, ...(clash ? { stroke: o.ink ?? THEME.bg, strokeWidth: 1.5 * S } : {}) },
     {
       t: "text", x: o.x * S, w: o.d * S, align: "center", top: o.y * S, lh: lh * S, text: cap(o.initial),
       size: o.d * 0.5 * S, weight: 400, font: "anton", color: THEME.bg,

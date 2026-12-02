@@ -61,7 +61,7 @@ export type Op =
       rot?: number; // degrees, about `pivot`
       pivot?: [number, number];
     }
-  | { t: "circle"; x: number; y: number; d: number; fill: string; stroke?: string; strokeWidth?: number }
+  | { t: "circle"; x: number; y: number; d: number; fill: string; stroke?: string; strokeWidth?: number; dash?: [number, number] }
   | {
       t: "path"; // closed polygon
       points: [number, number][];
@@ -894,9 +894,11 @@ export function drawOps(ctx: CanvasRenderingContext2D, ops: Op[]) {
         const sw = op.strokeWidth ?? 1;
         ctx.strokeStyle = op.stroke;
         ctx.lineWidth = sw;
+        if (op.dash) ctx.setLineDash(op.dash);
         ctx.beginPath();
         ctx.arc(op.x + op.d / 2, op.y + op.d / 2, Math.max(0, op.d / 2 - sw / 2), 0, Math.PI * 2);
         ctx.stroke();
+        if (op.dash) ctx.setLineDash([]);
       }
     } else if (op.t === "path") {
       if (op.points.length > 1) {
