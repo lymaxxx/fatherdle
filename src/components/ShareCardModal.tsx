@@ -18,13 +18,14 @@ import {
   leagueCurrentOps,
   leagueFinalOps,
   playerStatsOps,
-  playerDayOps,
-  groupDayOps,
   gameCardOps,
 } from "@/lib/share-scene";
 import type { GameStatsPanel } from "@/lib/analytics/game-stats";
 import type { DailyPointsSeriesPoint, PlayerGameStrengthRow } from "@/lib/analytics/engine";
 import type { LeagueWeek } from "@/lib/analytics/feed";
+import type { TodayCard } from "@/lib/analytics/cards";
+import { buildTodayCardOps, type Measurers } from "@/lib/share/cards";
+import { ANTON } from "@/lib/share-scene";
 
 function playerNameSize(name: string): number {
   return Math.min(176, Math.floor(880 / Math.max(1, name.length * 0.6)));
@@ -87,8 +88,43 @@ export function ShareCardModal({
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [wholeDay, setWholeDay] = useState(false);
+  const [fontsReady, setFontsReady] = useState(false);
+  const [todayModel, setTodayModel] = useState<{ key: string; card: TodayCard | null; error?: boolean } | null>(null);
+
+  const dayKey = mode === "day" ? `${wholeDay ? "todayGroup" : "today"}|${playerRow.player.id}|${period.endDate}` : "";
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    Promise.all([
+      document.fonts.load("400 100px Anton"),
+      document.fonts.load(`500 20px ${DM}`),
+      document.fonts.load(`600 20px ${DM}`),
+    ])
+      .catch(() => undefined)
+      .finally(() => !cancelled && setFontsReady(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || mode !== "day") return;
+    const [kind, player, date] = dayKey.split("|");
+    let cancelled = false;
+    fetch(`/api/share-card?kind=${kind}&player=${encodeURIComponent(player)}&date=${date}`)
+      .then((r) => (r.ok ? (r.json() as Promise<TodayCard>) : Promise.reject(new Error(String(r.status)))))
+      .then((card) => !cancelled && setTodayModel({ key: dayKey, card }))
+      .catch(() => !cancelled && setTodayModel({ key: dayKey, card: null, error: true }));
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, mode, dayKey]);
 
   if (!isOpen) return null;
+
+  const dayCard = mode === "day" && todayModel?.key === dayKey ? todayModel : null;
+  const dayLoading = mode === "day" && (!dayCard || !dayCard.card || !fontsReady);
 
   const leader = allStandings[0];
   const pointsBehind =
@@ -174,49 +210,8 @@ export function ShareCardModal({
         ["Range", rangeLabel.length > 14 ? rangeLabel.slice(0, 13) + "…" : rangeLabel],
       ],
     });
-  } else if (mode === "day" && wholeDay) {
-    const counted = (dayGames ?? []).filter((g) => g.status === "Qualified").length;
-    const standings = dayStandings ?? [];
-    sceneOps = groupDayOps({
-      dateText: longDate,
-      counted,
-      pending: (dayGames ?? []).filter((g) => g.submissionCount > 0 && g.status !== "Qualified").length,
-      pointsShared: standings.reduce((a, r) => a + r.totalPoints, 0),
-      players: standings.map((r) => ({
-        name: r.player.name,
-        color: r.player.color,
-        points: r.totalPoints,
-        firstPlaces: r.firstPlaces,
-        gamesPlayed: r.gamesPlayed,
-        played: r.gamesPlayed > 0,
-      })),
-      games: (dayGames ?? []).map((g) => ({
-        name: gameOf(g.gameSlug).name,
-        slug: g.gameSlug,
-        submitted: g.submissionCount,
-        of: g.totalPlayers,
-        counted: g.status === "Qualified",
-        leader: g.rankings[0]?.playerName ?? "",
-        result: g.rankings[0]?.displayResult ?? "",
-      })),
-    });
   } else if (mode === "day") {
-    sceneOps = playerDayOps({
-      name: playerRow.player.name,
-      dateText: longDate,
-      rank: playerRow.rank,
-      points: playerRow.totalPoints,
-      gamesTotal,
-      rows: dayRows.map((r) => ({
-        name: r.game.name,
-        slug: r.key,
-        placement: r.placement,
-        outOf: r.outOf,
-        points: r.points,
-        counts: r.counts,
-        result: r.result,
-      })),
-    });
+    sceneOps = dayCard?.card && fontsReady ? buildTodayCardOps(dayCard.card, canvasMeasurers()) : [];
   } else if (week && mode === "final") {
     sceneOps = leagueFinalOps(week);
   } else if (week && mode === "league") {
@@ -253,11 +248,13 @@ export function ShareCardModal({
   }
 
   const handleDownloadSvgCard = async (useWebShare = false) => {
+    if (mode === "day" && sceneOps.length === 0) return;
     // Make sure the brand fonts are ready before painting to canvas.
     try {
       await Promise.all([
         document.fonts.load(`800 40px ${DM}`),
         document.fonts.load(`500 20px ${DM}`),
+        document.fonts.load(`600 20px ${DM}`),
         document.fonts.load(`40px ${SERIF}`),
         document.fonts.load("400 100px Anton"),
       ]);
@@ -441,11 +438,31 @@ export function ShareCardModal({
           </div>
         )}
         <ScaledCard>
-          <SceneView ops={sceneOps} />
+          {dayLoading ? (
+            <div
+              style={{ width: CARD_W, height: CARD_H }}
+              className={`bg-surface flex items-center justify-center text-muted text-5xl font-bold ${dayCard?.error ? "" : "animate-pulse"}`}
+            >
+              {dayCard?.error ? "Couldn't load this card" : ""}
+            </div>
+          ) : (
+            <SceneView ops={sceneOps} />
+          )}
         </ScaledCard>
       </div>
     </div>
   );
+}
+
+/** Real glyph widths from the browser once the card fonts are loaded. */
+function canvasMeasurers(): Measurers {
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return { anton: (t, s) => t.length * 0.42 * s, spline: (t, s) => t.length * 0.5 * s };
+  const m = (font: string) => (t: string, size: number) => {
+    ctx.font = `${font.replace("SIZE", `${size}`)}`;
+    return ctx.measureText(t).width;
+  };
+  return { anton: m(`400 SIZEpx ${ANTON}`), spline: m(`500 SIZEpx ${DM}`) };
 }
 
 type DayRow = {
@@ -617,6 +634,7 @@ function SceneView({ ops }: { ops: Op[] }) {
               letterSpacing: op.ls ?? 0,
               color: op.color,
               whiteSpace: "nowrap",
+              ...(op.stroke ? { WebkitTextStroke: `${op.strokeWidth ?? 2}px ${op.stroke}` } : {}),
               ...(op.rot ? { transform: `rotate(${op.rot}deg)`, transformOrigin: `${op.pivot![0] - op.x}px ${op.pivot![1] - op.top}px` } : {}),
             }}
           >

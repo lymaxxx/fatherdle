@@ -80,3 +80,19 @@ export function gameTitle(name: string, short: string, box = 386, max = 112, min
   const s = short.toUpperCase();
   return { text: s, size: fitSize(s, box, max, min) };
 }
+
+/** Greedy word wrap. `measure` defaults to a conservative 0.5 x size per character. */
+export function wrap(text: string, size: number, maxWidth: number, measure: (t: string, size: number) => number = (t, s) => t.length * 0.5 * s): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let cur = "";
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (cur && measure(next, size) > maxWidth) {
+      lines.push(cur);
+      cur = w;
+    } else cur = next;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}

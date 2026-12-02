@@ -97,6 +97,8 @@ export type Op =
       ls?: number;
       align?: "left" | "right" | "center";
       w?: number; // box width for right/centre-aligned text
+      stroke?: string; // outlined text (use colour "transparent" for outline only)
+      strokeWidth?: number;
       rot?: number;
       pivot?: [number, number];
     }
@@ -930,16 +932,15 @@ export function drawOps(ctx: CanvasRenderingContext2D, ops: Op[]) {
       ctx.fillStyle = op.color;
       ctx.letterSpacing = `${op.ls ?? 0}px`;
       ctx.font = `${op.font === "anton" ? 400 : op.weight} ${op.size}px ${opFontFamily(op)}`;
-      if (op.align === "right") {
-        ctx.textAlign = "right";
-        ctx.fillText(op.text, op.x + (op.w ?? 0), op.top + op.lh / 2);
-      } else if (op.align === "center") {
-        ctx.textAlign = "center";
-        ctx.fillText(op.text, op.x + (op.w ?? 0) / 2, op.top + op.lh / 2);
-      } else {
-        ctx.textAlign = "left";
-        ctx.fillText(op.text, op.x, op.top + op.lh / 2);
+      const tx = op.align === "right" ? op.x + (op.w ?? 0) : op.align === "center" ? op.x + (op.w ?? 0) / 2 : op.x;
+      ctx.textAlign = op.align ?? "left";
+      if (op.stroke) {
+        ctx.strokeStyle = op.stroke;
+        ctx.lineWidth = op.strokeWidth ?? 2;
+        ctx.lineJoin = "round";
+        ctx.strokeText(op.text, tx, op.top + op.lh / 2);
       }
+      if (op.color !== "transparent") ctx.fillText(op.text, tx, op.top + op.lh / 2);
     } else if (op.t === "icon") {
       ctx.save();
       ctx.translate(op.x, op.y);
