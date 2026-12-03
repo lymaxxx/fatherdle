@@ -113,7 +113,7 @@ const HAIR = "#FFFFFF14";
 const HAIR_LINE = "#FFFFFF22";
 
 // Lucide "trophy" at 24x24
-const TROPHY = [
+export const TROPHY = [
   "M6 9H4.5a2.5 2.5 0 0 1 0-5H6",
   "M18 9h1.5a2.5 2.5 0 0 0 0-5H18",
   "M4 22h16",

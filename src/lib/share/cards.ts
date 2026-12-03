@@ -1,8 +1,9 @@
 import type { Op } from "../share-scene";
-import type { ResultModule, TodayCard, TodayTableRow, WeekCard } from "../analytics/cards";
-import { DESIGN_H, DESIGN_W, S, fitSize, heroName, placeSticker, stackLayout, wrap, type StackItem } from "./layout";
+import type { LeagueCard, MonthCard, ResultModule, TodayCard, TodayTableRow, WeekCard } from "../analytics/cards";
+import { TROPHY } from "../share-scene";
+import { DESIGN_H, DESIGN_W, S, fitSize, heroName, stackLayout, wrap, type StackItem } from "./layout";
 import { CARD_BG, THEME, inkOn, placeFill } from "./theme";
-import { gameIcon, pill, playerCircle, ring, wavyBadge, type MeasureFn } from "./primitives";
+import { daySquare, gameIcon, pill, playerCircle, ring, wavyBadge, type MeasureFn } from "./primitives";
 import { MODULE_H, VISUAL_H, layoutModule } from "./modules";
 
 /**
@@ -126,11 +127,13 @@ function tableBlock(rows: TodayTableRow[], gamesCounted: number, cardBg: string)
   const ink = THEME.bg;
   const dim = "#12121299";
   const dots = Math.max(1, Math.min(9, gamesCounted));
+  // With one or two counted games the dots only repeat the points: drop the column
+  const showDots = gamesCounted > 2;
   return {
     h,
     draw: (y0) => {
       const ops: Op[] = [
-        text({ x: 212, top: y0, lh: headH, text: "GAMES WON", size: 10, color: dim, ls: 1.5 }),
+        ...(showDots ? [text({ x: 212, top: y0, lh: headH, text: "GAMES WON", size: 10, color: dim, ls: 1.5 })] : []),
         text({ x: 412, top: y0, lh: headH, text: "PTS", size: 10, color: dim, ls: 1.5, align: "right", w: 100 }),
       ];
       shown.forEach((r, i) => {
@@ -143,7 +146,7 @@ function tableBlock(rows: TodayTableRow[], gamesCounted: number, cardBg: string)
         ops.push(text({ x: MARGIN + 4, top: cy - 12, lh: 24, text: String(r.rank), size: 18, color: fg }));
         ops.push(...playerCircle({ x: MARGIN + 36, y: cy - 14, d: 28, color: r.color, initial: r.initial, bg: leader ? THEME.bg : cardBg, ink: leader ? THEME.lime : THEME.bg }));
         ops.push(text({ x: MARGIN + 76, top: cy - 12, lh: 24, text: r.name, size: 16, weight: 600, font: "spline", color: fg }));
-        for (let k = 0; k < dots; k++) {
+        for (let k = 0; showDots && k < dots; k++) {
           ops.push({
             t: "circle", x: R(212 + k * 12), y: R(cy - 4), d: R(8),
             fill: k < r.gamesWon ? (leader ? THEME.lime : THEME.bg) : leader ? "#E6EB5E40" : "#12121233",
@@ -273,6 +276,43 @@ function gamesPanel(model: TodayCard, top: number, height: number, m: Measurers)
   return ops;
 }
 
+
+/** Badge centre x: the badge may cover at most 30% of the name's last glyph, clamped to the card. */
+export const stickerCx = (right: number, r: number, lastGlyph: number) => Math.max(380, Math.min(452, right + r + 6 - 0.2 * lastGlyph));
+
+/**
+ * Hero name sized for a hero badge hanging off its end. With real (measured) glyph widths the badge
+ * is placed so it covers at most 30% of the last glyph; when even the right-most placement would cover
+ * more, the name is refitted into a narrower box (about 404), and below 64px the badge drops under it.
+ */
+export function heroForBadge(
+  name: string, m: Measurers, box: number, max: number, badgeR: number, nameLeft = MARGIN,
+): { text: string; size: number; badgeR: number; low: boolean; cx: number } {
+  let hero = heroName(name, undefined, box, max);
+  const info = (h: { text: string; size: number }) => {
+    const gw = m.anton(h.text, h.size);
+    const last = m.anton(h.text.slice(-1), h.size) || h.size * 0.45;
+    return { gw, last, right: nameLeft + gw };
+  };
+  const tooLong = (h: { text: string; size: number }) => {
+    const { right, last } = info(h);
+    return right > 452 - badgeR - 6 + 0.2 * last + 0.5;
+  };
+  let guard = 0;
+  while (tooLong(hero) && guard++ < 10) {
+    const { gw, last } = info(hero);
+    const maxRight = 452 - badgeR - 6 + 0.2 * last;
+    const next = Math.floor(hero.size * Math.min(0.98, (maxRight - nameLeft) / gw));
+    if (next < 64) {
+      const r = Math.min(badgeR, 56);
+      return { ...hero, badgeR: r, low: true, cx: stickerCx(nameLeft + gw, r, last) };
+    }
+    hero = { text: hero.text, size: next };
+  }
+  const { right, last } = info(hero);
+  return { ...hero, badgeR, low: false, cx: stickerCx(right, badgeR, last) };
+}
+
 const dim = (hex: string, alpha = "B3") => `${hex}${alpha}`;
 
 /** Group winners as result modules, relabelled "DUNCAN · WORDLE" (max 24 chars). */
@@ -312,23 +352,19 @@ export function buildTodayCardOps(model: TodayCard, measurers: Measurers = appro
   const hasBadge = !!model.verdict && !empty;
   let badgeR = 66;
   let badgeLow = false;
+  let heroBadgeCx = 999;
   if (empty) {
     const size = Math.min(150, Math.floor(COL / (7 * 0.52)));
     heroLines = [{ text: "NOTHING", size }, { text: "YET", size }];
     outline = true;
   } else {
-    let hero = heroName(model.name, undefined, COL, model.state === "low" ? 190 : 180);
+    let hero: { text: string; size: number } = heroName(model.name, undefined, COL, model.state === "low" ? 190 : 180);
     if (hasBadge) {
-      // A long name runs under the badge: refit into a narrower box so the badge covers only its tail
-      const gw = m.anton(hero.text, hero.size);
-      if (MARGIN + gw > 452 - 0.3 * 132) {
-        const narrower = fitSize(hero.text, 404, 180);
-        if (narrower >= 64) hero = { text: hero.text, size: Math.min(hero.size, narrower) };
-        else {
-          badgeR = 56;
-          badgeLow = true;
-        }
-      }
+      const h = heroForBadge(model.name, m, COL, model.state === "low" ? 190 : 180, badgeR);
+      hero = h;
+      badgeR = h.badgeR;
+      badgeLow = h.low;
+      heroBadgeCx = h.cx;
     }
     heroLines = [hero];
   }
@@ -336,7 +372,7 @@ export function buildTodayCardOps(model: TodayCard, measurers: Measurers = appro
 
   // Sentence
   // The badge hangs into the sentence rows: wrap the sentence clear of it
-  const badgeCx = hasBadge ? placeSticker(MARGIN, 0, m.anton(heroLines[0].text, heroLines[0].size)).cx : 999;
+  const badgeCx = hasBadge ? heroBadgeCx : 999;
   const sent = sentenceLines(model.sentence, m, Math.min(300, badgeCx - badgeR - 10 - MARGIN));
   const sentLH = sent.size * 1.2;
   // With the badge hanging below a very long name, keep the content under it clear of the badge
@@ -402,10 +438,8 @@ export function buildTodayCardOps(model: TodayCard, measurers: Measurers = appro
   // Verdict sticker
   if (hasBadge && model.verdict) {
     const nameBottom = layout.y[0] + heroH;
-    const first = heroLines[0];
-    const pos = placeSticker(MARGIN, nameBottom, m.anton(first.text, first.size));
-    const cy = badgeLow ? nameBottom + 20 : pos.cy;
-    ops.push(...wavyBadge({ cx: pos.cx, cy, r: badgeR, text: model.verdict, fill: THEME.bg, ink: THEME.lime, outline: bgColor, rot: 8 }));
+    const cy = badgeLow ? nameBottom + 20 : nameBottom - 8;
+    ops.push(...wavyBadge({ cx: heroBadgeCx, cy, r: badgeR, text: model.verdict, fill: THEME.bg, ink: THEME.lime, outline: bgColor, rot: 8 }));
   }
 
   // Sentence
@@ -487,20 +521,20 @@ export function buildWeekCardOps(model: WeekCard, measurers: Measurers = approxM
         const gw = m.anton(name.text, name.size);
         const r = 62;
         const cx = Math.max(400, Math.min(452, 302 + gw - 6));
-        const cy = nameTop + nameH + 50;
+        const cy = nameTop + nameH + 76;
         out.push(...wavyBadge({ cx, cy, r, text: model.verdict, fill: THEME.pink, ink: THEME.bg, outline: bg, rot: -8 }));
       }
       return out;
     };
   }
 
-  const items: StackItem[] = [{ h: heroH }, { spacer: true }, { h: sentH }];
-  if (!empty) items.push({ h: LOWER_H });
+  const items: StackItem[] = [{ h: heroH }, { h: sentH }];
+  if (!empty) items.push({ spacer: true }, { h: LOWER_H });
   const lay = stackLayout(items, { top: 62, bottom: BOTTOM, gap: 18 });
 
   ops.push(...drawHero(lay.y[0]));
   sent.lines.forEach((ln, i) => {
-    ops.push(text({ x: MARGIN, top: lay.y[2] + i * sentLH, lh: sentLH, text: ln, size: sent.size, weight: 500, font: "spline", color: CREAM }));
+    ops.push(text({ x: MARGIN, top: lay.y[1] + i * sentLH, lh: sentLH, text: ln, size: sent.size, weight: 500, font: "spline", color: CREAM }));
   });
   if (empty) return ops;
 
@@ -562,5 +596,336 @@ export function buildWeekCardOps(model: WeekCard, measurers: Measurers = approxM
     const words = st.label.split(" ");
     words.forEach((wd, i) => ops.push(text({ x: rx, top: nTop + nH + 14 + i * 17, lh: 17, text: wd, size: 15, color: THEME.bg, align: "center", w: 124 })));
   }
+  return ops;
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Month / All-time card (handover §4.3)
+// ---------------------------------------------------------------------------------------------
+
+const INK = THEME.bg;
+const RIVAL_W = 156;
+const CAL_W = 312;
+const PANEL_PAD_X = 22;
+const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
+
+/** Largest size at which `text` is at most `box` wide (measured), capped at `max`. */
+const fitMeasured = (text: string, m: Measurers, box: number, max: number) =>
+  Math.floor(Math.min(max, box / Math.max(0.01, m.anton(text, 100) / 100)));
+
+/** "10x 1st" style key with coloured dots, laid out in one row. */
+function placeKey(items: Array<{ n: number; label: string; fill: string }>, x: number, y: number, maxW: number, m: Measurers): Op[] {
+  const shown = items.filter((i) => i.n > 0);
+  if (!shown.length) return [];
+  let size = 13;
+  const widthAt = (sz: number) => shown.reduce((a, i) => a + 10 + 6 + m.spline(`${i.n}× ${i.label}`, sz), 0) + 14 * (shown.length - 1);
+  while (widthAt(size) > maxW && size > 9) size -= 1;
+  const ops: Op[] = [];
+  let cx = x;
+  for (const i of shown) {
+    const label = `${i.n}× ${i.label}`;
+    ops.push({ t: "circle", x: R(cx), y: R(y + 2), d: R(10), fill: i.fill });
+    ops.push(text({ x: cx + 16, top: y - 2, lh: 18, text: label, size, weight: 500, font: "spline", color: THEME.cream }));
+    cx += 16 + m.spline(label, size) + 14;
+  }
+  return ops;
+}
+
+function calendarPanel(cal: NonNullable<MonthCard["calendar"]>, x: number, top: number, w: number, h: number, m: Measurers): Op[] {
+  const ops: Op[] = [{ t: "rect", x: R(x), y: R(top), w: R(w), h: R(h), r: R(26), fill: INK }];
+  const innerW = w - PANEL_PAD_X * 2;
+  ops.push(text({ x: x + PANEL_PAD_X, top: top + 20, lh: 16, text: `${cal.monthLabel} BY PLACE`, size: 12, color: THEME.muted, ls: 2 }));
+  const rows = Math.ceil((cal.firstWeekday + cal.days.length) / 7);
+  const gridTop = top + 70;
+  const avail = h - 70 - 43;
+  const rowPitch = Math.min(39, (avail + 5) / rows);
+  const colPitch = Math.min(w === CAL_W ? 39 : 50, (innerW + 5) / 7);
+  const sq = Math.max(20, Math.min(34, rowPitch - 5, colPitch - 5));
+  const gridW = colPitch * 7 - (colPitch - sq);
+  const gx = x + (w - gridW) / 2;
+  WEEKDAYS.forEach((d, i) => {
+    ops.push(text({ x: gx + i * colPitch, top: top + 46, lh: 16, text: d, size: 11, color: THEME.muted, align: "center", w: sq }));
+  });
+  cal.days.forEach((d, i) => {
+    const slot = cal.firstWeekday + i;
+    const dx = gx + (slot % 7) * colPitch;
+    const dy = gridTop + Math.floor(slot / 7) * rowPitch;
+    ops.push(...daySquare({ x: dx, y: dy, size: sq, place: d.place }));
+    const onPlace = typeof d.place === "number" && d.place <= 3;
+    ops.push(text({ x: dx, top: dy, lh: sq, text: String(d.date), size: sq * 0.42, color: onPlace ? INK : THEME.muted, align: "center", w: sq }));
+  });
+  const c = cal.counts;
+  ops.push(
+    ...placeKey(
+      [
+        { n: c.first, label: "1st", fill: THEME.lime },
+        { n: c.second, label: "2nd", fill: THEME.cream },
+        { n: c.third, label: "3rd", fill: THEME.sand },
+        { n: c.fourthPlus, label: "4th+", fill: THEME.surface2 },
+      ],
+      x + PANEL_PAD_X, top + h - 22 - 12, innerW, m,
+    ),
+  );
+  return ops;
+}
+
+/** All time: one cell per completed league week, coloured by podium place. */
+function trophyPanel(trophies: NonNullable<MonthCard["trophies"]>, x: number, top: number, w: number, h: number, m: Measurers): Op[] {
+  const ops: Op[] = [{ t: "rect", x: R(x), y: R(top), w: R(w), h: R(h), r: R(26), fill: INK }];
+  const innerW = w - PANEL_PAD_X * 2;
+  ops.push(text({ x: x + PANEL_PAD_X, top: top + 20, lh: 16, text: "WEEKS BY FINISH", size: 12, color: THEME.muted, ls: 2 }));
+  const gridTop = top + 52;
+  const avail = h - 52 - 50;
+  let c = 40;
+  let cols = 1;
+  let rows = 1;
+  let shown = trophies;
+  for (; c >= 24; c -= 2) {
+    cols = Math.max(1, Math.floor((innerW + 6) / (c + 6)));
+    rows = Math.ceil(trophies.length / cols);
+    if (rows * (c + 6) - 6 <= avail) break;
+  }
+  const maxCells = cols * Math.max(1, Math.floor((avail + 6) / (c + 6)));
+  if (trophies.length > maxCells) shown = trophies.slice(-maxCells);
+  rows = Math.ceil(shown.length / cols);
+  const gridW = Math.min(shown.length, cols) * (c + 6) - 6;
+  const gx = x + PANEL_PAD_X + Math.max(0, (innerW - gridW) / 2) * (w === CAL_W ? 0 : 1);
+  shown.forEach((t, i) => {
+    const dx = gx + (i % cols) * (c + 6);
+    const dy = gridTop + Math.floor(i / cols) * (c + 6);
+    ops.push(...daySquare({ x: dx, y: dy, size: c, place: t.place }));
+    ops.push(text({ x: dx, top: dy, lh: c, text: t.weekLabel, size: c * 0.34, color: t.place ? INK : THEME.muted, align: "center", w: c }));
+  });
+  const n = (p: number) => trophies.filter((t) => t.place === p).length;
+  ops.push(
+    ...placeKey(
+      [
+        { n: n(1), label: "1st", fill: THEME.lime },
+        { n: n(2), label: "2nd", fill: THEME.cream },
+        { n: n(3), label: "3rd", fill: THEME.sand },
+      ],
+      x + PANEL_PAD_X, top + h - 22 - 12, innerW, m,
+    ),
+  );
+  return ops;
+}
+
+function rivalColumn(rv: NonNullable<MonthCard["rival"]>, x: number, top: number, h: number, bg: string, m: Measurers): Op[] {
+  const ops: Op[] = [text({ x, top, lh: 16, text: "THE RIVAL", size: 12, color: INK, ls: 2 })];
+  const circleD = 40;
+  const avail = h - 26 - circleD - 10;
+  const gapN = 14;
+  let nSize = Math.floor(Math.min(120, (avail - gapN) / 1.76));
+  const won = String(rv.won);
+  const lost = String(rv.lost);
+  const wordW = m.anton("LOST", 20) + 4;
+  const wide = () => Math.max(m.anton(won, nSize), m.anton(lost, nSize));
+  while (wide() + 10 + wordW > RIVAL_W && nSize > 40) nSize -= 4;
+  const nH = nSize * 0.88;
+  const numTop = top + 26;
+  const wx = x + wide() + 10;
+  const rows: Array<[string, string, string]> = [[won, "WON", INK], [lost, "LOST", `${INK}73`]];
+  rows.forEach(([num, word, color], i) => {
+    const y = numTop + i * (nH + gapN);
+    ops.push(text({ x, top: y + nSize * HERO_DY, lh: nH, text: num, size: nSize, color }));
+    const wh = 20 * 0.88;
+    ops.push(text({ x: wx, top: y + nH - wh + 20 * HERO_DY, lh: wh, text: word, size: 20, color }));
+  });
+  const cy = top + h - circleD;
+  const circ = playerCircle({ x, y: cy, d: circleD, color: rv.color, initial: rv.initial, bg, ink: INK });
+  circ[0] = { t: "circle", x: R(x), y: R(cy), d: R(circleD), fill: rv.color, stroke: INK, strokeWidth: R(2) };
+  ops.push(...circ);
+  const clip = (t: string, size: number, maxW: number) => {
+    let out = t;
+    while (out.length > 3 && m.spline(out, size) > maxW) out = `${out.slice(0, -2)}…`;
+    return out;
+  };
+  const tx = x + circleD + 8;
+  const tw = RIVAL_W - circleD - 8;
+  ops.push(text({ x: tx, top: cy + 2, lh: 18, text: clip(`vs ${rv.name}`, 15, tw), size: 15, weight: 600, font: "spline", color: INK }));
+  ops.push(text({ x: tx, top: cy + 20, lh: 18, text: clip(`${rv.shared} shared days`, 15, tw), size: 15, weight: 500, font: "spline", color: INK }));
+  return ops;
+}
+
+export function buildMonthCardOps(model: MonthCard, measurers: Measurers = approxMeasurers): Op[] {
+  const m = measurers;
+  const bg = CARD_BG.month;
+  const ops: Op[] = [{ t: "rect", x: 0, y: 0, w: R(DESIGN_W), h: R(DESIGN_H), r: R(24), fill: bg }];
+  ops.push(text({ x: MARGIN, top: 28, lh: 16, text: model.metaLeft, size: 13, color: INK, ls: 2 }));
+  ops.push(
+    text({
+      x: MARGIN + COL - 320, top: 28, lh: 16, text: model.isLive ? `LIVE · ${model.metaRight}` : model.metaRight,
+      size: 13, color: INK, ls: 2, align: "right", w: 320,
+    }),
+  );
+
+  const sent = sentenceLines(model.sentence, m, 300);
+  const sentLH = sent.size * 1.2;
+  const sentH = sent.lines.length * sentLH;
+  const pbH = model.pb ? 26 : 0;
+  const hasPanel = !!(model.calendar || (model.trophies && model.trophies.length));
+  const hasRival = !!model.rival;
+  const gap = 18;
+  const TOP = 60;
+  const BOTTOM_MIN = 230;
+
+  // Hero: leave BOTTOM_MIN for the bottom block
+  const heroMax = Math.min(190, Math.floor((PANEL_BOTTOM - TOP - sentH - pbH - gap * (model.pb ? 3 : 2) - (hasPanel || hasRival ? BOTTOM_MIN : 0)) / 0.88));
+  const badgeR = 60;
+  const persona = model.persona;
+  let hero: { text: string; size: number };
+  let r = badgeR;
+  let heroCx = 420;
+  if (persona) {
+    const h = heroForBadge(model.name, m, 400, heroMax, badgeR);
+    hero = h;
+    r = h.badgeR;
+    heroCx = h.cx;
+  } else hero = heroName(model.name, undefined, COL, heroMax);
+  const heroH = hero.size * 0.88;
+
+  const items: StackItem[] = [{ h: heroH }, { h: sentH }];
+  if (model.pb) items.push({ h: pbH });
+  items.push({ flex: true, min: 0 });
+  const lay = stackLayout(items, { top: TOP, bottom: PANEL_BOTTOM, gap });
+
+  ops.push(text({ x: MARGIN, top: lay.y[0] + hero.size * HERO_DY, lh: heroH, text: hero.text, size: hero.size, color: INK }));
+  if (persona) {
+    const cx = heroCx;
+    ops.push(...wavyBadge({ cx, cy: Math.max(lay.y[0] + heroH * 0.42, 60 + r + 4), r, text: persona.lines, fill: THEME.cream, ink: INK, outline: bg, rot: 9 }));
+  }
+  sent.lines.forEach((ln, i) => {
+    ops.push(text({ x: MARGIN, top: lay.y[1] + i * sentLH, lh: sentLH, text: ln, size: sent.size, weight: 500, font: "spline", color: INK }));
+  });
+  if (model.pb) ops.push(...pill({ x: MARGIN, y: lay.y[2], text: model.pb.text, fill: THEME.hot, ink: INK, size: 13, measure: m.anton }).ops);
+
+  if (!hasPanel && !hasRival) return ops;
+  const blockTop = lay.y[items.length - 1];
+  const blockH = PANEL_BOTTOM - blockTop;
+  let panelH = blockH;
+  if (model.calendar) {
+    const rows = Math.ceil((model.calendar.firstWeekday + model.calendar.days.length) / 7);
+    panelH = Math.min(blockH, 113 + 5 + rows * 39 - 5 + 0);
+  } else if (model.trophies) panelH = Math.min(blockH, 302);
+  const top = PANEL_BOTTOM - panelH;
+  const panelW = hasRival ? CAL_W : COL;
+  if (hasPanel) {
+    if (model.calendar) ops.push(...calendarPanel(model.calendar, MARGIN, top, panelW, panelH, m));
+    else if (model.trophies) ops.push(...trophyPanel(model.trophies, MARGIN, top, panelW, panelH, m));
+  }
+  if (model.rival) {
+    const rx = hasPanel ? MARGIN + CAL_W + 16 : MARGIN;
+    ops.push(...rivalColumn(model.rival, rx, top, panelH, bg, m));
+  }
+  return ops;
+}
+
+// ---------------------------------------------------------------------------------------------
+// League card (handover §4.4)
+// ---------------------------------------------------------------------------------------------
+
+export function buildLeagueCardOps(model: LeagueCard, measurers: Measurers = approxMeasurers): Op[] {
+  const m = measurers;
+  const bg = CARD_BG.league;
+  const ops: Op[] = [{ t: "rect", x: 0, y: 0, w: R(DESIGN_W), h: R(DESIGN_H), r: R(24), fill: bg }];
+  ops.push(text({ x: MARGIN, top: 28, lh: 16, text: model.metaLeft, size: 13, color: INK, ls: 2 }));
+  ops.push(
+    text({
+      x: MARGIN + COL - 320, top: 28, lh: 16, text: model.isLive ? `LIVE · ${model.metaRight}` : model.metaRight,
+      size: 13, color: INK, ls: 2, align: "right", w: 320,
+    }),
+  );
+
+  const empty = model.state === "empty";
+  const rows = empty ? [] : model.rows.slice(0, 8);
+  const rh = rows.length <= 5 ? 44 : 36;
+  const headH = 16;
+  const tableH = rows.length ? headH + 6 + rows.length * rh : 0;
+  const TABLE_BOTTOM = 640;
+
+  // Title (cream) with the trophy circle top-right
+  const title = model.title;
+  const titleSize = Math.max(48, fitMeasured(title, m, 384, 104));
+  const titleTop = 54;
+  const titleH = titleSize * 0.88;
+  ops.push(text({ x: MARGIN, top: titleTop + titleSize * HERO_DY, lh: titleH, text: title, size: titleSize, color: CREAM }));
+  const tcx = 466;
+  const tcy = 90;
+  ops.push({ t: "circle", x: R(tcx - 46), y: R(tcy - 46), d: R(92), fill: INK });
+  ops.push({ t: "icon", x: R(tcx - 23), y: R(tcy - 23), size: R(46), color: THEME.lime, paths: TROPHY });
+
+  // Sentence first (its height bounds the name), then the name
+  const sent = sentenceLines(model.sentence, m, 320);
+  const sentLH = sent.size * 1.2;
+  const sentH = sent.lines.length * sentLH;
+  const nameTop = titleTop + titleH + 14;
+  const names = (model.names.length ? model.names : [model.name]).map((n) => n.toUpperCase());
+  const nLines = Math.min(names.length, 3);
+  const lineGap = 6;
+  const availName = TABLE_BOTTOM - tableH - (tableH ? 18 : 0) - sentH - 20 - nameTop;
+  const maxByHeight = Math.floor((availName - lineGap * (nLines - 1)) / (0.88 * nLines));
+  const maxSize = Math.min(nLines === 1 ? 168 : nLines === 2 ? 104 : 72, maxByHeight);
+  let lines = nLines === 1 ? [heroName(names[0], undefined, 330, 168).text] : names.slice(0, 3);
+  let size = Math.max(40, Math.min(...lines.map((l) => fitMeasured(l, m, 330, maxSize))));
+  if (nLines === 1) {
+    const alt = heroName(model.names[0] ?? model.name, undefined, 330, maxSize);
+    lines = [alt.text];
+    size = Math.max(40, Math.min(fitMeasured(alt.text, m, 330, maxSize), maxSize));
+  }
+  const lineH = size * 0.88;
+  const nameBlockH = lineH * lines.length + lineGap * (lines.length - 1);
+  lines.forEach((l, i) => {
+    const y = nameTop + i * (lineH + lineGap);
+    ops.push(text({ x: MARGIN, top: y + size * HERO_DY, lh: lineH, text: l, size, color: INK }));
+  });
+
+  // Verdict badge where title and name meet
+  if (model.verdict && !empty) {
+    const widest = Math.max(...lines.map((l) => m.anton(l, size)));
+    const last = m.anton(lines[0].slice(-1), size) || size * 0.45;
+    const cx = Math.max(412, Math.min(452, MARGIN + widest + 68 - 0.2 * last));
+    const cy = titleTop + 104 * 0.88 + 72;
+    ops.push(...wavyBadge({ cx, cy, r: 62, text: model.verdict, fill: THEME.lime, ink: INK, outline: bg, rot: -8 }));
+  }
+
+  const sentTop = nameTop + nameBlockH + 20;
+  sent.lines.forEach((ln, i) => {
+    ops.push(text({ x: MARGIN, top: sentTop + i * sentLH, lh: sentLH, text: ln, size: sent.size, weight: 500, font: "spline", color: INK }));
+  });
+  if (!rows.length) return ops;
+
+  // Table, bottom anchored
+  const t0 = TABLE_BOTTOM - tableH;
+  const days = Math.max(1, ...rows.map((r) => r.daysTotal));
+  const pitch = 13;
+  const dotsEnd = 458;
+  const dotsX = dotsEnd - days * pitch + (pitch - 9);
+  const dim = "#12121299";
+  ops.push(text({ x: dotsX, top: t0, lh: headH, text: "DAYS WON", size: 10, color: dim, ls: 1.5 }));
+  ops.push(text({ x: 412, top: t0, lh: headH, text: "PTS", size: 10, color: dim, ls: 1.5, align: "right", w: 100 }));
+  const big = rh === 44;
+  rows.forEach((r, i) => {
+    const y = t0 + headH + 6 + i * rh;
+    const leader = r.rank === 1;
+    const fg = leader ? THEME.lime : INK;
+    const ph = rh - 4;
+    if (leader) ops.push({ t: "rect", x: R(MARGIN), y: R(y), w: R(COL), h: R(ph), r: R(ph / 2), fill: INK });
+    else ops.push({ t: "rect", x: R(MARGIN), y: R(y + ph - 1), w: R(COL), h: R(1), fill: "#12121233" });
+    const cy = y + ph / 2;
+    const rs = big ? 24 : 19;
+    const rankH = rs * 0.88;
+    ops.push(text({ x: MARGIN + 18, top: cy - rankH / 2 + rs * HERO_DY, lh: rankH, text: String(r.rank), size: rs, color: fg }));
+    ops.push(text({ x: MARGIN + 50, top: cy - 12, lh: 24, text: r.name, size: big ? 18 : 16, weight: 600, font: "spline", color: fg }));
+    for (let k = 0; k < r.daysTotal; k++) {
+      ops.push({
+        t: "circle", x: R(dotsX + k * pitch), y: R(cy - 4.5), d: R(9),
+        fill: k < r.daysWon ? fg : leader ? "#E6EB5E40" : "#12121233",
+      });
+    }
+    const ps = big ? 26 : 21;
+    const psH = ps * 0.88;
+    ops.push(text({ x: 412, top: cy - psH / 2 + ps * HERO_DY, lh: psH, text: String(r.points), size: ps, color: fg, align: "right", w: 92 }));
+  });
   return ops;
 }

@@ -129,7 +129,7 @@ export interface TodayCard extends CardCommon {
   modules: ResultModule[];
   moreCount: number;
   table: TodayTableRow[];
-  /** Games that do not count yet today (live/empty only): nobody, or only one player, has played them. */
+  /** Games nobody has submitted yet today (live/empty only). Games with submissions that have not qualified are not listed. */
   openGames: Array<{ slug: GameSlug; short: string }>;
   /** Group scope: the winner of each counted game, in game order. */
   winners: TodayWinner[];
@@ -780,7 +780,10 @@ function todayFrom(ctx: Ctx, opts: TodayOpts): TodayCard {
     slug,
     short: short(slug),
   }));
-  const open = openGames.length;
+  // Games nobody has submitted yet; games with submissions that have not qualified are "to qualify"
+  const unplayed = openGames.filter((g) => !day.subs.some((x) => x.gameSlug === g.slug));
+  const open = unplayed.length;
+  const toQualify = openGames.length - unplayed.length;
   const emptyLine =
     day.subs.length === 0
       ? `${plural(open, "game")} open. First result takes the lead.`
@@ -806,7 +809,7 @@ function todayFrom(ctx: Ctx, opts: TodayOpts): TodayCard {
     metaLeft: "FATHERDLE" as const,
     metaRight: formatSingleDateShort(date).toUpperCase(),
     table: scope === "group" ? table : [],
-    openGames: day.live || day.subs.length === 0 ? openGames : [],
+    openGames: day.live || day.subs.length === 0 ? unplayed : [],
     gamesCounted: N,
   };
   const noWinners: TodayWinner[] = [];
@@ -877,7 +880,13 @@ function todayFrom(ctx: Ctx, opts: TodayOpts): TodayCard {
   const leaderNames = leaderIds.map(nameOf);
 
   const gap = (n: number) => plural(n, "point");
-  const openTail = live && open > 0 ? ` with ${plural(open, "game")} still open` : "";
+  const openTail = !live
+    ? ""
+    : open > 0
+    ? ` with ${plural(open, "game")} still open`
+    : toQualify > 0
+    ? ` with ${toQualify} still to qualify`
+    : "";
 
   let verdict: [string, string];
   let verdictAlt: [string, string];

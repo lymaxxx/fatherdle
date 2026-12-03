@@ -13,16 +13,14 @@ import {
   Op,
   SERIF,
   drawOps,
-  leagueCurrentOps,
-  leagueFinalOps,
   playerStatsOps,
   gameCardOps,
 } from "@/lib/share-scene";
 import type { GameStatsPanel } from "@/lib/analytics/game-stats";
 import type { DailyPointsSeriesPoint, PlayerGameStrengthRow } from "@/lib/analytics/engine";
 import type { LeagueWeek } from "@/lib/analytics/feed";
-import type { TodayCard, WeekCard } from "@/lib/analytics/cards";
-import { buildTodayCardOps, buildWeekCardOps, type Measurers } from "@/lib/share/cards";
+import type { LeagueCard, MonthCard, TodayCard, WeekCard } from "@/lib/analytics/cards";
+import { buildLeagueCardOps, buildMonthCardOps, buildTodayCardOps, buildWeekCardOps, type Measurers } from "@/lib/share/cards";
 import { ANTON } from "@/lib/share-scene";
 
 function playerNameSize(name: string): number {
@@ -87,17 +85,23 @@ export function ShareCardModal({
   const cardRef = useRef<HTMLDivElement>(null);
   const [wholeDay, setWholeDay] = useState(false);
   const [fontsReady, setFontsReady] = useState(false);
-  const [todayModel, setTodayModel] = useState<{ key: string; card: TodayCard | WeekCard | null; error?: boolean } | null>(null);
+  const [todayModel, setTodayModel] = useState<{ key: string; card: TodayCard | WeekCard | MonthCard | LeagueCard | null; error?: boolean } | null>(null);
 
   // Cards fed by /api/share-card: the day card, and the week card for week-sized player periods
   const spanDays = Math.round((Date.parse(`${period.endDate}T12:00:00Z`) - Date.parse(`${period.startDate}T12:00:00Z`)) / 86400000) + 1;
   const isWeekPeriod = mode === "player" && (period.preset === "week" || (period.preset === "custom" && spanDays >= 2 && spanDays <= 7));
   const periodParam = period.preset === "week" ? "week" : `${period.startDate}..${period.endDate}`;
+  const isMonthPeriod = mode === "player" && !isWeekPeriod && (period.preset === "month" || period.preset === "all" || (period.preset === "custom" && spanDays > 7));
+  const monthParam = period.preset === "month" ? "month" : period.preset === "all" ? "all" : `${period.startDate}..${period.endDate}`;
   const dayKey =
     mode === "day"
       ? `${wholeDay ? "todayGroup" : "today"}|${playerRow.player.id}|${period.endDate}|`
       : isWeekPeriod
       ? `week|${playerRow.player.id}|${period.endDate}|${periodParam}`
+      : isMonthPeriod
+      ? `${period.preset === "all" ? "all" : "month"}|${playerRow.player.id}|${period.endDate}|${monthParam}`
+      : (mode === "league" || mode === "final") && week
+      ? `league|${playerRow.player.id}|${mode === "final" ? week.endDate : week.startDate}|`
       : "";
 
   useEffect(() => {
@@ -120,7 +124,7 @@ export function ShareCardModal({
     const [kind, player, date, per] = dayKey.split("|");
     let cancelled = false;
     fetch(`/api/share-card?kind=${kind}&player=${encodeURIComponent(player)}&date=${date}${per ? `&period=${per}` : ""}`)
-      .then((r) => (r.ok ? (r.json() as Promise<TodayCard | WeekCard>) : Promise.reject(new Error(String(r.status)))))
+      .then((r) => (r.ok ? (r.json() as Promise<TodayCard | WeekCard | MonthCard | LeagueCard>) : Promise.reject(new Error(String(r.status)))))
       .then((card) => !cancelled && setTodayModel({ key: dayKey, card }))
       .catch(() => !cancelled && setTodayModel({ key: dayKey, card: null, error: true }));
     return () => {
@@ -224,12 +228,12 @@ export function ShareCardModal({
       card && fontsReady
         ? card.kind === "week"
           ? buildWeekCardOps(card, canvasMeasurers())
+          : card.kind === "month"
+          ? buildMonthCardOps(card, canvasMeasurers())
+          : card.kind === "league"
+          ? buildLeagueCardOps(card, canvasMeasurers())
           : buildTodayCardOps(card, canvasMeasurers())
         : [];
-  } else if (week && mode === "final") {
-    sceneOps = leagueFinalOps(week);
-  } else if (week && mode === "league") {
-    sceneOps = leagueCurrentOps(week);
   } else {
     const byGame = new Map((mineStrengths ?? []).filter((x) => x.gameSlug).map((x) => [x.gameSlug as string, x]));
     const strengthsOk = !!mineStrengths && mineStrengths.some((x) => x.played > 0);
