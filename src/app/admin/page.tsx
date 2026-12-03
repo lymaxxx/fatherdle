@@ -1,5 +1,5 @@
-import { FatherdleApp } from "@/components/FatherdleApp";
+import { RoomShell } from "@/components/RoomShell";
 
 export default function AdminPage() {
-  return <FatherdleApp initialTab="admin" />;
+  return <RoomShell initialTab="admin" />;
 }

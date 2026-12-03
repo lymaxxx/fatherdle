@@ -1,5 +1,5 @@
-import { FatherdleApp } from "@/components/FatherdleApp";
+import { RoomShell } from "@/components/RoomShell";
 
 export default function HomePage() {
-  return <FatherdleApp />;
+  return <RoomShell />;
 }

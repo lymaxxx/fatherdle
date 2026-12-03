@@ -1,10 +1,55 @@
 "use client";
 
+import { apiFetch, Membership } from "@/lib/client/rooms";
 import React, { useEffect, useMemo, useState } from "react";
 import { ClipboardPaste, CheckCircle2, AlertCircle, X } from "lucide-react";
 import { parseMultiGamePaste } from "@/lib/parsers";
 import { GAMES, gameOf } from "@/lib/constants";
 import { Player } from "@/lib/types";
+
+interface MultiResult {
+  room: string;
+  roomName?: string;
+  game: string;
+  gameName: string;
+  status: "saved" | "duplicate" | "game-off" | "unknown-player" | "unknown-room";
+}
+
+const join = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/** "Saved to Dads and Work · Flagle skipped in Work (not tracked)" */
+function summarise(results: MultiResult[], multi: boolean) {
+  const savedRooms: string[] = [];
+  let saved = 0;
+  const skipped = new Map<string, string[]>(); // room -> game names
+  const dupes = new Map<string, string[]>();
+  const problems: string[] = [];
+  for (const r of results) {
+    const room = r.roomName ?? r.room;
+    if (r.status === "saved") {
+      saved++;
+      if (!savedRooms.includes(room)) savedRooms.push(room);
+    } else if (r.status === "duplicate") dupes.set(room, [...(dupes.get(room) ?? []), r.gameName]);
+    else if (r.status === "game-off") skipped.set(room, [...(skipped.get(room) ?? []), r.gameName]);
+    else problems.push(`${room}: couldn't find your player`);
+  }
+  const notes: string[] = [];
+  skipped.forEach((games, room) => notes.push(`${join(games)} skipped in ${room} (not tracked)`));
+  dupes.forEach((games, room) => notes.push(`${join(games)} already saved in ${room}`));
+  const head = saved
+    ? multi
+      ? `Saved to ${join(savedRooms)}`
+      : `Saved ${saved} ${saved === 1 ? "result" : "results"}`
+    : "Nothing new saved";
+  const gameOffEverywhere = saved === 0 && skipped.size > 0 && dupes.size === 0 && problems.length === 0;
+  return {
+    saved,
+    notes,
+    problems,
+    text: [head, ...notes, ...problems].join(" · "),
+    gameOffEverywhere,
+  };
+}
 
 export function PasteResultModal({
   isOpen,
@@ -12,6 +57,8 @@ export function PasteResultModal({
   players,
   activePlayerId,
   defaultDate,
+  activeRoom = "",
+  memberships = [],
   onSubmitted,
 }: {
   isOpen: boolean;
@@ -19,17 +66,23 @@ export function PasteResultModal({
   players: Player[];
   activePlayerId: string;
   defaultDate: string;
+  activeRoom?: string;
+  memberships?: Membership[];
   onSubmitted: () => void;
 }) {
   const [selectedPlayerId, setSelectedPlayerId] = useState(activePlayerId);
   const [leagueDate, setLeagueDate] = useState(defaultDate);
   const [rawText, setRawText] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Other rooms this device is in (with a player picked); all ticked by default.
+  const otherRooms = memberships.filter((m) => m.code !== activeRoom && m.playerId);
+  const [skipRooms, setSkipRooms] = useState<string[]>([]);
   // Re-sync whenever the modal opens so it reflects the current identity and date.
   useEffect(() => {
     if (isOpen) {
       setSelectedPlayerId(activePlayerId || players[0]?.id || "");
       setLeagueDate(defaultDate);
+      setSkipRooms([]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, activePlayerId, defaultDate]);
@@ -51,29 +104,31 @@ export function PasteResultModal({
     setErrorMsg(null);
 
     try {
-      const res = await fetch("/api/league", {
+      const targets = [
+        { room: activeRoom, playerId: selectedPlayerId },
+        ...otherRooms.filter((m) => !skipRooms.includes(m.code)).map((m) => ({ room: m.code, playerId: m.playerId })),
+      ];
+      const res = await apiFetch("/api/submit-multi", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "paste",
-          playerId: selectedPlayerId,
-          leagueDate,
-          rawPaste: rawText,
-        }),
+        body: JSON.stringify({ rawText, targets, leagueDate }),
       });
       const data = await res.json();
       if (!res.ok) {
         setErrorMsg(data.error || "Failed to save results.");
       } else {
-        setSuccessMsg(
-          `Saved ${data.savedCount} ${data.savedCount === 1 ? "result" : "results"}.`
-        );
-        onSubmitted();
-        setTimeout(() => {
-          setSuccessMsg(null);
-          setRawText("");
-          onClose();
-        }, 700);
+        const summary = summarise(data.results as MultiResult[], targets.length > 1);
+        if (summary.saved === 0 && (summary.gameOffEverywhere || summary.problems.length > 0)) {
+          setErrorMsg(summary.text);
+        } else {
+          setSuccessMsg(summary.text);
+          onSubmitted();
+          setTimeout(() => {
+            setSuccessMsg(null);
+            setRawText("");
+            onClose();
+          }, summary.problems.length || summary.notes.length ? 2600 : 700);
+        }
       }
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : "Network error");
@@ -183,6 +238,35 @@ export function PasteResultModal({
               />
             </div>
           </div>
+
+          {otherRooms.length > 0 && (
+            <div data-testid="room-targets" className="space-y-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-muted">Also save to</span>
+              <div className="flex flex-wrap gap-2">
+                {otherRooms.map((m) => {
+                  const on = !skipRooms.includes(m.code);
+                  return (
+                    <button
+                      key={m.code}
+                      type="button"
+                      aria-pressed={on}
+                      data-testid={`target-${m.code}`}
+                      onClick={() => setSkipRooms((arr) => (on ? [...arr, m.code] : arr.filter((c) => c !== m.code)))}
+                      className={`tap inline-flex items-center gap-2 pl-3 pr-4 h-10 rounded-full border-[1.5px] text-[13px] font-semibold ${
+                        on ? "border-lime bg-lime/10 text-text" : "border-line text-muted"
+                      }`}
+                    >
+                      <span className={`w-4 h-4 rounded-full flex items-center justify-center ${on ? "bg-lime text-[#121212]" : "border border-line"}`}>
+                        {on && <CheckCircle2 className="w-3 h-3" strokeWidth={3} />}
+                      </span>
+                      {m.roomName}
+                      <span className="text-[10px] tracking-wider text-muted">as {m.playerName || "you"}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Live Detection Preview */}
           <div className="space-y-2.5">

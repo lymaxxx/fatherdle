@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/lib/client/rooms";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { GAMES } from "@/lib/constants";
 import {
@@ -16,7 +17,7 @@ interface PlayerLite {
 }
 
 async function post(body: Record<string, unknown>) {
-  const res = await fetch("/api/admin", {
+  const res = await apiFetch("/api/admin", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -46,7 +47,7 @@ export function ChatImport({
 
   const loadExisting = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin?keys=1");
+      const res = await apiFetch("/api/admin?keys=1");
       const json = await res.json();
       setExisting(new Set<string>(json.resultKeys ?? []));
     } catch {

@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { FatherdleApp } from "@/components/FatherdleApp";
+import { RoomShell } from "@/components/RoomShell";
 import { ACTIVE_GAME_SLUGS } from "@/lib/constants";
 import type { GameSlug } from "@/lib/types";
 
@@ -14,5 +14,5 @@ export default async function GamePage({
 }) {
   const { slug } = await params;
   if (!ACTIVE_GAME_SLUGS.includes(slug as GameSlug)) notFound();
-  return <FatherdleApp initialTab="games" initialGameSlug={slug as GameSlug} />;
+  return <RoomShell initialTab="games" initialGameSlug={slug as GameSlug} />;
 }

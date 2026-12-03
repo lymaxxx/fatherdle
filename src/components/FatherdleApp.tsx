@@ -1,11 +1,22 @@
 "use client";
 
+import {
+  apiFetch,
+  getMembership,
+  inviteLink,
+  copyText,
+  setMembershipPlayer,
+  setMembershipRoomName,
+} from "@/lib/client/rooms";
+import { useRooms } from "@/components/rooms-context";
+import { RoomSwitcher } from "@/components/RoomSwitcher";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   BarChart3,
   ArrowUpRight,
   CalendarDays,
+  ChevronDown,
   ChevronRight,
   ClipboardPaste,
   ExternalLink,
@@ -99,7 +110,9 @@ interface LeagueApiResponse {
     records: PlayerRecordItem[];
     dailySubCounts: Record<string, number>;
   };
+  room?: { name: string; code: string; disabledGames: { slug: GameSlug; from: string }[]; activeGames: GameSlug[] };
   gamePage: {
+    gameEnabled?: boolean;
     game: GameConfig;
     todayStanding: DailyGameStanding;
     visualisation: GameVisualisationData;
@@ -127,7 +140,6 @@ function formatOrdinal(n: number): string {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
-const IDENTITY_KEY = "fatherdle.playerId";
 
 export function FatherdleApp({
   initialTab,
@@ -136,6 +148,10 @@ export function FatherdleApp({
   initialTab?: NavTab;
   initialGameSlug?: GameSlug;
 } = {}) {
+  const rooms = useRooms();
+  const roomCode = rooms?.active ?? "";
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [inviteCopied, setInviteCopied] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>(initialTab ?? "today");
   // Each page keeps its own time range (HANDOVER §3): All time on Statistics and Games, This week elsewhere.
   const [presetByTab, setPresetByTab] = useState<Partial<Record<NavTab, PeriodPreset>>>({
@@ -204,7 +220,7 @@ export function FatherdleApp({
       }
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 20000);
-      const res = await fetch(`/api/league?${params.toString()}`, { signal: ctrl.signal }).finally(
+      const res = await apiFetch(`/api/league?${params.toString()}`, { signal: ctrl.signal }).finally(
         () => clearTimeout(timer)
       );
       const raw = await res.text();
@@ -255,7 +271,7 @@ export function FatherdleApp({
 
   // Is this browser logged in as admin?
   useEffect(() => {
-    fetch("/api/admin")
+    apiFetch("/api/admin")
       .then((r) => r.json())
       .then((j) => setIsAdmin(Boolean(j.authed)))
       .catch(() => setIsAdmin(false));
@@ -282,7 +298,7 @@ export function FatherdleApp({
   useEffect(() => {
     if (!data || !identityChecked || !currentUserId) return;
     if (!data.players.some((p) => p.id === currentUserId)) {
-      window.localStorage.removeItem(IDENTITY_KEY);
+      if (roomCode) setMembershipPlayer(roomCode, "", "");
       setCurrentUserId("");
       setViewedPlayerId("");
       setHasJoined(false);
@@ -301,14 +317,36 @@ export function FatherdleApp({
   // Restore identity from this browser; first-time visitors land on onboarding.
   useEffect(() => {
     if (!data || identityChecked) return;
-    const saved = window.localStorage.getItem(IDENTITY_KEY);
-    if (saved && data.players.some((p) => p.id === saved)) {
+    const saved = getMembership(roomCode)?.playerId || "";
+    const me = data.players.find((p) => p.id === saved);
+    if (saved && me) {
       setCurrentUserId(saved);
       setViewedPlayerId(saved);
       setHasJoined(true);
+      setMembershipPlayer(roomCode, me.id, me.name);
     }
+    if (data.room) setMembershipRoomName(roomCode, data.room.name);
     setIdentityChecked(true);
   }, [data, identityChecked, initialTab]);
+
+  // The default game may be switched off in this room: start on one that is tracked.
+  useEffect(() => {
+    if (!data?.room || initialGameSlug) return;
+    if (!data.room.activeGames.includes(selectedGameSlug) && data.room.activeGames[0]) {
+      setSelectedGameSlug(data.room.activeGames[0]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.room?.code]);
+
+  // Just joined a room from the gate or a link: ask who they are.
+  useEffect(() => {
+    if (!data || !identityChecked || !rooms?.pendingPick) return;
+    rooms.clearPendingPick();
+    if (!hasJoined && data.players.length > 0) {
+      setJoinMode("existing");
+      setIsJoinModalOpen(true);
+    }
+  }, [data, identityChecked, rooms, hasJoined]);
 
   // An empty league has nothing to show yet; keep people on the join screen.
   useEffect(() => {
@@ -325,9 +363,23 @@ export function FatherdleApp({
     if (window.location.pathname !== path) window.history.replaceState(null, "", path);
   }, [activeTab, selectedGameSlug, identityChecked]);
 
+  const deleteEverywhere = async (syncId: string) => {
+    const others = (rooms?.memberships ?? []).filter((m) => m.code !== roomCode && m.playerId);
+    if (!syncId || others.length === 0) return;
+    await apiFetch("/api/submit-multi", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "delete-sync",
+        syncId,
+        targets: others.map((m) => ({ room: m.code, playerId: m.playerId })),
+      }),
+    }).catch(() => undefined);
+  };
+
   const manageResult = async (action: string, extra: Record<string, string>) => {
     try {
-      const res = await fetch("/api/league", {
+      const res = await apiFetch("/api/league", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, actingPlayerId: currentUserId, ...extra }),
@@ -340,8 +392,9 @@ export function FatherdleApp({
     }
   };
 
-  const chooseIdentity = (id: string) => {
-    window.localStorage.setItem(IDENTITY_KEY, id);
+  const chooseIdentity = (id: string, name?: string) => {
+    const who = data?.players.find((p) => p.id === id);
+    if (roomCode) setMembershipPlayer(roomCode, id, name ?? who?.name ?? "");
     setCurrentUserId(id);
     setViewedPlayerId(id);
     setHasJoined(true);
@@ -370,7 +423,7 @@ export function FatherdleApp({
   const handleJoinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPlayerName.trim()) return;
-    const res = await fetch("/api/league", {
+    const res = await apiFetch("/api/league", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -380,7 +433,7 @@ export function FatherdleApp({
     });
     const json = await res.json();
     if (json.player) {
-      chooseIdentity(json.player.id);
+      chooseIdentity(json.player.id, json.player.name);
       setNewPlayerName("");
       setIsJoinModalOpen(false);
       setActiveTab("today");
@@ -539,16 +592,30 @@ export function FatherdleApp({
       {/* TOP BAR: desktop = wordmark, five tabs, Join + Paste; phone = wordmark + Paste */}
       <header className="sticky top-0 z-30 bg-bg lg:border-b lg:border-line/60">
         <div className="max-w-[1440px] mx-auto px-5 lg:px-12 h-[64px] lg:h-[80px] flex items-center justify-between gap-4">
+<div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={() => setActiveTab("today")}
             className="flex items-center gap-2.5 text-left group min-w-0"
           >
             <span className="w-3.5 h-3.5 lg:w-4 lg:h-4 rounded-full bg-lime group-hover:scale-110 transition-transform shrink-0" />
-            <span className="text-[12px] lg:text-[14px] font-bold tracking-[0.14em] text-lime lg:text-text truncate lg:hidden xl:inline">
+            <span className="text-[12px] lg:text-[14px] font-bold tracking-[0.14em] text-lime lg:text-text truncate hidden sm:inline lg:hidden xl:inline">
               {APP_WORDMARK}
             </span>
           </button>
+          {rooms && (
+            <button
+              type="button"
+              data-testid="room-chip"
+              onClick={() => setSwitcherOpen(true)}
+              aria-label="Switch room"
+              className="tap min-w-0 shrink inline-flex items-center gap-1.5 h-8 pl-3 pr-2.5 rounded-full bg-surface text-[12px] font-semibold text-muted hover:text-text"
+            >
+              <span className="truncate max-w-[150px] sm:max-w-[160px]">{data.room?.name ?? "Room"}</span>
+              <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+            </button>
+          )}
+          </div>
 
           <nav className="hidden lg:flex items-center gap-6 xl:gap-9">
             {(
@@ -610,6 +677,10 @@ export function FatherdleApp({
                       setActiveTab("admin");
                       return;
                     }
+                    if (e.target.value === "__rooms") {
+                      setSwitcherOpen(true);
+                      return;
+                    }
                     chooseIdentity(e.target.value);
                   }}
                   className="absolute inset-0 opacity-0 cursor-pointer"
@@ -621,6 +692,7 @@ export function FatherdleApp({
                   ))}
                   {isAdmin && <option value="__add">+ Add player…</option>}
                   {showAdminLink && <option value="__admin">Admin panel</option>}
+                  {rooms && <option value="__rooms">Room: {data.room?.name ?? "Switch"} (switch)…</option>}
                 </select>
               </label>
             ) : (
@@ -734,7 +806,13 @@ export function FatherdleApp({
             2. TODAY'S LEAGUE VIEW (Screen 2)
            ========================================================= */}
         {activeTab === "admin" && (
-          <AdminPanel onChanged={fetchLeagueData} onAuthChange={setIsAdmin} />
+          <AdminPanel
+            onChanged={fetchLeagueData}
+            onAuthChange={setIsAdmin}
+            todayDate={data.todayDate}
+            roomCode={roomCode || data.room?.code || ""}
+            isLegacyRoom={Boolean(data.room?.code && data.room.code === "DADS")}
+          />
         )}
 
         {activeTab === "feed" && (
@@ -768,7 +846,21 @@ export function FatherdleApp({
             actions={{
               canManage: (playerId) => isAdmin || (hasJoined && playerId === currentUserId),
               players: data.players,
-              onDelete: (submissionId) => manageResult("delete-result", { submissionId }),
+              onDelete: async (submissionId, syncId) => {
+                // Own results only: offer to remove the same paste from the other rooms too.
+                const item = data.feed.items.find((i) => i.id === submissionId);
+                const mine = item && item.playerId === currentUserId;
+                const others = (rooms?.memberships ?? []).filter((m) => m.code !== roomCode && m.playerId);
+                const alsoOthers =
+                  Boolean(mine && syncId && others.length > 0) &&
+                  window.confirm(
+                    `Also remove it from ${others.length} other ${others.length === 1 ? "room" : "rooms"} (${others
+                      .map((m) => m.roomName)
+                      .join(", ")})?\n\nOK = remove everywhere, Cancel = just this room.`
+                  );
+                await manageResult("delete-result", { submissionId });
+                if (alsoOthers && syncId) await deleteEverywhere(syncId);
+              },
               onReassign: (submissionId, toPlayerId) =>
                 manageResult("reassign-result", { submissionId, toPlayerId }),
             }}
@@ -1420,6 +1512,18 @@ export function FatherdleApp({
             </div>
             <div className="space-y-6 min-w-0">
 
+            {data.gamePage.gameEnabled === false && (
+              <div data-testid="game-not-tracked" className="rounded-[20px] border border-line bg-surface px-5 py-4 flex items-center gap-3">
+                <GameIcon slug={data.gamePage.game.slug} size={40} />
+                <div className="min-w-0">
+                  <div className="text-[16px] font-bold">Not tracked in this room</div>
+                  <div className="text-[13px] text-muted">
+                    {data.gamePage.game.name} is switched off here. Past results stay, new ones aren&apos;t accepted.
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Hero in the game's colours: name, Play, time range, KPIs */}
             {(() => {
               const g = data.gamePage.game;
@@ -1777,12 +1881,26 @@ export function FatherdleApp({
       </nav>
 
       {/* MULTI-GAME PASTE MODAL */}
+      <RoomSwitcher
+        open={switcherOpen}
+        onClose={() => setSwitcherOpen(false)}
+        onCopyInvite={async (code) => {
+          if (await copyText(inviteLink(code))) {
+            setInviteCopied(true);
+            setTimeout(() => setInviteCopied(false), 1800);
+          }
+        }}
+        copied={inviteCopied}
+      />
+
       <PasteResultModal
         isOpen={isPasteOpen}
         onClose={() => setIsPasteOpen(false)}
         players={data.players}
         activePlayerId={currentUserId}
         defaultDate={data.todayDate}
+        activeRoom={roomCode}
+        memberships={rooms?.memberships ?? []}
         onSubmitted={fetchLeagueData}
       />
 

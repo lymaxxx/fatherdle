@@ -1,4 +1,5 @@
 import { DatePeriod, GameSlug, Player, Submission } from "../types";
+import { syncIdOf } from "../sync";
 import { addDays, listDatesInRange, mondayOf, resolveDatePeriod } from "./dates";
 import {
   calculateAllDailyStandings,
@@ -121,6 +122,7 @@ export function buildLeagues(
 export interface FeedResultItem {
   kind: "result";
   id: string;
+  syncId?: string; // identifies the same pasted result across rooms
   at: string; // ISO timestamp
   date: string; // league date
   playerId: string;
@@ -238,6 +240,7 @@ export function buildFeed(
     items.push({
       kind: "result",
       id: s.id,
+      syncId: syncIdOf(s),
       at: s.submittedAt,
       date: s.leagueDate,
       playerId: p.id,

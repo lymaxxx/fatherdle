@@ -342,7 +342,7 @@ export interface FeedLinks {
 export interface FeedActions {
   canManage: (playerId: string) => boolean;
   players: Player[];
-  onDelete: (submissionId: string) => void;
+  onDelete: (submissionId: string, syncId?: string) => void;
   onReassign: (submissionId: string, toPlayerId: string) => void;
 }
 
@@ -391,7 +391,7 @@ function ResultMenu({ item, actions }: { item: FeedResultItem; actions: FeedActi
               onClick={() => {
                 setOpen(false);
                 if (window.confirm(`Delete this ${gameOf(item.gameSlug).name} result for ${item.playerName}?`))
-                  actions.onDelete(item.id);
+                  actions.onDelete(item.id, item.syncId);
               }}
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-surface text-left text-[14px] font-semibold text-orange"
             >

@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/lib/client/rooms";
 import React, { useEffect, useRef, useState } from "react";
 import { Download, Share2, X } from "lucide-react";
 import type { DatePeriod, GameSlug } from "@/lib/types";
@@ -103,7 +104,7 @@ export function ShareCardModal({
   useEffect(() => {
     if (!isOpen || !query) return;
     let cancelled = false;
-    fetch(`/api/share-card?${query}`)
+    apiFetch(`/api/share-card?${query}`)
       .then((r) => (r.ok ? (r.json() as Promise<ShareCardModel>) : Promise.reject(new Error(String(r.status)))))
       .then((card) => !cancelled && setLoaded({ query, card }))
       .catch(() => !cancelled && setLoaded({ query, card: null }));
