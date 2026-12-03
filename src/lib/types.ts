@@ -136,3 +136,22 @@ export interface LeagueInsight {
   detail?: string;
   involvedPlayerIds: string[];
 }
+
+export interface RoomSettings {
+  code: string;
+  name: string;
+  createdAt: string;
+  /** sha256(`${pinSalt}:${pin}`). null = the room is admin'd with the global admin password (legacy room). */
+  adminPinHash: string | null;
+  pinSalt: string;
+  /** Games hidden from `from` (YYYY-MM-DD) onwards; earlier results and points are kept. */
+  disabledGames: { slug: GameSlug; from: string }[];
+}
+
+export interface LeagueData {
+  players: Player[];
+  submissions: Submission[];
+  /** One-off data migrations that have already been applied to this league. */
+  appliedBackfills?: string[];
+  room?: RoomSettings;
+}

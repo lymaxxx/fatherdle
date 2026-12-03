@@ -3,38 +3,62 @@ import {
   ADMIN_COOKIE,
   checkAdminPassword,
   createAdminToken,
+  hasOwnerOverride,
   isValidAdminToken,
 } from "@/lib/admin-auth";
+import { roomErrorResponse, roomFromRequest } from "@/lib/room";
+import { clientIp, createLimiter } from "@/lib/rate-limit";
 import {
   createPlayer,
   getAllPlayers,
   importChatResults,
   resultKeys,
+  checkRoomPin,
+  getRoomSettings,
   mergePlayers,
+  resetRoomPin,
+  updateRoomSettings,
   playerSubmissionCounts,
   removePlayer,
   updatePlayer,
 } from "@/lib/db";
+import { GAMES } from "@/lib/constants";
+import { GameSlug } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-const isAdmin = (req: NextRequest) => isValidAdminToken(req.cookies.get(ADMIN_COOKIE)?.value);
+const isAdmin = (req: NextRequest, room: string) =>
+  isValidAdminToken(req.cookies.get(ADMIN_COOKIE)?.value, room);
 
-async function playersWithCounts() {
-  const [players, counts] = await Promise.all([getAllPlayers(), playerSubmissionCounts()]);
+const failedLogins = createLimiter({ max: 10, windowMs: 10 * 60 * 1000 });
+
+/** Room PIN, or the global password for rooms without a PIN (legacy) / the site-owner override. */
+async function loginOk(room: string, secret: string): Promise<boolean> {
+  if (await checkRoomPin(room, secret)) return true;
+  const settings = await getRoomSettings(room);
+  if (settings.adminPinHash === null || hasOwnerOverride()) return checkAdminPassword(secret);
+  return false;
+}
+
+async function playersWithCounts(room: string) {
+  const [players, counts] = await Promise.all([getAllPlayers(room), playerSubmissionCounts(room)]);
   return players.map((p) => ({ ...p, submissions: counts[p.id] || 0 }));
 }
 
 export async function GET(req: NextRequest) {
   try {
-    if (!isAdmin(req)) return NextResponse.json({ authed: false });
+    const room = await roomFromRequest(req);
+    if (!isAdmin(req, room)) return NextResponse.json({ authed: false });
     const withKeys = new URL(req.url).searchParams.get("keys") === "1";
     return NextResponse.json({
       authed: true,
-      players: await playersWithCounts(),
-      ...(withKeys ? { resultKeys: await resultKeys() } : {}),
+      players: await playersWithCounts(room),
+      room: await getRoomSettings(room),
+      ...(withKeys ? { resultKeys: await resultKeys(room) } : {}),
     });
   } catch (err) {
+    const mapped = roomErrorResponse(err);
+    if (mapped) return mapped;
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Server error" },
       { status: 500 }
@@ -44,15 +68,25 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const room = await roomFromRequest(req);
     const body = await req.json();
 
     if (body.action === "login") {
-      if (!checkAdminPassword(String(body.password || ""))) {
-        await new Promise((r) => setTimeout(r, 600)); // slow down guessing
-        return NextResponse.json({ error: "Wrong password." }, { status: 401 });
+      const ip = clientIp(req);
+      if (failedLogins.isLimited(ip)) {
+        return NextResponse.json({ error: "Too many attempts. Try again later." }, { status: 429 });
       }
-      const token = createAdminToken();
-      const res = NextResponse.json({ authed: true, players: await playersWithCounts() });
+      if (!(await loginOk(room, String(body.pin ?? body.password ?? "").trim()))) {
+        failedLogins.record(ip);
+        await new Promise((r) => setTimeout(r, 600)); // slow down guessing
+        return NextResponse.json({ error: "Wrong PIN." }, { status: 401 });
+      }
+      const token = createAdminToken(room);
+      const res = NextResponse.json({
+        authed: true,
+        players: await playersWithCounts(room),
+        room: await getRoomSettings(room),
+      });
       res.cookies.set(ADMIN_COOKIE, token.value, {
         httpOnly: true,
         sameSite: "lax",
@@ -69,25 +103,26 @@ export async function POST(req: NextRequest) {
       return res;
     }
 
-    if (!isAdmin(req)) {
+    if (!isAdmin(req, room)) {
       return NextResponse.json({ error: "Admin login required." }, { status: 401 });
     }
 
     let result: Record<string, unknown> = {};
     switch (body.action) {
       case "add":
-        await createPlayer(String(body.name || ""), body.color);
+        await createPlayer(room, String(body.name || ""), body.color);
         break;
       case "update":
-        await updatePlayer(String(body.playerId), { name: body.name, color: body.color });
+        await updatePlayer(room, String(body.playerId), { name: body.name, color: body.color });
         break;
       case "remove":
-        result = await removePlayer(String(body.playerId));
+        result = await removePlayer(room, String(body.playerId));
         break;
       case "import-results": {
         const entries = Array.isArray(body.entries) ? body.entries : [];
         result = {
           ...(await importChatResults(
+            room,
             entries.map((e: { player?: unknown; date?: unknown; text?: unknown }) => ({
               player: String(e.player ?? ""),
               date: String(e.date ?? ""),
@@ -99,13 +134,32 @@ export async function POST(req: NextRequest) {
         break;
       }
       case "merge":
-        result = await mergePlayers(String(body.sourceId), String(body.targetId));
+        result = await mergePlayers(room, String(body.sourceId), String(body.targetId));
+        break;
+      case "update-room": {
+        const patch: { name?: string; disabledGames?: { slug: GameSlug; from: string }[] } = {};
+        if (body.name !== undefined) patch.name = String(body.name);
+        if (Array.isArray(body.disabledGames)) {
+          patch.disabledGames = body.disabledGames
+            .filter(
+              (d: { slug?: unknown; from?: unknown }) =>
+                GAMES[d?.slug as GameSlug] && /^\d{4}-\d{2}-\d{2}$/.test(String(d?.from))
+            )
+            .map((d: { slug: GameSlug; from: string }) => ({ slug: d.slug, from: d.from }));
+        }
+        result = { room: await updateRoomSettings(room, patch) };
+        break;
+      }
+      case "reset-pin":
+        result = { pin: await resetRoomPin(room) };
         break;
       default:
         return NextResponse.json({ error: "Unknown action" }, { status: 400 });
     }
-    return NextResponse.json({ ok: true, ...result, players: await playersWithCounts() });
+    return NextResponse.json({ ok: true, ...result, players: await playersWithCounts(room) });
   } catch (err) {
+    const mapped = roomErrorResponse(err);
+    if (mapped) return mapped;
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Server error" },
       { status: 400 }

@@ -30,16 +30,23 @@ function sessionSecret(): string {
 
 const sign = (payload: string) => createHmac("sha256", sessionSecret()).update(payload).digest("hex");
 
-export function createAdminToken(): { value: string; maxAgeSeconds: number } {
+/** Token payload is `${room}.${expires}`, so a session for one room is useless in another. */
+export function createAdminToken(room: string): { value: string; maxAgeSeconds: number } {
   const maxAgeSeconds = SESSION_DAYS * 24 * 60 * 60;
   const expires = Date.now() + maxAgeSeconds * 1000;
-  return { value: `${expires}.${sign(String(expires))}`, maxAgeSeconds };
+  const payload = `${room}.${expires}`;
+  return { value: `${payload}.${sign(payload)}`, maxAgeSeconds };
 }
 
-export function isValidAdminToken(token: string | undefined): boolean {
+export function isValidAdminToken(token: string | undefined, room: string): boolean {
   if (!token) return false;
-  const [expires, signature] = token.split(".");
-  if (!expires || !signature) return false;
-  if (!safeEqual(signature, sign(expires))) return false;
+  const parts = token.split(".");
+  if (parts.length !== 3) return false;
+  const [tokenRoom, expires, signature] = parts;
+  if (tokenRoom !== room) return false;
+  if (!safeEqual(signature, sign(`${tokenRoom}.${expires}`))) return false;
   return Number(expires) > Date.now();
 }
+
+/** True when a site-owner password is configured via FATHERDLE_ADMIN_PASSWORD. */
+export const hasOwnerOverride = () => Boolean(process.env.FATHERDLE_ADMIN_PASSWORD);

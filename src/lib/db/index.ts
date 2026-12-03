@@ -4,7 +4,8 @@ import fs from "fs";
 import path from "path";
 import { DEFAULT_PLAYERS } from "../constants";
 import { getLondonDateString } from "../analytics/dates";
-import { GameSlug, Player, Submission } from "../types";
+import { randomBytes, randomInt, createHash, timingSafeEqual } from "crypto";
+import { GameSlug, LeagueData, Player, RoomSettings, Submission } from "../types";
 import { parseMultiGamePaste, parseFlagments } from "../parsers";
 import quizboisSeed from "../seed/quizbois-seed.json";
 import newGamesBackfill from "../seed/backfill-newgames.json";
@@ -35,20 +36,43 @@ export function getTodayDate(): string {
   return isDemoMode() ? DEMO_TODAY : getLondonDateString();
 }
 
-interface LeagueData {
-  players: Player[];
-  submissions: Submission[];
-  /** One-off data migrations that have already been applied to this league. */
-  appliedBackfills?: string[];
+const BLOB_STORE = "fatherdle";
+/** Key of the pre-rooms single league blob. Never modified or deleted; it is the migration source and backup. */
+const LEGACY_BLOB_KEY = isDemoMode() ? "league-demo" : "league";
+
+function dataDir(): string {
+  return process.env.FATHERDLE_DATA_DIR || path.join(process.cwd(), "data");
+}
+const legacyLocalFile = () => path.join(dataDir(), isDemoMode() ? "league-demo.json" : "league.json");
+const roomLocalFile = (room: string) => path.join(dataDir(), "rooms", `${room}.json`);
+const roomBlobKey = (room: string) => `room/${room}`;
+
+// ---------------------------------------------------------------------------------------------
+// Rooms: codes, legacy room
+// ---------------------------------------------------------------------------------------------
+
+export const ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export const ROOM_CODE_LENGTH = 4;
+
+export const normalizeRoomCode = (code: string) => String(code ?? "").trim().toUpperCase();
+export const isValidRoomCodeFormat = (code: string) =>
+  code.length === ROOM_CODE_LENGTH && [...code].every((c) => ROOM_CODE_ALPHABET.includes(c));
+
+export function generateRoomCode(): string {
+  let out = "";
+  for (let i = 0; i < ROOM_CODE_LENGTH; i++) out += ROOM_CODE_ALPHABET[randomInt(ROOM_CODE_ALPHABET.length)];
+  return out;
 }
 
-const BLOB_STORE = "fatherdle";
-const BLOB_KEY = isDemoMode() ? "league-demo" : "league";
-const LOCAL_FILE = path.join(
-  process.cwd(),
-  "data",
-  isDemoMode() ? "league-demo.json" : "league.json"
-);
+/** The room that holds the pre-rooms league. Demo mode uses "DEMO". */
+export function legacyRoomCode(): string {
+  if (isDemoMode()) return "DEMO";
+  return normalizeRoomCode(process.env.FATHERDLE_LEGACY_ROOM || "DADS");
+}
+const isLegacyRoom = (room: string) => room === legacyRoomCode();
+
+const hashPin = (pin: string, salt: string) => createHash("sha256").update(`${salt}:${pin}`).digest("hex");
+const newPin = () => String(randomInt(0, 1_000_000)).padStart(6, "0");
 
 function onNetlify(): boolean {
   // Serverless runtimes have a read-only filesystem, so anything that looks like Netlify/Lambda
@@ -66,9 +90,6 @@ export function storageKind(): "netlify-blobs" | "local-file" {
   return onNetlify() ? "netlify-blobs" : "local-file";
 }
 
-let cache: LeagueData | null = null;
-let loading: Promise<LeagueData> | null = null;
-let writeChain: Promise<void> = Promise.resolve();
 
 /**
  * Next.js wraps the global fetch with its own caching layer; hand the Blobs client the original,
@@ -204,25 +225,55 @@ function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T>
   });
 }
 
-async function readPersisted(): Promise<LeagueData | null> {
+async function readPersisted(room: string): Promise<LeagueData | null> {
   if (onNetlify()) {
-    const value = await onStore("read", (store) => store.get(BLOB_KEY, { type: "json" }));
+    const value = await onStore("read", (store) => store.get(roomBlobKey(room), { type: "json" }));
     return (value as LeagueData | null) ?? null;
   }
   try {
-    return JSON.parse(fs.readFileSync(LOCAL_FILE, "utf8")) as LeagueData;
+    return JSON.parse(fs.readFileSync(roomLocalFile(room), "utf8")) as LeagueData;
   } catch {
     return null;
   }
 }
 
-async function writePersisted(data: LeagueData): Promise<void> {
+async function readLegacySource(): Promise<LeagueData | null> {
   if (onNetlify()) {
-    await onStore("write", (store) => store.setJSON(BLOB_KEY, data));
+    const value = await onStore("read legacy", (store) => store.get(LEGACY_BLOB_KEY, { type: "json" }));
+    return (value as LeagueData | null) ?? null;
+  }
+  try {
+    return JSON.parse(fs.readFileSync(legacyLocalFile(), "utf8")) as LeagueData;
+  } catch {
+    return null;
+  }
+}
+
+async function writePersisted(room: string, data: LeagueData): Promise<void> {
+  if (onNetlify()) {
+    await onStore("write", (store) => store.setJSON(roomBlobKey(room), data));
     return;
   }
-  fs.mkdirSync(path.dirname(LOCAL_FILE), { recursive: true });
-  fs.writeFileSync(LOCAL_FILE, JSON.stringify(data));
+  const file = roomLocalFile(room);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(data));
+}
+
+/** Writes only if the room does not exist yet. Returns false if someone else created it first. */
+async function writePersistedIfNew(room: string, data: LeagueData): Promise<boolean> {
+  if (onNetlify()) {
+    const res = await onStore("create", (store) => store.setJSON(roomBlobKey(room), data, { onlyIfNew: true }));
+    return Boolean((res as { modified?: boolean } | undefined)?.modified ?? true);
+  }
+  const file = roomLocalFile(room);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  try {
+    fs.writeFileSync(file, JSON.stringify(data), { flag: "wx" });
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw e;
+  }
 }
 
 /**
@@ -257,46 +308,93 @@ function normalizeResults(data: LeagueData): boolean {
 }
 
 const CACHE_TTL_MS = 2000;
-let cachedAt = 0;
+const caches = new Map<string, { data: LeagueData; at: number }>();
+const loadings = new Map<string, Promise<LeagueData>>();
+const writeChains = new Map<string, Promise<void>>();
+
+/** Forget everything held in memory (tests). */
+export function resetRoomCaches(): void {
+  caches.clear();
+  loadings.clear();
+  writeChains.clear();
+}
+
+function legacyRoomSettings(): RoomSettings {
+  return {
+    code: legacyRoomCode(),
+    name: "Fatherdle",
+    createdAt: new Date().toISOString(),
+    adminPinHash: null, // null = use the global admin password
+    pinSalt: "",
+    disabledGames: [],
+  };
+}
+
+/** Builds the first copy of the legacy room: the old blob if there is one, otherwise seed/demo data. */
+async function buildLegacyInitial(): Promise<LeagueData> {
+  const old = await readLegacySource();
+  let data: LeagueData;
+  if (old) data = JSON.parse(JSON.stringify(old)) as LeagueData;
+  else if (isDemoMode()) data = buildDemoDataset();
+  else if (seedEnabled()) data = mergeQuizboisSeed({ players: [], submissions: [] });
+  else data = { players: [], submissions: [] };
+  data.room = data.room ?? legacyRoomSettings();
+  return data;
+}
 
 /**
  * Several function instances can run at once, so the in-memory copy is only trusted for a
  * couple of seconds, and every write starts from a fresh read.
  */
-async function load(forWrite = false): Promise<LeagueData> {
-  if (cache && !forWrite && Date.now() - cachedAt < CACHE_TTL_MS) return cache;
+async function load(room: string, forWrite = false): Promise<LeagueData> {
+  const hit = caches.get(room);
+  if (hit && !forWrite && Date.now() - hit.at < CACHE_TTL_MS) return hit.data;
+  let loading = loadings.get(room);
   if (!loading) {
     loading = (async () => {
-      let data = await readPersisted();
-      const empty = !data || (data.players.length === 0 && data.submissions.length === 0);
-      if (!data || (empty && !isDemoMode() && seedEnabled())) {
-        data = isDemoMode()
-          ? buildDemoDataset()
-          : seedEnabled()
-          ? mergeQuizboisSeed({ players: [], submissions: [] })
-          : { players: [], submissions: [] };
-        await writePersisted(data);
+      let data = await readPersisted(room);
+      if (!data && isLegacyRoom(room)) {
+        // First load of the legacy room: copy the old single-league blob (left untouched) into room/<CODE>.
+        const initial = await buildLegacyInitial();
+        if (await writePersistedIfNew(room, initial)) data = initial;
+        else data = await readPersisted(room); // lost a race with another instance
       }
-      const normalised = normalizeResults(data);
-      const backfilled = applyBackfills(data);
-      if (normalised || backfilled) await writePersisted(data);
-      cache = data;
-      cachedAt = Date.now();
+      if (!data) throw new RoomNotFoundError(room);
+      if (isLegacyRoom(room)) {
+        const empty = data.players.length === 0 && data.submissions.length === 0;
+        if (empty && !isDemoMode() && seedEnabled()) {
+          data = { ...mergeQuizboisSeed({ players: [], submissions: [] }), room: data.room };
+          await writePersisted(room, data);
+        }
+        const normalised = normalizeResults(data);
+        const backfilled = applyBackfills(data);
+        if (normalised || backfilled) await writePersisted(room, data);
+      }
+      caches.set(room, { data, at: Date.now() });
       return data;
     })().finally(() => {
-      loading = null;
+      loadings.delete(room);
     });
+    loadings.set(room, loading);
   }
   return loading;
 }
 
 /** Serialise writes so concurrent requests can't clobber each other. */
-function persist(data: LeagueData): Promise<void> {
-  writeChain = writeChain.then(async () => {
-    await writePersisted(data);
-    cachedAt = Date.now();
+function persist(room: string, data: LeagueData): Promise<void> {
+  const chain = (writeChains.get(room) ?? Promise.resolve()).then(async () => {
+    await writePersisted(room, data);
+    caches.set(room, { data, at: Date.now() });
   });
-  return writeChain;
+  writeChains.set(room, chain.catch(() => undefined));
+  return chain;
+}
+
+export class RoomNotFoundError extends Error {
+  constructor(public room: string) {
+    super(`Unknown room ${room}`);
+    this.name = "RoomNotFoundError";
+  }
 }
 
 const SEED_PALETTE = ["#E6EB5E", "#FF8A3D", "#E3CDBE", "#6FA8DC", "#8A8C45", "#F2A7C3", "#5CC8B0", "#B79CF5", "#B8794F"];
@@ -397,9 +495,10 @@ export function mergeQuizboisSeed(data: LeagueData): LeagueData {
   return data;
 }
 
-export async function importQuizboisSeed(): Promise<{ players: number; submissions: number }> {
-  const data = mergeQuizboisSeed(await load(true));
-  await persist(data);
+export async function importQuizboisSeed(room: string): Promise<{ players: number; submissions: number }> {
+  if (!isLegacyRoom(room)) throw new Error("The Quizbois import only applies to the original league.");
+  const data = mergeQuizboisSeed(await load(room, true));
+  await persist(room, data);
   return { players: data.players.length, submissions: data.submissions.length };
 }
 
@@ -826,15 +925,16 @@ function buildDeterministicSubmission(
   }
 }
 
-export async function getAllPlayers(): Promise<Player[]> {
-  return (await load()).players;
+export async function getAllPlayers(room: string): Promise<Player[]> {
+  return (await load(room)).players;
 }
 
 export async function getSubmissionsInRange(
+  room: string,
   startDate: string,
   endDate: string
 ): Promise<Submission[]> {
-  const { submissions } = await load();
+  const { submissions } = await load(room);
   return submissions
     .filter((s) => s.leagueDate >= startDate && s.leagueDate <= endDate)
     .sort(
@@ -844,9 +944,10 @@ export async function getSubmissionsInRange(
 }
 
 export async function upsertSubmission(
+  room: string,
   sub: Omit<Submission, "id" | "submittedAt"> & { id?: string; submittedAt?: string }
 ): Promise<Submission> {
-  const data = await load(true);
+  const data = await load(room, true);
   const existing = data.submissions.find(
     (s) =>
       s.playerId === sub.playerId && s.gameSlug === sub.gameSlug && s.leagueDate === sub.leagueDate
@@ -859,14 +960,15 @@ export async function upsertSubmission(
   };
   if (existing) Object.assign(existing, saved);
   else data.submissions.push(saved);
-  await persist(data);
+  await persist(room, data);
   return saved;
 }
 
 export async function upsertSubmissions(
+  room: string,
   subs: Array<Omit<Submission, "id" | "submittedAt">>
 ): Promise<Submission[]> {
-  const data = await load(true);
+  const data = await load(room, true);
   const out: Submission[] = [];
   for (const sub of subs) {
     const existing = data.submissions.find(
@@ -885,7 +987,7 @@ export async function upsertSubmissions(
     else data.submissions.push(saved);
     out.push(saved);
   }
-  await persist(data);
+  await persist(room, data);
   return out;
 }
 
@@ -902,11 +1004,12 @@ const PALETTE = [
 ];
 
 export async function createPlayer(
+  room: string,
   name: string,
   color?: string,
   joinedAt: string = getTodayDate()
 ): Promise<Player> {
-  const data = await load(true);
+  const data = await load(room, true);
   const cleanName = name.trim();
   const slug = cleanName
     .toLowerCase()
@@ -924,7 +1027,7 @@ export async function createPlayer(
     joinedAt,
   };
   data.players.push(player);
-  await persist(data);
+  await persist(room, data);
   return player;
 }
 
@@ -935,18 +1038,19 @@ export async function createPlayer(
 const slugify = (name: string) =>
   name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-export async function playerSubmissionCounts(): Promise<Record<string, number>> {
-  const { submissions } = await load(true);
+export async function playerSubmissionCounts(room: string): Promise<Record<string, number>> {
+  const { submissions } = await load(room, true);
   const counts: Record<string, number> = {};
   for (const s of submissions) counts[s.playerId] = (counts[s.playerId] || 0) + 1;
   return counts;
 }
 
 export async function updatePlayer(
+  room: string,
   id: string,
   changes: { name?: string; color?: string }
 ): Promise<Player> {
-  const data = await load(true);
+  const data = await load(room, true);
   const player = data.players.find((p) => p.id === id);
   if (!player) throw new Error("Player not found.");
   if (changes.name !== undefined) {
@@ -965,17 +1069,17 @@ export async function updatePlayer(
     if (!/^#[0-9a-fA-F]{6}$/.test(changes.color)) throw new Error("Colour must look like #E6EB5E.");
     player.color = changes.color;
   }
-  await persist(data);
+  await persist(room, data);
   return player;
 }
 
-export async function removePlayer(id: string): Promise<{ removedSubmissions: number }> {
-  const data = await load(true);
+export async function removePlayer(room: string, id: string): Promise<{ removedSubmissions: number }> {
+  const data = await load(room, true);
   if (!data.players.some((p) => p.id === id)) throw new Error("Player not found.");
   const before = data.submissions.length;
   data.submissions = data.submissions.filter((s) => s.playerId !== id);
   data.players = data.players.filter((p) => p.id !== id);
-  await persist(data);
+  await persist(room, data);
   return { removedSubmissions: before - data.submissions.length };
 }
 
@@ -984,11 +1088,12 @@ export async function removePlayer(id: string): Promise<{ removedSubmissions: nu
  * have a result for the same game on the same day, the target's result is kept.
  */
 export async function mergePlayers(
+  room: string,
   sourceId: string,
   targetId: string
 ): Promise<{ moved: number; dropped: number }> {
   if (sourceId === targetId) throw new Error("Pick two different players.");
-  const data = await load(true);
+  const data = await load(room, true);
   const source = data.players.find((p) => p.id === sourceId);
   const target = data.players.find((p) => p.id === targetId);
   if (!source || !target) throw new Error("Player not found.");
@@ -1018,7 +1123,7 @@ export async function mergePlayers(
   data.submissions = kept;
   if (source.joinedAt < target.joinedAt) target.joinedAt = source.joinedAt;
   data.players = data.players.filter((p) => p.id !== sourceId);
-  await persist(data);
+  await persist(room, data);
   return { moved, dropped };
 }
 
@@ -1026,21 +1131,21 @@ export async function mergePlayers(
 // Managing individual results
 // ---------------------------------------------------------------------------------------------
 
-export async function findSubmission(id: string): Promise<Submission | null> {
-  return (await load(true)).submissions.find((s) => s.id === id) ?? null;
+export async function findSubmission(room: string, id: string): Promise<Submission | null> {
+  return (await load(room, true)).submissions.find((s) => s.id === id) ?? null;
 }
 
-export async function deleteSubmission(id: string): Promise<void> {
-  const data = await load(true);
+export async function deleteSubmission(room: string, id: string): Promise<void> {
+  const data = await load(room, true);
   const before = data.submissions.length;
   data.submissions = data.submissions.filter((s) => s.id !== id);
   if (data.submissions.length === before) throw new Error("That result no longer exists.");
-  await persist(data);
+  await persist(room, data);
 }
 
 /** Moves a result to another player. Refuses if they already have that game for that day. */
-export async function reassignSubmission(id: string, toPlayerId: string): Promise<Submission> {
-  const data = await load(true);
+export async function reassignSubmission(room: string, id: string, toPlayerId: string): Promise<Submission> {
+  const data = await load(room, true);
   const sub = data.submissions.find((s) => s.id === id);
   if (!sub) throw new Error("That result no longer exists.");
   const target = data.players.find((p) => p.id === toPlayerId);
@@ -1055,7 +1160,7 @@ export async function reassignSubmission(id: string, toPlayerId: string): Promis
   }
   sub.playerId = toPlayerId;
   sub.id = `sub_${sub.leagueDate}_${sub.gameSlug}_${toPlayerId}`;
-  await persist(data);
+  await persist(room, data);
   return sub;
 }
 
@@ -1081,11 +1186,12 @@ export interface ChatImportSummary {
 }
 
 export async function importChatResults(
+  room: string,
   entries: ChatImportEntry[],
   overwrite: boolean
 ): Promise<ChatImportSummary> {
   if (entries.length > 5000) throw new Error("That is too many results at once (limit 5,000). Narrow the dates.");
-  const data = await load(true);
+  const data = await load(room, true);
   const summary: ChatImportSummary = {
     added: 0,
     replaced: 0,
@@ -1156,12 +1262,131 @@ export async function importChatResults(
     }
   }
 
-  await persist(data);
+  await persist(room, data);
   return summary;
 }
 
 /** "player|game|date" for every stored result, so the import preview can tell new from existing. */
-export async function resultKeys(): Promise<string[]> {
-  const { submissions } = await load(true);
+export async function resultKeys(room: string): Promise<string[]> {
+  const { submissions } = await load(room, true);
   return submissions.map((s) => `${s.playerId}|${s.gameSlug}|${s.leagueDate}`);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rooms
+// ---------------------------------------------------------------------------------------------
+
+export async function roomExists(code: string): Promise<boolean> {
+  const room = normalizeRoomCode(code);
+  if (isLegacyRoom(room)) return true; // created on first load
+  if (!isValidRoomCodeFormat(room)) return false;
+  try {
+    return (await load(room)).room != null;
+  } catch (e) {
+    if (e instanceof RoomNotFoundError) return false;
+    throw e;
+  }
+}
+
+export async function getRoomSettings(code: string): Promise<RoomSettings> {
+  const room = normalizeRoomCode(code);
+  const data = await load(room);
+  if (!data.room) {
+    data.room = legacyRoomSettings();
+    await persist(room, data);
+  }
+  return data.room;
+}
+
+export async function updateRoomSettings(
+  code: string,
+  patch: Partial<Pick<RoomSettings, "name" | "disabledGames">>
+): Promise<RoomSettings> {
+  const room = normalizeRoomCode(code);
+  const data = await load(room, true);
+  const current = data.room ?? legacyRoomSettings();
+  data.room = {
+    ...current,
+    ...(patch.name !== undefined ? { name: String(patch.name).trim().slice(0, 40) || current.name } : {}),
+    ...(patch.disabledGames !== undefined ? { disabledGames: patch.disabledGames } : {}),
+  };
+  await persist(room, data);
+  return data.room;
+}
+
+/** Replaces the room admin PIN with a fresh random one and returns it (shown once). */
+export async function resetRoomPin(code: string): Promise<string> {
+  const room = normalizeRoomCode(code);
+  const data = await load(room, true);
+  const current = data.room ?? legacyRoomSettings();
+  const pin = newPin();
+  const pinSalt = randomBytes(8).toString("hex");
+  data.room = { ...current, pinSalt, adminPinHash: hashPin(pin, pinSalt) };
+  await persist(room, data);
+  return pin;
+}
+
+/**
+ * true/false for the room's own PIN. For a room with no PIN (the legacy room) this is always false:
+ * callers fall back to the global admin password.
+ */
+export async function checkRoomPin(code: string, pin: string): Promise<boolean> {
+  const room = normalizeRoomCode(code);
+  let settings: RoomSettings;
+  try {
+    settings = await getRoomSettings(room);
+  } catch (e) {
+    if (e instanceof RoomNotFoundError) return false;
+    throw e;
+  }
+  if (!settings.adminPinHash) return false;
+  const a = Buffer.from(hashPin(String(pin ?? "").trim(), settings.pinSalt));
+  const b = Buffer.from(settings.adminPinHash);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export async function createRoom(
+  name: string,
+  playerNames: string[]
+): Promise<{ code: string; pin: string }> {
+  const pin = newPin();
+  const pinSalt = randomBytes(8).toString("hex");
+  const today = getTodayDate();
+  const seen = new Set<string>();
+  const players: Player[] = [];
+  for (const raw of playerNames) {
+    const cleanName = raw.trim();
+    const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    if (!cleanName || seen.has(slug)) continue;
+    seen.add(slug);
+    players.push({
+      id: `p_${slug || "player"}_${Date.now().toString(36)}${players.length}`,
+      slug: slug || `player-${players.length + 1}`,
+      name: cleanName,
+      color: PALETTE[players.length % PALETTE.length],
+      avatarInitials: cleanName.slice(0, 1).toUpperCase(),
+      joinedAt: today,
+    });
+  }
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const code = generateRoomCode();
+    if (isLegacyRoom(code)) continue;
+    const data: LeagueData = {
+      players,
+      submissions: [],
+      room: {
+        code,
+        name: name.trim().slice(0, 40) || "Room",
+        createdAt: new Date().toISOString(),
+        adminPinHash: hashPin(pin, pinSalt),
+        pinSalt,
+        disabledGames: [],
+      },
+    };
+    if (await writePersistedIfNew(code, data)) {
+      caches.set(code, { data, at: Date.now() });
+      return { code, pin };
+    }
+  }
+  throw new Error("Could not allocate a room code. Try again.");
 }

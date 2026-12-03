@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { roomErrorResponse, roomFromRequest } from "@/lib/room";
 import { ADMIN_COOKIE, isValidAdminToken } from "@/lib/admin-auth";
 import {
   createPlayer,
@@ -33,6 +34,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
+    const room = await roomFromRequest(req);
     const { searchParams } = new URL(req.url);
 
     const preset = (searchParams.get("preset") as PeriodPreset) || "week";
@@ -42,9 +44,9 @@ export async function GET(req: NextRequest) {
     const selectedGameSlug = (searchParams.get("gameSlug") as GameSlug) || "maptap";
     const todayDate = getTodayDate();
 
-    const players = await getAllPlayers();
+    const players = await getAllPlayers(room);
     // Load all submissions from earliest date to todayDate for complete calculations
-    const allSubmissions = await getSubmissionsInRange("2000-01-01", todayDate);
+    const allSubmissions = await getSubmissionsInRange(room, "2000-01-01", todayDate);
 
     const earliestDate =
       allSubmissions.length > 0 ? allSubmissions[0].leagueDate : todayDate;
@@ -257,6 +259,8 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (err: unknown) {
+    const mapped = roomErrorResponse(err);
+    if (mapped) return mapped;
     console.error("Error in GET /api/league:", err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Internal server error" },
@@ -267,13 +271,14 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const room = await roomFromRequest(req);
     const body = await req.json();
 
-    const isAdmin = isValidAdminToken(req.cookies.get(ADMIN_COOKIE)?.value);
+    const isAdmin = isValidAdminToken(req.cookies.get(ADMIN_COOKIE)?.value, room);
 
     if (body.action === "join") {
       // Only the admin can add players; the very first player can bootstrap an empty league.
-      if (!isAdmin && (await getAllPlayers()).length > 0) {
+      if (!isAdmin && (await getAllPlayers(room)).length > 0) {
         return NextResponse.json(
           { error: "Only the admin can add players. Choose your name from the list." },
           { status: 403 }
@@ -283,12 +288,12 @@ export async function POST(req: NextRequest) {
       if (!name) {
         return NextResponse.json({ error: "Name is required." }, { status: 400 });
       }
-      const player = await createPlayer(name, body.color, body.joinedAt || getTodayDate());
+      const player = await createPlayer(room, name, body.color, body.joinedAt || getTodayDate());
       return NextResponse.json({ player });
     }
 
     if (body.action === "delete-result" || body.action === "reassign-result") {
-      const sub = await findSubmission(String(body.submissionId || ""));
+      const sub = await findSubmission(room, String(body.submissionId || ""));
       if (!sub) return NextResponse.json({ error: "That result no longer exists." }, { status: 404 });
       // No logins here: the browser says who it is. Players can manage their own results, the admin anyone's.
       if (!isAdmin && String(body.actingPlayerId || "") !== sub.playerId) {
@@ -298,16 +303,16 @@ export async function POST(req: NextRequest) {
         );
       }
       if (body.action === "delete-result") {
-        await deleteSubmission(sub.id);
+        await deleteSubmission(room, sub.id);
         return NextResponse.json({ ok: true });
       }
-      const moved = await reassignSubmission(sub.id, String(body.toPlayerId || ""));
+      const moved = await reassignSubmission(room, sub.id, String(body.toPlayerId || ""));
       return NextResponse.json({ ok: true, submission: moved });
     }
 
     if (body.action === "import-quizbois") {
       if (!isAdmin) return NextResponse.json({ error: "Admin login required." }, { status: 401 });
-      return NextResponse.json(await importQuizboisSeed());
+      return NextResponse.json(await importQuizboisSeed(room));
     }
 
     if (body.action === "paste") {
@@ -332,6 +337,7 @@ export async function POST(req: NextRequest) {
       }
 
       const saved = await upsertSubmissions(
+        room,
         parsed.map((item) => ({
           playerId,
           gameSlug: item.gameSlug,
@@ -358,6 +364,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });
   } catch (err: unknown) {
+    const mapped = roomErrorResponse(err);
+    if (mapped) return mapped;
     console.error("Error in POST /api/league:", err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Internal server error" },
