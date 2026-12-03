@@ -1871,26 +1871,16 @@ export function FatherdleApp({
           isOpen={Boolean(shareModalMode)}
           onClose={() => setShareModalMode(null)}
           mode={shareModalMode}
-          playerRow={
-            shareModalMode === "day"
-              ? data.today.standings.find((r) => r.player.id === currentUserId) ??
-                currentUserStandingRow
+          playerId={
+            (shareModalMode === "day"
+              ? data.today.standings.find((r) => r.player.id === currentUserId) ?? currentUserStandingRow
               : activeTab === "players" && data.playerPage.standingRow
               ? data.playerPage.standingRow
               : currentUserStandingRow
+            ).player.id
           }
-          allStandings={data.stats.standings}
-          period={
-            shareModalMode === "day"
-              ? { ...data.period, endDate: data.todayDate }
-              : data.period
-          }
-          dayGames={data.today.games}
-          dayStandings={data.today.standings}
-          gameStanding={data.gamePage.todayStanding}
-          gameStats={data.gamePage.stats}
-          dailySeries={data.stats.timeSeries.series}
-          strengths={data.playerPage.player.id === (activeTab === "players" && data.playerPage.standingRow ? data.playerPage.standingRow : currentUserStandingRow)?.player.id ? data.playerPage.strengths : undefined}
+          period={shareModalMode === "day" ? { ...data.period, endDate: data.todayDate } : data.period}
+          gameSlug={selectedGameSlug}
           week={shareModalMode === "final" ? shareWeek ?? undefined : data.leagues.current}
         />
       )}

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildTodayCardOps, buildWeekCardOps } from "../share/cards";
 import type { TodayCard, WeekCard } from "../analytics/cards";
-import type { Op } from "../share-scene";
+import type { Op } from "../share/render";
 
 const base: TodayCard = {
   kind: "today", scope: "player", date: "2026-11-22", metaLeft: "FATHERDLE", metaRight: "SUN 22 NOV",

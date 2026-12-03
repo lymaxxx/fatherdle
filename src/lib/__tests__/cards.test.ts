@@ -156,7 +156,7 @@ describe("gates", () => {
   it("calendar marks missed days and counts places", () => {
     const card = buildMonthCard(input(duel(["2026-11-14", "2026-11-16", "2026-11-18"])), { playerId: "a" });
     expect(card.calendar?.monthLabel).toBe("NOVEMBER");
-    expect(card.calendar?.firstWeekday).toBe(0); // 1 Nov 2026 is a Sunday
+    expect(card.calendar?.firstWeekday).toBe(6); // 1 Nov 2026 is a Sunday; columns are Monday-first
     expect(card.calendar?.days.find((d) => d.date === 17)?.place).toBe("missed");
     expect(card.calendar?.days.find((d) => d.date === 16)?.place).toBe(1);
     expect(card.calendar?.days.some((d) => d.date === 19)).toBe(false); // future omitted
@@ -169,7 +169,9 @@ describe("league + game cards", () => {
     const card = buildLeagueCard(input(duel(["2026-11-16", "2026-11-17"])));
     expect(card.isLive).toBe(true);
     expect(card.title).toBe("LEADER");
-    expect(card.verdict?.join(" ")).toContain("AFTER WED");
+    expect(card.verdict?.join(" ")).toMatch(/^\d+ PTS CLEAR$/);
+    expect(card.metaRight).toBe("WEEK 47 · WED SO FAR");
+    expect(card.sentence).toMatch(/^Ahead (since \w+|from the start), with .* to play\.$/);
     expect(card.rows[0]).toMatchObject({ name: "Alex", rank: 1, daysWon: 2 });
   });
 
@@ -258,6 +260,6 @@ describe("today day standings match the engine (League tab 'Today')", () => {
     const lead = buildTodayCard(input(one), { playerId: "a" });
     expect(lead.sentence).toMatch(/^Leads Maya by \d+ points? with \d+ games? still open\.$/);
     const behind = buildTodayCard(input(one), { playerId: "b" });
-    expect(behind.sentence).toMatch(/^\d+ points? behind Alex so far\.$/);
+    expect(behind.sentence).toMatch(/^\d+ points? behind Alex\.$/);
   });
 });

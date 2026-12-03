@@ -1,4 +1,4 @@
-import type { Op } from "../share-scene";
+import type { Op } from "./render";
 import type { ResultModule, ResultModuleData, ConnectionsColour, ModuleTag } from "../analytics/cards";
 import { S, formatNumber } from "./layout";
 import { THEME } from "./theme";

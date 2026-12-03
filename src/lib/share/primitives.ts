@@ -1,4 +1,4 @@
-import type { Op } from "../share-scene";
+import type { Op } from "./render";
 import { GAME_ICON } from "../game-icons";
 import { S, fitSize } from "./layout";
 import { THEME, placeFill } from "./theme";
@@ -103,7 +103,8 @@ export function playerCircle(o: { x: number; y: number; d: number; color: string
   ];
 }
 
-export function daySquare(o: { x: number; y: number; size: number; place: number | null | "missed"; label?: string }): Op[] {
+export function daySquare(o: { x: number; y: number; size: number; place: number | null | "missed" | "blank"; label?: string }): Op[] {
+  if (o.place === "blank") return [];
   const r = o.size * 0.28 * S;
   const base = { t: "rect" as const, x: o.x * S, y: o.y * S, w: o.size * S, h: o.size * S, r };
   if (o.place === "missed") {
@@ -155,7 +156,7 @@ export function gameIcon(o: { x: number; y: number; size: number; slug: string }
   const base = { t: "rect" as const, x: o.x * S, y: o.y * S, w: o.size * S, h: o.size * S, r: 14 * s * S };
   if (!g) return [{ ...base, fill: THEME.surface2 }];
   const letters = g.code + (g.sub ?? "");
-  const fs = (letters.length <= 1 ? 29 : letters.length === 2 ? 20 : 16) * s;
+  const fs = (letters.length <= 1 ? 29 : letters.length === 2 ? 20 : letters.length === 3 ? 16 : 13) * s;
   return [
     { ...base, fill: g.from, grad: [g.from, g.to] },
     {

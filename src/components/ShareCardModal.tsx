@@ -2,107 +2,87 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Download, Share2, X } from "lucide-react";
-import { DailyGameStanding, DatePeriod, GameSlug, PlayerStandingRow } from "@/lib/types";
-import { APP_WORDMARK, GAMES, gameOf } from "@/lib/constants";
-import { GAME_ICON } from "@/lib/game-icons";
-
+import type { DatePeriod, GameSlug } from "@/lib/types";
+import type { ShareCardModel } from "@/lib/analytics/cards";
+import { ANTON, CARD_H, CARD_W, DM, drawOps, type Op } from "@/lib/share/render";
 import {
-  CARD_H,
-  CARD_W,
-  DM,
-  Op,
-  SERIF,
-  drawOps,
-  playerStatsOps,
-  gameCardOps,
-} from "@/lib/share-scene";
-import type { GameStatsPanel } from "@/lib/analytics/game-stats";
-import type { DailyPointsSeriesPoint, PlayerGameStrengthRow } from "@/lib/analytics/engine";
+  buildGameCardOps,
+  buildLeagueCardOps,
+  buildMonthCardOps,
+  buildTodayCardOps,
+  buildWeekCardOps,
+  type Measurers,
+} from "@/lib/share/cards";
 import type { LeagueWeek } from "@/lib/analytics/feed";
-import type { LeagueCard, MonthCard, TodayCard, WeekCard } from "@/lib/analytics/cards";
-import { buildLeagueCardOps, buildMonthCardOps, buildTodayCardOps, buildWeekCardOps, type Measurers } from "@/lib/share/cards";
-import { ANTON } from "@/lib/share-scene";
 
-function playerNameSize(name: string): number {
-  return Math.min(176, Math.floor(880 / Math.max(1, name.length * 0.6)));
+type ShareMode = "league" | "final" | "day" | "player" | "game";
+
+const DAY_MS = 86400000;
+
+/** The /api/share-card query for what the modal is showing. */
+function cardQuery(o: { mode: ShareMode; wholeDay: boolean; playerId: string; period: DatePeriod; week?: LeagueWeek; gameSlug?: GameSlug }): string {
+  const { mode, period, playerId } = o;
+  const spanDays = Math.round((Date.parse(`${period.endDate}T12:00:00Z`) - Date.parse(`${period.startDate}T12:00:00Z`)) / DAY_MS) + 1;
+  const range = `${period.startDate}..${period.endDate}`;
+  const q = (kind: string, extra: Record<string, string | undefined>) =>
+    `kind=${kind}&${Object.entries(extra)
+      .filter(([, v]) => v)
+      .map(([k, v]) => `${k}=${encodeURIComponent(v as string)}`)
+      .join("&")}`;
+  if (mode === "day") return q(o.wholeDay ? "todayGroup" : "today", { player: playerId, date: period.endDate });
+  if (mode === "league" || mode === "final") {
+    if (!o.week) return "";
+    return q("league", { date: mode === "final" ? o.week.endDate : o.week.startDate });
+  }
+  if (mode === "game") {
+    if (!o.gameSlug) return "";
+    const preset = period.preset === "today" || period.preset === "week" || period.preset === "month" || period.preset === "all";
+    return q("game", { game: o.gameSlug, period: preset ? period.preset : range, date: period.endDate });
+  }
+  // Player periods
+  const weekSized = period.preset === "week" || (period.preset === "custom" && spanDays >= 2 && spanDays <= 7);
+  if (weekSized) return q("week", { player: playerId, date: period.endDate, period: period.preset === "week" ? "week" : range });
+  if (period.preset === "all") return q("all", { player: playerId, date: period.endDate, period: "all" });
+  return q("month", { player: playerId, date: period.endDate, period: period.preset === "month" ? "month" : range });
 }
 
-/** Row layout for the player's day card: up to nine roomy rows, tighter single-line rows beyond that. */
-function dayRowLayout(count: number) {
-  const pitch = count <= 9 ? 76 : Math.floor(690 / count);
-  const h = pitch - 8;
-  const compact = h < 62;
-  return {
-    pitch,
-    h,
-    compact,
-    nameFont: compact ? Math.min(24, Math.floor(h * 0.58)) : 26,
-    resultFont: compact ? Math.min(40, Math.floor(h * 0.92)) : 50,
-  };
+function buildOps(card: ShareCardModel, m: Measurers): Op[] {
+  switch (card.kind) {
+    case "week":
+      return buildWeekCardOps(card, m);
+    case "month":
+      return buildMonthCardOps(card, m);
+    case "league":
+      return buildLeagueCardOps(card, m);
+    case "game":
+      return buildGameCardOps(card, m);
+    default:
+      return buildTodayCardOps(card, m);
+  }
 }
-
-function ordinalOf(n: number): string {
-  return formatOrdinal(n);
-}
-
-function formatOrdinal(n: number): string {
-  const s = ["th", "st", "nd", "rd"];
-  const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
-}
-
-const plural = (n: number, w: string) => (n === 1 ? w : `${w}s`);
 
 export function ShareCardModal({
   isOpen,
   onClose,
   mode,
-  playerRow,
-  allStandings,
+  playerId,
   period,
-  dayGames,
   week,
-  dayStandings,
-  gameStanding,
-  gameStats,
-  dailySeries,
-  strengths,
+  gameSlug,
 }: {
   isOpen: boolean;
   onClose: () => void;
-  mode: "league" | "final" | "day" | "player" | "game";
-  playerRow: PlayerStandingRow;
-  allStandings: PlayerStandingRow[];
+  mode: ShareMode;
+  playerId: string;
   period: DatePeriod;
-  dayGames?: DailyGameStanding[];
   week?: LeagueWeek;
-  dayStandings?: PlayerStandingRow[];
-  gameStanding?: DailyGameStanding;
-  gameStats?: GameStatsPanel;
-  dailySeries?: DailyPointsSeriesPoint[];
-  strengths?: PlayerGameStrengthRow[];
+  gameSlug?: GameSlug;
 }) {
-  const cardRef = useRef<HTMLDivElement>(null);
   const [wholeDay, setWholeDay] = useState(false);
   const [fontsReady, setFontsReady] = useState(false);
-  const [todayModel, setTodayModel] = useState<{ key: string; card: TodayCard | WeekCard | MonthCard | LeagueCard | null; error?: boolean } | null>(null);
+  const [loaded, setLoaded] = useState<{ query: string; card: ShareCardModel | null } | null>(null);
 
-  // Cards fed by /api/share-card: the day card, and the week card for week-sized player periods
-  const spanDays = Math.round((Date.parse(`${period.endDate}T12:00:00Z`) - Date.parse(`${period.startDate}T12:00:00Z`)) / 86400000) + 1;
-  const isWeekPeriod = mode === "player" && (period.preset === "week" || (period.preset === "custom" && spanDays >= 2 && spanDays <= 7));
-  const periodParam = period.preset === "week" ? "week" : `${period.startDate}..${period.endDate}`;
-  const isMonthPeriod = mode === "player" && !isWeekPeriod && (period.preset === "month" || period.preset === "all" || (period.preset === "custom" && spanDays > 7));
-  const monthParam = period.preset === "month" ? "month" : period.preset === "all" ? "all" : `${period.startDate}..${period.endDate}`;
-  const dayKey =
-    mode === "day"
-      ? `${wholeDay ? "todayGroup" : "today"}|${playerRow.player.id}|${period.endDate}|`
-      : isWeekPeriod
-      ? `week|${playerRow.player.id}|${period.endDate}|${periodParam}`
-      : isMonthPeriod
-      ? `${period.preset === "all" ? "all" : "month"}|${playerRow.player.id}|${period.endDate}|${monthParam}`
-      : (mode === "league" || mode === "final") && week
-      ? `league|${playerRow.player.id}|${mode === "final" ? week.endDate : week.startDate}|`
-      : "";
+  const query = cardQuery({ mode, wholeDay, playerId, period, week, gameSlug });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -111,6 +91,7 @@ export function ShareCardModal({
       document.fonts.load("400 100px Anton"),
       document.fonts.load(`500 20px ${DM}`),
       document.fonts.load(`600 20px ${DM}`),
+      document.fonts.load(`700 20px ${DM}`),
     ])
       .catch(() => undefined)
       .finally(() => !cancelled && setFontsReady(true));
@@ -120,160 +101,32 @@ export function ShareCardModal({
   }, [isOpen]);
 
   useEffect(() => {
-    if (!isOpen || !dayKey) return;
-    const [kind, player, date, per] = dayKey.split("|");
+    if (!isOpen || !query) return;
     let cancelled = false;
-    fetch(`/api/share-card?kind=${kind}&player=${encodeURIComponent(player)}&date=${date}${per ? `&period=${per}` : ""}`)
-      .then((r) => (r.ok ? (r.json() as Promise<TodayCard | WeekCard | MonthCard | LeagueCard>) : Promise.reject(new Error(String(r.status)))))
-      .then((card) => !cancelled && setTodayModel({ key: dayKey, card }))
-      .catch(() => !cancelled && setTodayModel({ key: dayKey, card: null, error: true }));
+    fetch(`/api/share-card?${query}`)
+      .then((r) => (r.ok ? (r.json() as Promise<ShareCardModel>) : Promise.reject(new Error(String(r.status)))))
+      .then((card) => !cancelled && setLoaded({ query, card }))
+      .catch(() => !cancelled && setLoaded({ query, card: null }));
     return () => {
       cancelled = true;
     };
-  }, [isOpen, dayKey]);
+  }, [isOpen, query]);
 
   if (!isOpen) return null;
 
-  const newCard = !!dayKey;
-  const dayCard = newCard && todayModel?.key === dayKey ? todayModel : null;
-  const dayLoading = newCard && (!dayCard || !dayCard.card || !fontsReady);
-
-  const leader = allStandings[0];
-  const pointsBehind =
-    leader && leader.player.id !== playerRow.player.id
-      ? `${leader.totalPoints - playerRow.totalPoints} behind ${leader.player.name}`
-      : "League leader";
-
-  const posChangeText =
-    playerRow.positionChange !== null && playerRow.positionChange !== 0
-      ? playerRow.positionChange > 0
-        ? `Up ${playerRow.positionChange} on last period`
-        : `Down ${Math.abs(playerRow.positionChange)} on last period`
-      : "No change on last period";
-
-  const gamePointsEntries = (Object.entries(playerRow.pointsByGame) as Array<[GameSlug, number]>)
-    .filter(([slug, pts]) => slug !== "custom" && pts > 0)
-    .sort((a, b) => b[1] - a[1]);
-  const bestGameName = gamePointsEntries[0]
-    ? gameOf(gamePointsEntries[0][0]).name
-    : "MapTap";
-
-  const maxPts = Math.max(1, ...allStandings.map((r) => r.totalPoints));
-
-  // One row per game this player submitted, with their place against the others.
-  const dayRows = (dayGames ?? [])
-    .map((g) => {
-      const mine = g.rankings.find((r) => r.playerId === playerRow.player.id);
-      if (!mine) return null;
-      const top = g.rankings[0];
-      return {
-        key: g.gameSlug,
-        game: gameOf(g.gameSlug),
-        placement: mine.placement,
-        outOf: g.submissionCount,
-        result: mine.displayResult,
-        points: mine.leaguePoints,
-        counts: g.status === "Qualified",
-        vs:
-          mine.placement === 1
-            ? "Best result today"
-            : `${top.playerName} led · ${top.displayResult}`,
-      };
-    })
-    .filter((r): r is NonNullable<typeof r> => r !== null);
-  const dayLabel = new Date(`${period.endDate}T12:00:00Z`)
-    .toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })
-    .toUpperCase();
-
-  const gamesTotal = (dayGames ?? []).length;
-  const longDate = new Date(`${period.endDate}T12:00:00Z`)
-    .toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
-    .replace(",", "")
-    .toUpperCase();
-  const rangeLabel = (period.preset === "all" ? "All time" : period.label).toUpperCase();
-  const mineStrengths = strengths && strengths.length ? strengths : undefined;
-
-  let sceneOps: Op[];
-  if (mode === "game" && gameStanding) {
-    const slug = gameStanding.gameSlug;
-    const board = allStandings
-      .map((r) => ({ name: r.player.name, color: r.player.color, pts: r.pointsByGame[slug] ?? 0 }))
-      .filter((r) => r.pts > 0)
-      .sort((x, y) => y.pts - x.pts);
-    const topPts = Math.max(1, ...board.map((b) => b.pts));
-    const k = gameStats?.kpis ?? [];
-    const dist = gameStats?.distributions[0];
-    const accent = GAME_ICON[slug]?.from ?? "#FFD93D";
-    sceneOps = gameCardOps({
-      name: gameOf(slug).name,
-      slug,
-      rangeLabel,
-      kpis: [
-        [String(gameStats?.results ?? 0), "results"],
-        ...k.slice(0, 3).map((x) => [x.value, x.label] as [string, string]),
-      ].slice(0, 4) as Array<[string, string]>,
-      boardLabel: "League points in this game",
-      leaderboard: board.map((r) => ({ name: r.name, color: r.color, value: String(r.pts), ratio: r.pts / topPts })),
-      distributionLabel: dist?.title ?? "Spread",
-      distribution: dist ? dist.bars.map((b) => ({ ...b, color: b.color ?? (/^(fail|x)$/i.test(b.label) ? "#FF5A1F" : accent) })) : null,
-      footer: [
-        ["Players", String(board.length)],
-        ["Results", String(gameStats?.results ?? 0)],
-        ["Range", rangeLabel.length > 14 ? rangeLabel.slice(0, 13) + "…" : rangeLabel],
-      ],
-    });
-  } else if (newCard) {
-    const card = dayCard?.card;
-    sceneOps =
-      card && fontsReady
-        ? card.kind === "week"
-          ? buildWeekCardOps(card, canvasMeasurers())
-          : card.kind === "month"
-          ? buildMonthCardOps(card, canvasMeasurers())
-          : card.kind === "league"
-          ? buildLeagueCardOps(card, canvasMeasurers())
-          : buildTodayCardOps(card, canvasMeasurers())
-        : [];
-  } else {
-    const byGame = new Map((mineStrengths ?? []).filter((x) => x.gameSlug).map((x) => [x.gameSlug as string, x]));
-    const strengthsOk = !!mineStrengths && mineStrengths.some((x) => x.played > 0);
-    sceneOps = playerStatsOps({
-      name: playerRow.player.name,
-      color: playerRow.player.color,
-      rank: playerRow.rank,
-      points: playerRow.totalPoints,
-      qualifiedGames: playerRow.qualifiedGamesPlayed,
-      firstPlaces: playerRow.firstPlaces,
-      averagePlacement: playerRow.averagePlacement,
-      positionChange: playerRow.positionChange,
-      periodLabel: period.label,
-      daily: (dailySeries ?? []).slice(-10).map((p) => ({
-        label: new Date(`${p.date}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" }),
-        value: p.dailyByPlayer[playerRow.player.id] ?? 0,
-      })),
-      games: gamePointsEntries.map(([slug, pts]) => {
-        const st = strengthsOk ? byGame.get(slug) : undefined;
-        return {
-          name: gameOf(slug).name,
-          color: gameOf(slug).color,
-          slug,
-          points: pts,
-          best: st?.bestResult || undefined,
-          place: st?.averagePlacement ? ordinalOf(Math.round(st.averagePlacement)) : undefined,
-        };
-      }),
-    });
-  }
+  const current = loaded?.query === query ? loaded : null;
+  const errored = !!current && !current.card;
+  const sceneOps: Op[] = current?.card && fontsReady ? buildOps(current.card, canvasMeasurers()) : [];
+  const loading = sceneOps.length === 0;
 
   const handleDownloadSvgCard = async (useWebShare = false) => {
-    if (newCard && sceneOps.length === 0) return;
+    if (sceneOps.length === 0) return;
     // Make sure the brand fonts are ready before painting to canvas.
     try {
       await Promise.all([
-        document.fonts.load(`800 40px ${DM}`),
         document.fonts.load(`500 20px ${DM}`),
         document.fonts.load(`600 20px ${DM}`),
-        document.fonts.load(`40px ${SERIF}`),
+        document.fonts.load(`700 20px ${DM}`),
         document.fonts.load("400 100px Anton"),
       ]);
     } catch {
@@ -281,101 +134,11 @@ export function ShareCardModal({
     }
     // Generate a 1080x1350 PNG using Canvas so the user gets a real 4:5 share image
     const canvas = document.createElement("canvas");
-    canvas.width = 1080;
-    canvas.height = 1350;
+    canvas.width = CARD_W;
+    canvas.height = CARD_H;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-
-    if (sceneOps.length > 0) {
-      drawOps(ctx, sceneOps);
-    } else {
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = "#121212";
-      ctx.fillRect(0, 0, CARD_W, CARD_H);
-
-      // Header
-      ctx.fillStyle = "#E6EB5E";
-      ctx.beginPath();
-      ctx.arc(67, 73, 11, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#F4F1EA";
-      ctx.letterSpacing = "3px";
-      ctx.font = `800 22px ${DM}`;
-      ctx.fillText(APP_WORDMARK, 92, 77);
-      ctx.font = `700 22px ${DM}`;
-      ctx.textAlign = "right";
-      ctx.fillText(dayLabel, 1024, 77);
-      ctx.textAlign = "left";
-
-      // Lime hero
-      ctx.fillStyle = "#E6EB5E";
-      ctx.beginPath();
-      ctx.roundRect(56, 110, 968, 420, 48);
-      ctx.fill();
-
-      ctx.fillStyle = "#121212";
-      const nameSize = playerNameSize(playerRow.player.name);
-      ctx.letterSpacing = `${Math.round((-7 * nameSize) / 176)}px`;
-      ctx.font = `800 ${nameSize}px ${DM}`;
-      ctx.fillText(playerRow.player.name, 96, 110 + 52 + 88);
-
-      ctx.letterSpacing = "-3px";
-      ctx.font = `96px ${SERIF}`;
-      ctx.fillText(formatOrdinal(playerRow.rank), 100, 426);
-      ctx.fillText(`${playerRow.totalPoints}`, 386, 426);
-      ctx.fillText(`${dayRows.length}`, 676, 426);
-
-      ctx.letterSpacing = "0px";
-      ctx.font = `600 20px ${DM}`;
-      ctx.fillText("League position", 104, 489);
-      ctx.fillText("Points", 390, 489);
-      ctx.fillText("Games played", 680, 489);
-
-      // Game rows
-      const layout = dayRowLayout(dayRows.length);
-      dayRows.forEach((r, i) => {
-        const y = 556 + i * layout.pitch;
-        const { h, compact } = layout;
-        const top = compact ? y + h / 2 : y + h * 0.32;
-        const sub = y + h * 0.76;
-        ctx.fillStyle = r.game.color;
-        ctx.beginPath();
-        ctx.roundRect(56, y, 968, h, 16);
-        ctx.fill();
-
-        ctx.fillStyle = "#121212";
-        ctx.font = `800 ${layout.nameFont}px ${DM}`;
-        ctx.fillText(r.game.name, 80, top);
-        if (!compact) {
-          ctx.font = `500 18px ${DM}`;
-          ctx.fillStyle = "rgba(18,18,18,0.7)";
-          ctx.fillText(r.vs, 80, sub);
-        }
-
-        ctx.textAlign = "right";
-        ctx.fillStyle = "#121212";
-        ctx.font = `${layout.resultFont}px ${SERIF}`;
-        ctx.fillText(r.result, 813, y + h / 2);
-        ctx.font = `800 ${layout.nameFont}px ${DM}`;
-        ctx.fillText(
-          compact
-            ? `${formatOrdinal(r.placement)} of ${r.outOf} · ${r.counts ? `+${r.points}` : "–"}`
-            : `${formatOrdinal(r.placement)} of ${r.outOf}`,
-          1000,
-          top
-        );
-        if (!compact) {
-          ctx.font = `500 18px ${DM}`;
-          ctx.fillStyle = "rgba(18,18,18,0.7)";
-          ctx.fillText(r.counts ? `+${r.points} pts` : "Pending", 1000, sub);
-        }
-        ctx.textAlign = "left";
-      });
-
-      ctx.fillStyle = "#948F84";
-      ctx.font = `500 22px ${DM}`;
-      ctx.fillText("Pending games count once enough players have submitted.", 56, 1266);
-    }
+    drawOps(ctx, sceneOps);
 
     const fileName = `fatherdle-${mode}-${week && (mode === "league" || mode === "final") ? week.startDate : period.endDate}.png`;
     const download = () => {
@@ -403,7 +166,6 @@ export function ShareCardModal({
     }, "image/png");
   };
 
-  // Visual preview matching 9-share-card-league-1080x1350.png and 10-share-card-game-1080x1350.png
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
       <div className="w-full max-w-md flex flex-col gap-3">
@@ -456,12 +218,12 @@ export function ShareCardModal({
           </div>
         )}
         <ScaledCard>
-          {dayLoading ? (
+          {loading ? (
             <div
               style={{ width: CARD_W, height: CARD_H }}
-              className={`bg-surface flex items-center justify-center text-muted text-5xl font-bold ${dayCard?.error ? "" : "animate-pulse"}`}
+              className={`bg-surface flex items-center justify-center text-muted text-5xl font-bold ${errored ? "" : "animate-pulse"}`}
             >
-              {dayCard?.error ? "Couldn't load this card" : ""}
+              {errored ? "Couldn't load this card" : ""}
             </div>
           ) : (
             <OpsCanvas ops={sceneOps} />
@@ -482,17 +244,6 @@ function canvasMeasurers(): Measurers {
   };
   return { anton: m(`400 SIZEpx ${ANTON}`), spline: m(`500 SIZEpx ${DM}`) };
 }
-
-type DayRow = {
-  key: string;
-  game: { name: string; color: string };
-  placement: number;
-  outOf: number;
-  result: string;
-  points: number;
-  counts: boolean;
-  vs: string;
-};
 
 /** Fits a fixed 1080x1350 card into whatever width the modal has. */
 function ScaledCard({ children }: { children: React.ReactNode }) {

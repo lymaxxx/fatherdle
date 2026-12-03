@@ -165,8 +165,8 @@ export interface WeekCard extends CardCommon {
 
 export interface CalendarDay {
   date: number;
-  /** 1..n finishing place that day, "missed" = no results, null = played but nobody scored. */
-  place: number | "missed" | null;
+  /** 1..n finishing place that day, "missed" = no results, "blank" = before the player's first result, null = played but nobody scored. */
+  place: number | "missed" | "blank" | null;
 }
 
 export interface MonthCard extends CardCommon {
@@ -180,7 +180,7 @@ export interface MonthCard extends CardCommon {
   pb: { text: string } | null;
   calendar: {
     monthLabel: string;
-    /** 0 = Sunday (calendar columns are S M T W T F S). */
+    /** 0 = Monday (calendar columns are M T W T F S S, matching the league weeks). */
     firstWeekday: number;
     days: CalendarDay[];
     counts: { first: number; second: number; third: number; fourthPlus: number };
@@ -899,13 +899,13 @@ function todayFrom(ctx: Ctx, opts: TodayOpts): TodayCard {
     verdict = verdictAlt = ["JOINT", "1ST"];
     sentence =
       scope === "group"
-        ? `Level at the top${live ? " so far" : ""}.`
-        : `Level with ${joinNames(others)}${live ? " so far" : ""}.`;
+        ? "Level at the top."
+        : `Level with ${joinNames(others)}.`;
   } else if (place === 1) {
     verdict = live ? ["WINNING", "SO FAR"] : ["WON", "THE DAY"];
     verdictAlt = verdict;
     if (!second) {
-      sentence = live ? "Only one on the board so far." : "Played solo today.";
+      sentence = live ? "Only one on the board." : "Played solo today.";
     } else if (live) {
       sentence = `Leads ${nameOf(second.playerId)} by ${gap(margin)}${openTail}.`;
     } else {
@@ -917,14 +917,14 @@ function todayFrom(ctx: Ctx, opts: TodayOpts): TodayCard {
   } else {
     verdict = verdictAlt = [ordinal(place), live ? "SO FAR" : "TODAY"];
     const lead = joinNames(leaderNames);
-    sentence = live ? `${gap(margin)} behind ${lead} so far.` : `Finished ${gap(margin)} behind ${lead}.`;
+    sentence = live ? `${gap(margin)} behind ${lead}.` : `Finished ${gap(margin)} behind ${lead}.`;
   }
 
   // Low: first on the board / played N so far
   if (state === "low" && !pending) {
     const firstSub = day.subs[0];
     if (scope === "player" && live && firstSub && firstSub.playerId === heroIds[0]) sentence = "First on the board today.";
-    else if (scope === "player") sentence = live ? `Played ${played} of ${N} so far.` : `Played ${played} of ${N} games.`;
+    else if (scope === "player") sentence = `Played ${played} of ${N} games.`;
     else if (live) sentence = "First on the board today.";
   }
 
@@ -1363,11 +1363,12 @@ function monthFrom(ctx: Ctx, opts: MonthOpts): MonthCard {
     const monthStart = `${refMonth}-01`;
     const days: CalendarDay[] = [];
     const counts = { first: 0, second: 0, third: 0, fourthPlus: 0 };
+    const firstEver = ctx.subs.filter((x) => x.playerId === player.id).reduce((m, x) => (x.leagueDate < m ? x.leagueDate : m), "9999-12-31");
     for (const d of listDatesInRange(start > monthStart ? start : monthStart, end)) {
       const di = dayInfo(ctx, d);
       const r = di.ranks.find((x) => x.playerId === player.id);
       let place: CalendarDay["place"];
-      if (!r) place = "missed";
+      if (!r) place = d < firstEver ? "blank" : "missed";
       else if (di.ranks[0].points === 0) place = null;
       else {
         place = r.rank;
@@ -1380,7 +1381,7 @@ function monthFrom(ctx: Ctx, opts: MonthOpts): MonthCard {
     }
     calendar = {
       monthLabel: monthName(end),
-      firstWeekday: dowIndex(monthStart),
+      firstWeekday: (dowIndex(monthStart) + 6) % 7,
       days,
       counts,
     };
@@ -1455,7 +1456,7 @@ function leagueFrom(ctx: Ctx, opts: LeagueOpts): LeagueCard {
   const weekNumber = isoWeek(monday);
   const live = !w.final;
   const daysTotal = w.dates.length;
-  const metaRight = `WEEK ${weekNumber} · ${live ? `AFTER ${weekdayShortUpper(w.end)}` : "FINAL"}`;
+  const metaRight = `WEEK ${weekNumber} · ${live ? (w.end === w.sunday ? "FINAL DAY" : `${weekdayShortUpper(w.end)} SO FAR`) : "FINAL"}`;
 
   const rows: LeagueRow[] = w.rows.map((r) => {
     let daysWon = 0;
@@ -1509,11 +1510,10 @@ function leagueFrom(ctx: Ctx, opts: LeagueOpts): LeagueCard {
   const second = rows.find((r) => r.rank > 1);
   const margin = second ? top[0].points - second.points : 0;
   const names = top.map((r) => r.name);
-  const title = tied ? (live ? "JOINT LEADERS" : "JOINT CHAMPIONS") : live ? "LEADER" : "CHAMPION";
+  const title = tied ? (live ? "LEADERS" : "CHAMPIONS") : live ? "LEADER" : "CHAMPION";
   const championId = top[0].playerId;
   const totalResults = w.rows.reduce((a, r) => a + r.gamesPlayed, 0);
   const left = listDatesInRange(addDays(w.end, 1), w.sunday).length;
-  const leftText = left === 0 ? "final day" : `${plural(left, "day")} left`;
 
   // Lead timeline of the leader
   const series = w.series;
@@ -1522,19 +1522,23 @@ function leagueFrom(ctx: Ctx, opts: LeagueOpts): LeagueCard {
   for (let i = ranks.length - 1; i >= 0 && ranks[i] === 1; i--) holdFrom = i;
   const firstRanked = ranks.findIndex((r) => r !== null && r !== undefined);
 
+  const NUM_WORD = ["no", "one", "two", "three", "four", "five", "six", "seven"];
+  const word = (n: number) => NUM_WORD[n] ?? String(n);
+  const lcText = (n: number) => (n === 0 ? "no lead changes" : n === 1 ? "one lead change" : `${word(n)} lead changes`);
   let verdict: string[];
   let sentence = "";
   if (tied) {
     verdict = ["JOINT"];
     sentence = live
-      ? `Level on ${plural(top[0].points, "point")} · ${leftText}.`
-      : `Level on ${plural(top[0].points, "point")} at the end of the week.`;
+      ? `Level after ${weekdayLong(w.end)}, with ${lcText(w.leadChanges)}.`
+      : `Couldn't be split after ${word(daysTotal)} days, with ${lcText(w.leadChanges)}.`;
   } else if (live) {
-    verdict = ["LEADING", `AFTER ${weekdayShortUpper(w.end)}`];
+    verdict = second ? [pts(margin), "CLEAR"] : ["SOLE", "ENTRY"];
+    const toPlay = left === 0 ? "the last day still in play" : left === 1 ? "one day to play" : `${word(left)} days to play`;
     sentence =
       holdFrom <= firstRanked
-        ? `Ahead from the start · ${leftText}.`
-        : `Took the lead on ${weekdayLong(series[holdFrom].date)} · ${leftText}.`;
+        ? `Ahead from the start, with ${toPlay}.`
+        : `Ahead since ${weekdayLong(series[holdFrom].date)}, with ${toPlay}.`;
   } else {
     verdict = second ? [pts(margin), "CLEAR"] : ["SOLE", "ENTRY"];
   }

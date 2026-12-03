@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildLeagueCardOps, buildMonthCardOps } from "../share/cards";
 import type { LeagueCard, LeagueRow, MonthCard } from "../analytics/cards";
-import type { Op } from "../share-scene";
+import type { Op } from "../share/render";
 
 type TextOp = Extract<Op, { t: "text" }>;
 const texts = (ops: Op[]) => ops.filter((o): o is TextOp => o.t === "text").map((o) => o.text);
@@ -86,17 +86,18 @@ describe("League card ops", () => {
   });
   it("shared rank on ties: two leader pills with rank 1, next rank 3", () => {
     const tied = rows(["Maya", "Alex", "Peter"], [62, 62, 51], [1, 1, 3]);
-    const ops = buildLeagueCardOps({ ...league, tied: true, title: "JOINT CHAMPIONS", name: "Maya & Alex", names: ["Maya", "Alex"], verdict: ["JOINT"], rows: tied });
+    const ops = buildLeagueCardOps({ ...league, tied: true, title: "CHAMPIONS", name: "Maya & Alex", names: ["Maya", "Alex"], verdict: ["JOINT"], rows: tied });
     const rankTexts = ops.filter((o): o is TextOp => o.t === "text" && /^\d$/.test(o.text) && o.font === "anton" && o.x === 2 * (28 + 18)).map((o) => o.text);
     expect(rankTexts).toEqual(["1", "1", "3"]);
-    expect(ops.filter((o) => o.t === "rect" && o.fill === "#121212" && o.h === 80).length).toBe(2);
+    expect(ops.filter((o) => o.t === "rect" && o.fill === "#121212" && o.h > 70 && o.h < 110).length).toBe(2);
     expect(texts(ops)).toContain("MAYA");
     expect(texts(ops)).toContain("ALEX");
   });
-  it("live prefix, trophy and the verdict badge", () => {
-    const ops = buildLeagueCardOps({ ...league, isLive: true, state: "live", title: "LEADER", metaRight: "WEEK 47 · AFTER THU" });
-    expect(texts(ops)).toContain("LIVE · WEEK 47 · AFTER THU");
-    expect(ops.some((o) => o.t === "icon")).toBe(true);
+  it("live prefix, no trophy on live cards and the verdict badge", () => {
+    const ops = buildLeagueCardOps({ ...league, isLive: true, state: "live", title: "LEADER", metaRight: "WEEK 47 · THU SO FAR" });
+    expect(texts(ops)).toContain("LIVE · WEEK 47 · THU SO FAR");
+    expect(ops.some((o) => o.t === "icon")).toBe(false);
+    expect(buildLeagueCardOps(league).some((o) => o.t === "icon")).toBe(true);
     expect(ops.filter((o) => o.t === "path" && !o.stroke).length).toBe(1);
   });
   it("empty weeks have no table", () => {

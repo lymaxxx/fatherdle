@@ -1,10 +1,12 @@
-import type { Op } from "../share-scene";
-import type { LeagueCard, MonthCard, ResultModule, TodayCard, TodayTableRow, WeekCard } from "../analytics/cards";
-import { TROPHY } from "../share-scene";
+import type { Op } from "./render";
+import type { GameCard, LeagueCard, MonthCard, ResultModule, TodayCard, TodayTableRow, WeekCard } from "../analytics/cards";
+import { TROPHY } from "./render";
 import { DESIGN_H, DESIGN_W, S, fitSize, heroName, stackLayout, wrap, type StackItem } from "./layout";
 import { CARD_BG, THEME, inkOn, placeFill } from "./theme";
 import { daySquare, gameIcon, pill, playerCircle, ring, wavyBadge, type MeasureFn } from "./primitives";
 import { MODULE_H, VISUAL_H, layoutModule } from "./modules";
+import { SLOT_H, burstFitsBeside, specialOps } from "./special";
+import { starBurst } from "./primitives";
 
 /**
  * Share-card builders. Everything is laid out in design units (540x675); the primitives return
@@ -277,8 +279,8 @@ function gamesPanel(model: TodayCard, top: number, height: number, m: Measurers)
 }
 
 
-/** Badge centre x: the badge may cover at most 30% of the name's last glyph, clamped to the card. */
-export const stickerCx = (right: number, r: number, lastGlyph: number) => Math.max(380, Math.min(452, right + r + 6 - 0.2 * lastGlyph));
+/** Badge centre x: the badge overlaps the end of the name (about 0.12 of its last glyph, plus the wavy edge and outline), clamped to the card. */
+export const stickerCx = (right: number, r: number, lastGlyph: number) => Math.max(340, Math.min(452, right + r - 0.12 * lastGlyph));
 
 /**
  * Hero name sized for a hero badge hanging off its end. With real (measured) glyph widths the badge
@@ -296,12 +298,12 @@ export function heroForBadge(
   };
   const tooLong = (h: { text: string; size: number }) => {
     const { right, last } = info(h);
-    return right > 452 - badgeR - 6 + 0.2 * last + 0.5;
+    return right + badgeR - 0.12 * last > 452.5;
   };
   let guard = 0;
   while (tooLong(hero) && guard++ < 10) {
     const { gw, last } = info(hero);
-    const maxRight = 452 - badgeR - 6 + 0.2 * last;
+    const maxRight = 452 - badgeR + 0.12 * last;
     const next = Math.floor(hero.size * Math.min(0.98, (maxRight - nameLeft) / gw));
     if (next < 64) {
       const r = Math.min(badgeR, 56);
@@ -521,25 +523,28 @@ export function buildWeekCardOps(model: WeekCard, measurers: Measurers = approxM
         const gw = m.anton(name.text, name.size);
         const r = 62;
         const cx = Math.max(400, Math.min(452, 302 + gw - 6));
-        const cy = nameTop + nameH + 76;
+        const cy = nameTop + nameH + r - 8;
         out.push(...wavyBadge({ cx, cy, r, text: model.verdict, fill: THEME.pink, ink: THEME.bg, outline: bg, rot: -8 }));
       }
       return out;
     };
   }
 
-  const items: StackItem[] = [{ h: heroH }, { h: sentH }];
-  if (!empty) items.push({ spacer: true }, { h: LOWER_H });
-  const lay = stackLayout(items, { top: 62, bottom: BOTTOM, gap: 18 });
+  // Non-empty: hero, spacer, sentence, 26, lower block (the sentence sits on the lower block)
+  const items: StackItem[] = empty
+    ? [{ h: heroH }, { h: sentH }]
+    : [{ h: heroH }, { spacer: true }, { h: sentH }, { h: 26 }, { h: LOWER_H }];
+  const lay = stackLayout(items, { top: 62, bottom: BOTTOM, gap: empty ? 18 : 0 });
+  const sentY = lay.y[empty ? 1 : 2];
 
   ops.push(...drawHero(lay.y[0]));
   sent.lines.forEach((ln, i) => {
-    ops.push(text({ x: MARGIN, top: lay.y[1] + i * sentLH, lh: sentLH, text: ln, size: sent.size, weight: 500, font: "spline", color: CREAM }));
+    ops.push(text({ x: MARGIN, top: sentY + i * sentLH, lh: sentLH, text: ln, size: sent.size, weight: 500, font: "spline", color: CREAM }));
   });
   if (empty) return ops;
 
   // Lower block
-  const y0 = lay.y[3];
+  const y0 = lay.y[4];
   const rightW = (hasStreak ? 124 + 24 : 0) + (hasSig ? 124 + 24 : 0);
   const availW = COL - rightW;
   const full = hasStreak && hasSig;
@@ -608,7 +613,7 @@ const INK = THEME.bg;
 const RIVAL_W = 156;
 const CAL_W = 312;
 const PANEL_PAD_X = 22;
-const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
+const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
 
 /** Largest size at which `text` is at most `box` wide (measured), capped at `max`. */
 const fitMeasured = (text: string, m: Measurers, box: number, max: number) =>
@@ -635,25 +640,42 @@ function placeKey(items: Array<{ n: number; label: string; fill: string }>, x: n
 function calendarPanel(cal: NonNullable<MonthCard["calendar"]>, x: number, top: number, w: number, h: number, m: Measurers): Op[] {
   const ops: Op[] = [{ t: "rect", x: R(x), y: R(top), w: R(w), h: R(h), r: R(26), fill: INK }];
   const innerW = w - PANEL_PAD_X * 2;
-  ops.push(text({ x: x + PANEL_PAD_X, top: top + 20, lh: 16, text: `${cal.monthLabel} BY PLACE`, size: 12, color: THEME.muted, ls: 2 }));
-  const rows = Math.ceil((cal.firstWeekday + cal.days.length) / 7);
-  const gridTop = top + 70;
-  const avail = h - 70 - 43;
-  const rowPitch = Math.min(39, (avail + 5) / rows);
-  const colPitch = Math.min(w === CAL_W ? 39 : 50, (innerW + 5) / 7);
-  const sq = Math.max(20, Math.min(34, rowPitch - 5, colPitch - 5));
-  const gridW = colPitch * 7 - (colPitch - sq);
-  const gx = x + (w - gridW) / 2;
+  const wide = w !== CAL_W;
+  // Label pinned to the top, key pinned to the bottom, header + grid centred between them
+  const labelY = top + 20;
+  const keyY = top + h - 22 - 12;
+  ops.push(text({ x: x + PANEL_PAD_X, top: labelY, lh: 16, text: `${cal.monthLabel} BY PLACE`, size: 12, color: THEME.muted, ls: 2 }));
+  // Whole leading weeks before the player's first result are dropped, not drawn blank
+  let lead = 0;
+  while (lead < cal.days.length && cal.days[lead].place === "blank") lead++;
+  const skipRows = Math.floor((cal.firstWeekday + lead) / 7);
+  const skip = skipRows * 7;
+  const rows = Math.ceil((cal.firstWeekday + cal.days.length - skip) / 7);
+  const headH = 16;
+  const headGap = 8;
+  const regionTop = labelY + 16 + 6;
+  const regionBottom = keyY - 8;
+  const maxPitch = wide ? 57 : 39;
+  const rowPitch = Math.min(maxPitch, (regionBottom - regionTop - headH - headGap + 5) / rows);
+  const colPitch = Math.min(maxPitch, (innerW + 5) / 7);
+  const sq = Math.max(20, Math.min(wide ? 52 : 34, rowPitch - 5, colPitch - 5));
+  const pitch = Math.min(rowPitch, colPitch);
+  const gridH = headH + headGap + rows * pitch - (pitch - sq);
+  const headTop = regionTop + Math.max(0, (regionBottom - regionTop - gridH) / 2);
+  const gridTop = headTop + headH + headGap;
+  const gx = x + PANEL_PAD_X;
   WEEKDAYS.forEach((d, i) => {
-    ops.push(text({ x: gx + i * colPitch, top: top + 46, lh: 16, text: d, size: 11, color: THEME.muted, align: "center", w: sq }));
+    ops.push(text({ x: gx + i * pitch, top: headTop, lh: headH, text: d, size: 11, color: THEME.muted, align: "center", w: sq }));
   });
   cal.days.forEach((d, i) => {
-    const slot = cal.firstWeekday + i;
-    const dx = gx + (slot % 7) * colPitch;
-    const dy = gridTop + Math.floor(slot / 7) * rowPitch;
+    const slot = cal.firstWeekday + i - skip;
+    if (slot < 0) return;
+    const dx = gx + (slot % 7) * pitch;
+    const dy = gridTop + Math.floor(slot / 7) * pitch;
     ops.push(...daySquare({ x: dx, y: dy, size: sq, place: d.place }));
+    if (d.place === "blank") return;
     const onPlace = typeof d.place === "number" && d.place <= 3;
-    ops.push(text({ x: dx, top: dy, lh: sq, text: String(d.date), size: sq * 0.42, color: onPlace ? INK : THEME.muted, align: "center", w: sq }));
+    ops.push(text({ x: dx, top: dy, lh: sq, text: String(d.date), size: sq * 0.38, weight: 700, font: "spline", color: onPlace ? INK : THEME.muted, align: "center", w: sq }));
   });
   const c = cal.counts;
   ops.push(
@@ -664,7 +686,7 @@ function calendarPanel(cal: NonNullable<MonthCard["calendar"]>, x: number, top: 
         { n: c.third, label: "3rd", fill: THEME.sand },
         { n: c.fourthPlus, label: "4th+", fill: THEME.surface2 },
       ],
-      x + PANEL_PAD_X, top + h - 22 - 12, innerW, m,
+      x + PANEL_PAD_X, keyY, innerW, m,
     ),
   );
   return ops;
@@ -675,9 +697,9 @@ function trophyPanel(trophies: NonNullable<MonthCard["trophies"]>, x: number, to
   const ops: Op[] = [{ t: "rect", x: R(x), y: R(top), w: R(w), h: R(h), r: R(26), fill: INK }];
   const innerW = w - PANEL_PAD_X * 2;
   ops.push(text({ x: x + PANEL_PAD_X, top: top + 20, lh: 16, text: "WEEKS BY FINISH", size: 12, color: THEME.muted, ls: 2 }));
-  const gridTop = top + 52;
+  const gridTop0 = top + 52;
   const avail = h - 52 - 50;
-  let c = 40;
+  let c = 56;
   let cols = 1;
   let rows = 1;
   let shown = trophies;
@@ -690,7 +712,9 @@ function trophyPanel(trophies: NonNullable<MonthCard["trophies"]>, x: number, to
   if (trophies.length > maxCells) shown = trophies.slice(-maxCells);
   rows = Math.ceil(shown.length / cols);
   const gridW = Math.min(shown.length, cols) * (c + 6) - 6;
-  const gx = x + PANEL_PAD_X + Math.max(0, (innerW - gridW) / 2) * (w === CAL_W ? 0 : 1);
+  const gx = x + PANEL_PAD_X;
+  const gridH = rows * (c + 6) - 6;
+  const gridTop = gridTop0 + Math.max(0, (avail - gridH) / 2);
   shown.forEach((t, i) => {
     const dx = gx + (i % cols) * (c + 6);
     const dy = gridTop + Math.floor(i / cols) * (c + 6);
@@ -704,6 +728,7 @@ function trophyPanel(trophies: NonNullable<MonthCard["trophies"]>, x: number, to
         { n: n(1), label: "1st", fill: THEME.lime },
         { n: n(2), label: "2nd", fill: THEME.cream },
         { n: n(3), label: "3rd", fill: THEME.sand },
+        { n: trophies.filter((t) => t.place === null).length, label: "4th+", fill: THEME.surface2 },
       ],
       x + PANEL_PAD_X, top + h - 22 - 12, innerW, m,
     ),
@@ -755,7 +780,7 @@ export function buildMonthCardOps(model: MonthCard, measurers: Measurers = appro
   ops.push(text({ x: MARGIN, top: 28, lh: 16, text: model.metaLeft, size: 13, color: INK, ls: 2 }));
   ops.push(
     text({
-      x: MARGIN + COL - 320, top: 28, lh: 16, text: model.isLive ? `LIVE · ${model.metaRight}` : model.metaRight,
+      x: MARGIN + COL - 320, top: 28, lh: 16, text: model.isLive && model.period !== "all" ? `LIVE · ${model.metaRight}` : model.metaRight,
       size: 13, color: INK, ls: 2, align: "right", w: 320,
     }),
   );
@@ -801,14 +826,9 @@ export function buildMonthCardOps(model: MonthCard, measurers: Measurers = appro
   if (model.pb) ops.push(...pill({ x: MARGIN, y: lay.y[2], text: model.pb.text, fill: THEME.hot, ink: INK, size: 13, measure: m.anton }).ops);
 
   if (!hasPanel && !hasRival) return ops;
-  const blockTop = lay.y[items.length - 1];
-  const blockH = PANEL_BOTTOM - blockTop;
-  let panelH = blockH;
-  if (model.calendar) {
-    const rows = Math.ceil((model.calendar.firstWeekday + model.calendar.days.length) / 7);
-    panelH = Math.min(blockH, 113 + 5 + rows * 39 - 5 + 0);
-  } else if (model.trophies) panelH = Math.min(blockH, 302);
-  const top = PANEL_BOTTOM - panelH;
+  // The bottom block is flex:1: it starts right after the PB pill / sentence and runs to the bottom margin
+  const top = lay.y[items.length - 1];
+  const panelH = PANEL_BOTTOM - top;
   const panelW = hasRival ? CAL_W : COL;
   if (hasPanel) {
     if (model.calendar) ops.push(...calendarPanel(model.calendar, MARGIN, top, panelW, panelH, m));
@@ -839,31 +859,37 @@ export function buildLeagueCardOps(model: LeagueCard, measurers: Measurers = app
 
   const empty = model.state === "empty";
   const rows = empty ? [] : model.rows.slice(0, 8);
-  const rh = rows.length <= 5 ? 44 : 36;
+  const n = rows.length;
   const headH = 16;
-  const tableH = rows.length ? headH + 6 + rows.length * rh : 0;
+  const HEAD_GAP = 6; // header + gap = 22
   const TABLE_BOTTOM = 640;
+  const TABLE_GAP = 24;
+  const minTableH = n ? headH + HEAD_GAP + n * 36 : 0;
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-  // Title (cream) with the trophy circle top-right
+  // Title (cream); the trophy circle sits top-right on final cards only
   const title = model.title;
-  const titleSize = Math.max(48, fitMeasured(title, m, 384, 104));
+  const titleSize = Math.max(48, fitMeasured(title, m, model.isLive ? 440 : 384, 104));
   const titleTop = 54;
   const titleH = titleSize * 0.88;
   ops.push(text({ x: MARGIN, top: titleTop + titleSize * HERO_DY, lh: titleH, text: title, size: titleSize, color: CREAM }));
-  const tcx = 466;
-  const tcy = 90;
-  ops.push({ t: "circle", x: R(tcx - 46), y: R(tcy - 46), d: R(92), fill: INK });
-  ops.push({ t: "icon", x: R(tcx - 23), y: R(tcy - 23), size: R(46), color: THEME.lime, paths: TROPHY });
+  if (!model.isLive) {
+    const tcx = 466;
+    const tcy = 90;
+    ops.push({ t: "circle", x: R(tcx - 46), y: R(tcy - 46), d: R(92), fill: INK });
+    ops.push({ t: "icon", x: R(tcx - 23), y: R(tcy - 23), size: R(46), color: THEME.lime, paths: TROPHY });
+  }
 
   // Sentence first (its height bounds the name), then the name
-  const sent = sentenceLines(model.sentence, m, 320);
-  const sentLH = sent.size * 1.2;
-  const sentH = sent.lines.length * sentLH;
+  let sent = sentenceLines(model.sentence, m, 320);
+  let sentLH = sent.size * 1.2;
+  let sentH = sent.lines.length * sentLH;
   const nameTop = titleTop + titleH + 14;
-  const names = (model.names.length ? model.names : [model.name]).map((n) => n.toUpperCase());
+  const names = (model.names.length ? model.names : [model.name]).map((nm) => nm.toUpperCase());
   const nLines = Math.min(names.length, 3);
   const lineGap = 6;
-  const availName = TABLE_BOTTOM - tableH - (tableH ? 18 : 0) - sentH - 20 - nameTop;
+  // The hero name is fitted assuming the minimum table height; any leftover goes to the table rows
+  const availName = TABLE_BOTTOM - minTableH - (n ? TABLE_GAP : 0) - sentH - 20 - nameTop;
   const maxByHeight = Math.floor((availName - lineGap * (nLines - 1)) / (0.88 * nLines));
   const maxSize = Math.min(nLines === 1 ? 168 : nLines === 2 ? 104 : 72, maxByHeight);
   let lines = nLines === 1 ? [heroName(names[0], undefined, 330, 168).text] : names.slice(0, 3);
@@ -880,23 +906,32 @@ export function buildLeagueCardOps(model: LeagueCard, measurers: Measurers = app
     ops.push(text({ x: MARGIN, top: y + size * HERO_DY, lh: lineH, text: l, size, color: INK }));
   });
 
-  // Verdict badge where title and name meet
+  // Verdict badge: overlaps the end of the widest name line, centred on the first line
+  let badgeBox: { x: number; y: number; w: number; h: number } | null = null;
   if (model.verdict && !empty) {
     const widest = Math.max(...lines.map((l) => m.anton(l, size)));
-    const last = m.anton(lines[0].slice(-1), size) || size * 0.45;
-    const cx = Math.max(412, Math.min(452, MARGIN + widest + 68 - 0.2 * last));
-    const cy = titleTop + 104 * 0.88 + 72;
-    ops.push(...wavyBadge({ cx, cy, r: 62, text: model.verdict, fill: THEME.lime, ink: INK, outline: bg, rot: -8 }));
+    const r = 62;
+    const cx = Math.min(452, MARGIN + widest + 0.8 * r);
+    const cy = nameTop + 0.5 * lineH;
+    badgeBox = { x: cx - r - 8, y: cy - r - 8, w: 2 * r + 16, h: 2 * r + 16 };
+    ops.push(...wavyBadge({ cx, cy, r, text: model.verdict, fill: THEME.lime, ink: INK, outline: bg, rot: -8 }));
   }
 
   const sentTop = nameTop + nameBlockH + 20;
+  // A badge hanging below the name must not sit on the sentence: wrap the sentence clear of it
+  if (badgeBox && badgeBox.y + badgeBox.h > sentTop) {
+    sent = sentenceLines(model.sentence, m, Math.max(190, badgeBox.x - 10 - MARGIN));
+    sentLH = sent.size * 1.2;
+    sentH = sent.lines.length * sentLH;
+  }
   sent.lines.forEach((ln, i) => {
     ops.push(text({ x: MARGIN, top: sentTop + i * sentLH, lh: sentLH, text: ln, size: sent.size, weight: 500, font: "spline", color: INK }));
   });
   if (!rows.length) return ops;
 
-  // Table, bottom anchored
-  const t0 = TABLE_BOTTOM - tableH;
+  // Table anchored 24 below the sentence; leftover space stays at the bottom
+  const t0 = sentTop + sentH + TABLE_GAP;
+  const rh = clamp(Math.floor((TABLE_BOTTOM - t0 - (headH + HEAD_GAP)) / n), 36, 52);
   const days = Math.max(1, ...rows.map((r) => r.daysTotal));
   const pitch = 13;
   const dotsEnd = 458;
@@ -904,28 +939,193 @@ export function buildLeagueCardOps(model: LeagueCard, measurers: Measurers = app
   const dim = "#12121299";
   ops.push(text({ x: dotsX, top: t0, lh: headH, text: "DAYS WON", size: 10, color: dim, ls: 1.5 }));
   ops.push(text({ x: 412, top: t0, lh: headH, text: "PTS", size: 10, color: dim, ls: 1.5, align: "right", w: 100 }));
-  const big = rh === 44;
+  const numSize = Math.round(rh * 0.55);
   rows.forEach((r, i) => {
-    const y = t0 + headH + 6 + i * rh;
+    const y = t0 + headH + HEAD_GAP + i * rh;
     const leader = r.rank === 1;
     const fg = leader ? THEME.lime : INK;
     const ph = rh - 4;
     if (leader) ops.push({ t: "rect", x: R(MARGIN), y: R(y), w: R(COL), h: R(ph), r: R(ph / 2), fill: INK });
     else ops.push({ t: "rect", x: R(MARGIN), y: R(y + ph - 1), w: R(COL), h: R(1), fill: "#12121233" });
     const cy = y + ph / 2;
-    const rs = big ? 24 : 19;
-    const rankH = rs * 0.88;
-    ops.push(text({ x: MARGIN + 18, top: cy - rankH / 2 + rs * HERO_DY, lh: rankH, text: String(r.rank), size: rs, color: fg }));
-    ops.push(text({ x: MARGIN + 50, top: cy - 12, lh: 24, text: r.name, size: big ? 18 : 16, weight: 600, font: "spline", color: fg }));
+    const numH = numSize * 0.88;
+    ops.push(text({ x: MARGIN + 18, top: cy - numH / 2 + numSize * HERO_DY, lh: numH, text: String(r.rank), size: numSize, color: fg }));
+    ops.push(text({ x: MARGIN + 50, top: cy - 12, lh: 24, text: r.name, size: rh >= 44 ? 18 : 16, weight: 600, font: "spline", color: fg }));
     for (let k = 0; k < r.daysTotal; k++) {
       ops.push({
         t: "circle", x: R(dotsX + k * pitch), y: R(cy - 4.5), d: R(9),
         fill: k < r.daysWon ? fg : leader ? "#E6EB5E40" : "#12121233",
       });
     }
-    const ps = big ? 26 : 21;
-    const psH = ps * 0.88;
-    ops.push(text({ x: 412, top: cy - psH / 2 + ps * HERO_DY, lh: psH, text: String(r.points), size: ps, color: fg, align: "right", w: 92 }));
+    ops.push(text({ x: 412, top: cy - numH / 2 + numSize * HERO_DY, lh: numH, text: String(r.points), size: numSize, color: fg, align: "right", w: 92 }));
   });
   return ops;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Game card (handover section 4.5)
+// ---------------------------------------------------------------------------------------------
+
+export interface Rect { x: number; y: number; w: number; h: number }
+
+export interface GameCardLayout {
+  ops: Op[];
+  /** Design-unit bounds of the elements that must not be covered by the record burst. */
+  ring: Rect | null;
+  slot: Rect | null;
+  burst: Rect | null;
+  /** Number of star bursts drawn (at most 1). */
+  stars: number;
+}
+
+const intersects = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const GAME_TRACK = "#5F8DB9";
+
+export function layoutGameCard(model: GameCard, measurers: Measurers = approxMeasurers): GameCardLayout {
+  const m = measurers;
+  const bg = CARD_BG.game;
+  const ops: Op[] = [{ t: "rect", x: 0, y: 0, w: R(DESIGN_W), h: R(DESIGN_H), r: R(24), fill: bg }];
+  ops.push(text({ x: MARGIN, top: 28, lh: 16, text: model.metaLeft, size: 13, color: INK, ls: 2 }));
+  ops.push(
+    text({
+      x: MARGIN + COL - 320, top: 28, lh: 16, text: model.isLive && model.period !== "all" ? `LIVE · ${model.metaRight}` : model.metaRight,
+      size: 13, color: INK, ls: 2, align: "right", w: 320,
+    }),
+  );
+
+  // Icon + title, the title vertically centred on the icon
+  const ICON = 84;
+  const iconY = 64;
+  const rowCy = iconY + ICON / 2;
+  // A title-end record burst needs room to overlap only the last glyph: refit the title narrower
+  const hasTitleBurst = !!model.record && !(model.special && burstFitsBeside(model.special.kind));
+  const titleBox = hasTitleBurst ? 277 : 386;
+  const full = model.name.toUpperCase();
+  let title = { text: full, size: fitMeasured(full, m, titleBox, 112) };
+  if (title.size < 48) {
+    const sh = model.short.toUpperCase();
+    title = { text: sh, size: Math.max(48, fitMeasured(sh, m, titleBox, 112)) };
+  }
+  const titleLH = title.size * 0.88;
+  const titleX = MARGIN + ICON + 14;
+  const titleTop = rowCy - titleLH / 2;
+  const titleBottom = titleTop + titleLH;
+  ops.push(...gameIcon({ x: MARGIN, y: iconY, size: ICON, slug: model.slug }));
+  ops.push(text({ x: titleX, top: titleTop + title.size * HERO_DY, lh: titleLH, text: title.text, size: title.size, color: INK }));
+
+  const slot = model.special;
+  const record = model.record;
+  const cellBurst = !!record && !!slot && burstFitsBeside(slot.kind);
+  const titleBurst = !!record && !cellBurst;
+  const BURST_R = 59;
+
+  // Special slot, bottom-anchored (removed entirely when null: the stack closes up)
+  const slotBottom = 650;
+  const slotRect: Rect | null = slot ? { x: MARGIN, y: slotBottom - SLOT_H, w: cellBurst && slot.kind !== "maptapRings" ? COL * 0.75 : COL, h: SLOT_H } : null;
+  const limit = slotRect ? slotRect.y - 14 : 640;
+
+  // Record burst
+  let burst: Rect | null = null;
+  let burstOps: Op[] = [];
+  const burstBox = (cx: number, cy: number): Rect => ({ x: cx - BURST_R, y: cy - BURST_R, w: BURST_R * 2, h: BURST_R * 2 });
+  if (record) {
+    let cx: number;
+    let cy: number;
+    if (cellBurst && slotRect) {
+      cx = MARGIN + COL - (COL * 0.25) / 2;
+      cy = slotRect.y + SLOT_H / 2;
+    } else {
+      const last = m.anton(title.text.slice(-1), title.size) || title.size * 0.45;
+      const right = titleX + m.anton(title.text, title.size);
+      cx = Math.max(340, Math.min(MARGIN + COL - BURST_R + 2, right + BURST_R - 0.12 * last));
+      cy = titleBottom - 8;
+    }
+    burst = burstBox(cx, cy);
+    burstOps = starBurst({ cx, cy, r: BURST_R, text: record.lines, fill: THEME.cream, ink: INK, outline: bg, rot: -10 });
+    // outline is 2.5 design px in the card colour
+  }
+
+  // Win-share ring, right-aligned. It steps down if a title-end burst would sit on it.
+  const RING_D = 226;
+  const ringX = MARGIN + COL - RING_D;
+  let ring: Rect | null = null;
+  const win = model.winner;
+  if (win && win.played > 0) {
+    let ringY = 176;
+    if (titleBurst && burst) {
+      const probe = () => ({ x: ringX, y: ringY, w: RING_D, h: RING_D });
+      while (intersects(probe(), burst) && ringY < limit - RING_D) ringY += 2;
+    }
+    ring = { x: ringX, y: ringY, w: RING_D, h: RING_D };
+  }
+
+  // Sentence + rest list on the left
+  const midTop = 196;
+  const sentW = ring ? 240 : COL;
+  const sent = sentenceLines(model.sentence, m, sentW);
+  const sentLH = sent.size * 1.2;
+  sent.lines.forEach((ln, i) => {
+    ops.push(text({ x: MARGIN, top: midTop + i * sentLH, lh: sentLH, text: ln, size: sent.size, weight: 500, font: "spline", color: INK }));
+  });
+  const sentBottom = midTop + sent.lines.length * sentLH;
+
+  if (ring && win) {
+    const cx = ring.x + RING_D / 2;
+    const cy = ring.y + RING_D / 2;
+    const r = RING_D / 2;
+    const thick = r * (1 - 0.66);
+    const base = { t: "arc" as const, cx: R(cx), cy: R(cy), r: R(r), thickness: R(thick) };
+    ops.push({ ...base, start: 0, end: 1, color: GAME_TRACK });
+    ops.push({ ...base, start: 0, end: Math.min(1, win.won / win.played), color: INK });
+    const nm = win.name.toUpperCase();
+    const ns = Math.max(24, fitMeasured(nm, m, 128, 54));
+    const nh = ns * 0.88;
+    ops.push(text({ x: cx - 70, top: cy - nh / 2 - 10 + ns * HERO_DY, lh: nh, text: nm, size: ns, color: INK, align: "center", w: 140 }));
+    ops.push(text({ x: cx - 70, top: cy + nh / 2 - 6, lh: 20, text: `won ${win.won} of ${win.played} days`, size: 15, weight: 600, font: "spline", color: INK, align: "center", w: 140 }));
+  }
+
+  const rest = model.rest;
+  if (rest.length && model.daysTotal > 0) {
+    const labelY = sentBottom + 22;
+    ops.push(text({ x: MARGIN, top: labelY, lh: 14, text: "DAYS WON · THE REST", size: 12, color: INK, ls: 2 }));
+    const listTop = labelY + 26;
+    const avail = limit - listTop;
+    const maxRows = Math.max(1, Math.floor(avail / 26));
+    const shown = rest.slice(0, maxRows);
+    const pitch = Math.max(26, Math.min(44, Math.floor(avail / shown.length)));
+    const circle = pitch >= 38 ? 32 : pitch >= 32 ? 28 : 24;
+    const nameSize = pitch >= 38 ? 18 : 16;
+    const nameW = Math.min(96, Math.max(...shown.map((r) => m.spline(r.name, nameSize))));
+    const dotsX = MARGIN + circle + 12 + nameW + 14;
+    const dotsMaxW = (ring ? ring.x - 14 : MARGIN + COL) - dotsX;
+    const n = model.daysTotal;
+    const dpitch = Math.min(19, dotsMaxW / n);
+    const barMode = dpitch < 5;
+    shown.forEach((r, i) => {
+      const cy = listTop + pitch * i + pitch / 2;
+      const c = playerCircle({ x: MARGIN, y: cy - circle / 2, d: circle, color: r.color, initial: r.initial, bg, ink: INK });
+      c[0] = { t: "circle", x: R(MARGIN), y: R(cy - circle / 2), d: R(circle), fill: r.color, stroke: INK, strokeWidth: R(2) };
+      ops.push(...c);
+      ops.push(text({ x: MARGIN + circle + 12, top: cy - 12, lh: 24, text: r.name, size: nameSize, weight: 600, font: "spline", color: INK }));
+      if (barMode) {
+        ops.push({ t: "rect", x: R(dotsX), y: R(cy - 4), w: R(dotsMaxW), h: R(8), r: R(4), fill: "#12121230" });
+        if (r.won > 0) ops.push({ t: "rect", x: R(dotsX), y: R(cy - 4), w: R(Math.max(8, (dotsMaxW * r.won) / n)), h: R(8), r: R(4), fill: INK });
+      } else {
+        const d = Math.min(13, dpitch * 0.7);
+        for (let k = 0; k < n; k++) {
+          ops.push({ t: "circle", x: R(dotsX + k * dpitch), y: R(cy - d / 2), d: R(d), fill: k < r.won ? INK : "#12121230" });
+        }
+      }
+    });
+  }
+
+  if (slot && slotRect) {
+    ops.push(...specialOps(slot, slotRect, { cells: cellBurst ? 4 : 3, gameShort: model.short, m }));
+  }
+  ops.push(...burstOps);
+  return { ops, ring, slot: slotRect, burst, stars: burst ? 1 : 0 };
+}
+
+export function buildGameCardOps(model: GameCard, measurers: Measurers = approxMeasurers): Op[] {
+  return layoutGameCard(model, measurers).ops;
 }
