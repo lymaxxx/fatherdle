@@ -1,6 +1,6 @@
 "use client";
 
-import { apiFetch, Membership } from "@/lib/client/rooms";
+import { apiFetch, fetchRoomInfo, Membership } from "@/lib/client/rooms";
 import React, { useEffect, useMemo, useState } from "react";
 import { ClipboardPaste, CheckCircle2, AlertCircle, X } from "lucide-react";
 import { parseMultiGamePaste } from "@/lib/parsers";
@@ -74,9 +74,14 @@ export function PasteResultModal({
   const [leagueDate, setLeagueDate] = useState(defaultDate);
   const [rawText, setRawText] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  // Other rooms this device is in (with a player picked); all ticked by default.
-  const otherRooms = memberships.filter((m) => m.code !== activeRoom && m.playerId);
+  // Other rooms this device is in (with a player picked); all ticked by default. Only offered when the
+  // selected player is this device's own player for the active room: pasting for someone else stays in this room.
+  const isOwn = Boolean(activePlayerId) && selectedPlayerId === activePlayerId;
+  const otherRooms = isOwn ? memberships.filter((m) => m.code !== activeRoom && m.playerId) : [];
   const [skipRooms, setSkipRooms] = useState<string[]>([]);
+  // Games each room tracks (code -> slugs), fetched once per modal open. Missing = unknown, so nothing is flagged.
+  const [roomGames, setRoomGames] = useState<Record<string, string[]>>({});
+  const roomCodesKey = [activeRoom, ...memberships.map((m) => m.code)].join(",");
   // Re-sync whenever the modal opens so it reflects the current identity and date.
   useEffect(() => {
     if (isOpen) {
@@ -86,12 +91,32 @@ export function PasteResultModal({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, activePlayerId, defaultDate]);
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    setRoomGames({});
+    const codes = [...new Set([activeRoom, ...memberships.filter((m) => m.playerId).map((m) => m.code)])].filter(Boolean);
+    codes.forEach((code) =>
+      fetchRoomInfo(code).then((info) => {
+        if (!cancelled && info?.activeGames) setRoomGames((g) => ({ ...g, [code]: info.activeGames! }));
+      })
+    );
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, roomCodesKey]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const preview = useMemo(() => parseMultiGamePaste(rawText), [rawText]);
 
   if (!isOpen) return null;
+
+  const roomLabel = (code: string) => memberships.find((m) => m.code === code)?.roomName || "this room";
+  const chosenRooms = [activeRoom, ...otherRooms.filter((m) => !skipRooms.includes(m.code)).map((m) => m.code)];
+  const notTrackedIn = (slug: string) =>
+    chosenRooms.filter((code) => roomGames[code] && !roomGames[code].includes(slug)).map(roomLabel);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -199,11 +224,11 @@ export function PasteResultModal({
               </div>
             </div>
             <textarea
-              rows={7}
+              rows={5}
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
               placeholder={`Paste your copied share text from Wordle, MapTap, Krillion, Noillirk, Huedle, Flagle, Catfishing, Poople, Wordishingrilliontapdle, Metrodle, Connections, Strands, GeoGuessr, Flagcognito, Flagments, or Whenography...\n\nYou can paste several games in this box at once — Fatherdle splits and identifies them automatically.`}
-              className="w-full bg-bg border border-line rounded-2xl p-4 text-[13px] font-mono text-text placeholder:text-muted/60 focus:outline-none focus:border-lime resize-y"
+              className="w-full bg-bg border border-line rounded-2xl p-4 text-[13px] font-mono text-text placeholder:text-muted/60 focus:outline-none focus:border-lime resize-y min-h-[7.5rem] sm:min-h-[11rem]"
             />
           </div>
 
@@ -238,35 +263,6 @@ export function PasteResultModal({
               />
             </div>
           </div>
-
-          {otherRooms.length > 0 && (
-            <div data-testid="room-targets" className="space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-muted">Also save to</span>
-              <div className="flex flex-wrap gap-2">
-                {otherRooms.map((m) => {
-                  const on = !skipRooms.includes(m.code);
-                  return (
-                    <button
-                      key={m.code}
-                      type="button"
-                      aria-pressed={on}
-                      data-testid={`target-${m.code}`}
-                      onClick={() => setSkipRooms((arr) => (on ? [...arr, m.code] : arr.filter((c) => c !== m.code)))}
-                      className={`tap inline-flex items-center gap-2 pl-3 pr-4 h-10 rounded-full border-[1.5px] text-[13px] font-semibold ${
-                        on ? "border-lime bg-lime/10 text-text" : "border-line text-muted"
-                      }`}
-                    >
-                      <span className={`w-4 h-4 rounded-full flex items-center justify-center ${on ? "bg-lime text-[#121212]" : "border border-line"}`}>
-                        {on && <CheckCircle2 className="w-3 h-3" strokeWidth={3} />}
-                      </span>
-                      {m.roomName}
-                      <span className="text-[10px] tracking-wider text-muted">as {m.playerName || "you"}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
 
           {/* Live Detection Preview */}
           <div className="space-y-2.5">
@@ -322,11 +318,15 @@ export function PasteResultModal({
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-muted">
-                            {g.rankingDirection === "lower"
-                              ? "Lower is better"
-                              : "Higher is better"}
-                          </div>
+                          {notTrackedIn(item.gameSlug).length > 0 ? (
+                            <div data-testid="not-tracked" className="text-[11px] font-semibold text-orange truncate">
+                              not tracked in {join(notTrackedIn(item.gameSlug))}
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-muted">
+                              {g.rankingDirection === "lower" ? "Lower is better" : "Higher is better"}
+                            </div>
+                          )}
                         </div>
                       </div>
                       <div className="text-right shrink-0">
@@ -356,28 +356,53 @@ export function PasteResultModal({
           )}
 
           {/* Footer actions */}
-          <div className="sticky bottom-0 -mx-6 -mb-6 px-6 py-4 bg-surface border-t border-line/60 flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2.5 rounded-full border border-line text-sm font-bold text-text hover:bg-surface2"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting || preview.parsed.length === 0}
-              className="px-6 py-2.5 rounded-full bg-lime text-[#121212] text-sm font-bold flex items-center gap-2 hover:brightness-95 disabled:opacity-40 transition-all"
-            >
-              <ClipboardPaste className="w-4 h-4" />
-              <span>
-                {isSubmitting
-                  ? "Saving..."
-                  : `Submit ${preview.parsed.length || ""} ${
-                      preview.parsed.length === 1 ? "result" : "results"
-                    }`}
-              </span>
-            </button>
+          <div className="sticky bottom-0 -mx-6 -mb-6 px-6 py-3 sm:py-4 bg-surface border-t border-line/60 space-y-2.5">
+            {otherRooms.length > 0 && (
+              <div data-testid="room-targets" className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 text-[12px]">
+                <span className="font-bold text-muted">Also saving to:</span>
+                {otherRooms.map((m) => {
+                  const on = !skipRooms.includes(m.code);
+                  return (
+                    <button
+                      key={m.code}
+                      type="button"
+                      aria-pressed={on}
+                      data-testid={`target-${m.code}`}
+                      onClick={() => setSkipRooms((arr) => (on ? [...arr, m.code] : arr.filter((c) => c !== m.code)))}
+                      className={`inline-flex items-center gap-1 px-2.5 h-7 rounded-full border-[1.5px] font-semibold ${
+                        on ? "border-lime bg-lime/10 text-text" : "border-line text-muted line-through"
+                      }`}
+                    >
+                      {m.roomName}
+                      {on && <CheckCircle2 className="w-3.5 h-3.5 text-lime" strokeWidth={3} />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2.5 rounded-full border border-line text-sm font-bold text-text hover:bg-surface2"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmitting || preview.parsed.length === 0}
+                className="px-6 py-2.5 rounded-full bg-lime text-[#121212] text-sm font-bold flex items-center gap-2 hover:brightness-95 disabled:opacity-40 transition-all"
+              >
+                <ClipboardPaste className="w-4 h-4" />
+                <span>
+                  {isSubmitting
+                    ? "Saving..."
+                    : chosenRooms.length > 1
+                      ? `Submit to ${chosenRooms.length} rooms`
+                      : `Submit ${preview.parsed.length || ""} ${preview.parsed.length === 1 ? "result" : "results"}`}
+                </span>
+              </button>
+            </div>
           </div>
         </form>
       </div>

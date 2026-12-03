@@ -9,6 +9,8 @@ import {
   MEMBERSHIPS_EVENT,
   Membership,
   RoomRequestError,
+  fetchLegacyCode,
+  fetchRoomInfo,
   getActiveRoom,
   getMembership,
   getMemberships,
@@ -22,7 +24,7 @@ import { RoomGate, GateResult } from "@/components/RoomGate";
 import { FatherdleApp, NavTab } from "@/components/FatherdleApp";
 import type { GameSlug } from "@/lib/types";
 
-const LEGACY_ROOM_CODE = "DADS";
+const LEGACY_GONE = "Your league is now a room — ask your admin for the code";
 
 interface GateState {
   mode: "join" | "create";
@@ -37,6 +39,10 @@ export function RoomShell({ initialTab, initialGameSlug }: { initialTab?: NavTab
   const [active, setActive] = useState("");
   const [gate, setGate] = useState<GateState | null>(null);
   const [pendingPick, setPendingPick] = useState(false);
+  /** A room the server said it can't find. We never drop a membership without the user's say-so. */
+  const [missing, setMissing] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const bootRan = useRef(false);
 
   const sync = useCallback(() => {
@@ -79,11 +85,13 @@ export function RoomShell({ initialTab, initialGameSlug }: { initialTab?: NavTab
       } else if (list.length === 0 && window.localStorage.getItem(LEGACY_IDENTITY_KEY)) {
         // Existing users keep their league: they land in the original room, as the same player.
         try {
-          const r = await joinRoomRequest(LEGACY_ROOM_CODE);
+          const legacy = await fetchLegacyCode();
+          if (!legacy) throw new Error("no legacy code");
+          const r = await joinRoomRequest(legacy);
           upsertMembership({ code: r.code, roomName: r.name, playerId: window.localStorage.getItem(LEGACY_IDENTITY_KEY) || "" });
           setActiveRoom(r.code);
         } catch {
-          /* fall through to the gate */
+          setGate({ mode: "join", error: LEGACY_GONE });
         }
         list = getMemberships();
       }
@@ -101,20 +109,38 @@ export function RoomShell({ initialTab, initialGameSlug }: { initialTab?: NavTab
     return () => window.removeEventListener(MEMBERSHIPS_EVENT, sync);
   }, [sync]);
 
-  // The server says the room is missing or gone: back to the gate.
+  // The server says the room is missing or gone. Never remove a membership on our own: the user decides.
   useEffect(() => {
     const onGate = (e: Event) => {
       const { reason, room } = (e as CustomEvent<{ reason: string; room: string }>).detail || { reason: "", room: "" };
-      if (reason === "unknown-room" && room) removeMembership(room);
-      const left = getMemberships();
-      sync();
-      if (left.length === 0 || reason === "no-room") {
-        setGate({ mode: "join", error: reason === "unknown-room" ? "That room no longer exists." : "" });
+      if (reason === "unknown-room" && room && getMembership(room)) {
+        setMissing(room);
+        return;
       }
+      if (reason === "no-room") setGate((g) => g ?? { mode: "join" });
     };
     window.addEventListener(GATE_EVENT, onGate);
     return () => window.removeEventListener(GATE_EVENT, onGate);
-  }, [sync]);
+  }, []);
+
+  const retryMissing = async () => {
+    if (!missing) return;
+    setRetrying(true);
+    const info = await fetchRoomInfo(missing);
+    setRetrying(false);
+    if (info) {
+      setMissing(null);
+      setReloadKey((k) => k + 1);
+    }
+  };
+
+  const removeMissing = () => {
+    if (!missing) return;
+    const left = removeMembership(missing);
+    setMissing(null);
+    sync();
+    if (left.length === 0) setGate({ mode: "join" });
+  };
 
   const ctx = useMemo<RoomsContextValue>(
     () => ({
@@ -148,6 +174,33 @@ export function RoomShell({ initialTab, initialGameSlug }: { initialTab?: NavTab
     );
   }
 
+  if (missing && !gate) {
+    const name = getMembership(missing)?.roomName;
+    return (
+      <div className="min-h-screen bg-bg text-text flex items-center justify-center px-6">
+        <div className="max-w-sm w-full text-center space-y-4" role="alert">
+          <h1 className="text-xl font-bold">Couldn&apos;t find room {missing}</h1>
+          <p className="text-sm text-muted">
+            {name ? `${name} didn't answer as expected. ` : ""}It may be a temporary problem. Retry first; remove it only if
+            you know the room is gone.
+          </p>
+          <div className="flex gap-3 justify-center">
+            <button
+              onClick={retryMissing}
+              disabled={retrying}
+              className="px-5 py-2.5 rounded-xl bg-lime text-black font-bold text-sm disabled:opacity-60"
+            >
+              {retrying ? "Retrying..." : "Retry"}
+            </button>
+            <button onClick={removeMissing} className="px-5 py-2.5 rounded-xl bg-surface2 border-[1.5px] border-line text-sm font-semibold">
+              Remove
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (gate || !active) {
     return (
       <RoomGate
@@ -164,7 +217,7 @@ export function RoomShell({ initialTab, initialGameSlug }: { initialTab?: NavTab
 
   return (
     <RoomsContext.Provider value={ctx}>
-      <FatherdleApp key={active} initialTab={initialTab} initialGameSlug={initialGameSlug} />
+      <FatherdleApp key={`${active}-${reloadKey}`} initialTab={initialTab} initialGameSlug={initialGameSlug} />
     </RoomsContext.Provider>
   );
 }

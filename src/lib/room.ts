@@ -1,16 +1,17 @@
 import { NextResponse } from "next/server";
 import { isValidRoomCodeFormat, legacyRoomCode, normalizeRoomCode, roomExists } from "@/lib/db";
+import { clientIp, failedRoomLookups } from "@/lib/rate-limit";
 
 export const ROOM_HEADER = "x-fatherdle-room";
 export const ROOM_COOKIE = "fatherdle_room";
 
 export class RoomError extends Error {
-  constructor(public kind: "no-room" | "unknown-room") {
+  constructor(public kind: "no-room" | "unknown-room" | "rate-limited") {
     super(kind);
     this.name = "RoomError";
   }
   get status(): number {
-    return this.kind === "no-room" ? 401 : 404;
+    return this.kind === "no-room" ? 401 : this.kind === "rate-limited" ? 429 : 404;
   }
 }
 
@@ -42,13 +43,17 @@ export function requestedRoom(req: Request): string | undefined {
 
 /**
  * Resolves and validates the room for a request. With no room named at all it falls back to the
- * legacy room so the pre-rooms client keeps working. Throws RoomError (401 no-room / 404 unknown-room).
+ * legacy room so the pre-rooms client keeps working. Throws RoomError (401 no-room / 404 unknown-room / 429 too many failed lookups).
  */
 export async function roomFromRequest(req: Request): Promise<string> {
   const code = requestedRoom(req);
   if (!code) return legacyRoomCode();
-  if (!isValidRoomCodeFormat(code) && code !== legacyRoomCode()) throw new RoomError("unknown-room");
-  if (!(await roomExists(code))) throw new RoomError("unknown-room");
+  const ip = clientIp(req);
+  if (failedRoomLookups.isLimited(ip)) throw new RoomError("rate-limited");
+  if ((!isValidRoomCodeFormat(code) && code !== legacyRoomCode()) || !(await roomExists(code))) {
+    failedRoomLookups.record(ip);
+    throw new RoomError("unknown-room");
+  }
   return code;
 }
 

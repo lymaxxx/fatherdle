@@ -134,8 +134,12 @@ export type GateReason = "no-room" | "unknown-room";
 /** fetch() that names the active room on every call, and raises the gate event when the server rejects it. */
 export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
-  const room = getActiveRoom();
-  if (room && !headers.has(ROOM_HEADER)) headers.set(ROOM_HEADER, room);
+  if (!headers.has(ROOM_HEADER)) {
+    const active = getActiveRoom();
+    if (active) headers.set(ROOM_HEADER, active);
+  }
+  // The room this request actually named, which may differ from the active one by the time it fails.
+  const room = headers.get(ROOM_HEADER) || "";
   const res = await fetch(input, { ...init, headers });
   if ((res.status === 401 || res.status === 404) && typeof window !== "undefined") {
     try {
@@ -154,6 +158,8 @@ export interface RoomPreview {
   code: string;
   name: string;
   players: Array<{ id: string; name: string; color: string }>;
+  /** Games the room tracks today. */
+  activeGames?: string[];
 }
 
 export class RoomRequestError extends Error {
@@ -198,5 +204,27 @@ export async function copyText(text: string): Promise<boolean> {
     } catch {
       return false;
     }
+  }
+}
+
+/** GET /api/rooms?code=: lightweight room info (name, players, activeGames). null if it can't be read. */
+export async function fetchRoomInfo(code: string): Promise<RoomPreview | null> {
+  try {
+    const res = await fetch(`/api/rooms?code=${encodeURIComponent(code)}`);
+    return res.ok ? ((await res.json()) as RoomPreview) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The original league's room code, as the server knows it. */
+export async function fetchLegacyCode(): Promise<string | null> {
+  try {
+    const res = await fetch("/api/rooms?legacy=1");
+    if (!res.ok) return null;
+    const body = await res.json();
+    return typeof body?.code === "string" ? body.code : null;
+  } catch {
+    return null;
   }
 }

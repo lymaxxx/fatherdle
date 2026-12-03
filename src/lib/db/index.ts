@@ -136,14 +136,21 @@ function storeRoutes(): StoreRoute[] {
     return [
       {
         label: "manual credentials",
-        open: () => getStore({ name: BLOB_STORE, siteID, token, fetch: rawFetch() }),
+        open: () => getStore({ name: BLOB_STORE, siteID, token, consistency: "strong", fetch: rawFetch() }),
         timeoutMs: 7000,
       },
     ];
   }
   const ctx = blobsContext();
   const routes: StoreRoute[] = [
-    { label: "edge", open: () => getStore({ name: BLOB_STORE, fetch: rawFetch() }), timeoutMs: 3000 },
+    // Strong reads: a stale edge-cached copy could otherwise be read, modified and written back, losing results.
+    // If the context has no uncachedEdgeURL the client throws BlobsConsistencyError; onStore then falls
+    // through to the "api" route below (always strongly consistent) instead of using a stale read.
+    {
+      label: "edge",
+      open: () => getStore({ name: BLOB_STORE, consistency: "strong", fetch: rawFetch() }),
+      timeoutMs: 3000,
+    },
   ];
   if (ctx.siteID && ctx.token) {
     routes.push({
@@ -154,6 +161,7 @@ function storeRoutes(): StoreRoute[] {
           siteID: ctx.siteID!,
           token: ctx.token!,
           apiURL: ctx.apiURL,
+          consistency: "strong",
           fetch: rawFetch(),
         }),
       timeoutMs: 4000,
@@ -337,7 +345,16 @@ async function buildLegacyInitial(): Promise<LeagueData> {
   let data: LeagueData;
   if (old) data = JSON.parse(JSON.stringify(old)) as LeagueData;
   else if (isDemoMode()) data = buildDemoDataset();
-  else if (seedEnabled()) data = mergeQuizboisSeed({ players: [], submissions: [] });
+  else if (onNetlify()) {
+    // Never invent a league in production: a missing/unreadable legacy blob must not become a seeded room.
+    if (process.env.FATHERDLE_ALLOW_EMPTY_LEGACY === "1") data = { players: [], submissions: [] };
+    else {
+      throw new Error(
+        `The original league data ("${LEGACY_BLOB_KEY}") could not be found, so room ${legacyRoomCode()} was not created. ` +
+          "Nothing was written. Check the Netlify Blobs store, or set FATHERDLE_ALLOW_EMPTY_LEGACY=1 to start empty."
+      );
+    }
+  } else if (seedEnabled()) data = mergeQuizboisSeed({ players: [], submissions: [] });
   else data = { players: [], submissions: [] };
   data.room = data.room ?? legacyRoomSettings();
   return data;
@@ -362,11 +379,6 @@ async function load(room: string, forWrite = false): Promise<LeagueData> {
       }
       if (!data) throw new RoomNotFoundError(room);
       if (isLegacyRoom(room)) {
-        const empty = data.players.length === 0 && data.submissions.length === 0;
-        if (empty && !isDemoMode() && seedEnabled()) {
-          data = { ...mergeQuizboisSeed({ players: [], submissions: [] }), room: data.room };
-          await writePersisted(room, data);
-        }
         const normalised = normalizeResults(data);
         const backfilled = applyBackfills(data);
         if (normalised || backfilled) await writePersisted(room, data);
@@ -494,6 +506,46 @@ export function mergeQuizboisSeed(data: LeagueData): LeagueData {
   }
   applySeedEntries(data, quizboisSeed.entries, true);
   return data;
+}
+
+/**
+ * Additively merges the original `league` blob into the legacy room, by player id and submission id.
+ * Never deletes or overwrites anything already in the room. Returns what was added.
+ */
+export async function resyncFromLegacy(room: string): Promise<{ playersAdded: number; submissionsAdded: number }> {
+  if (!isLegacyRoom(room)) throw new Error("Resync only applies to the original league's room.");
+  const source = await readLegacySource();
+  if (!source) throw new Error(`The original league data ("${LEGACY_BLOB_KEY}") could not be found.`);
+  const data = await load(room, true);
+  const playerIds = new Set(data.players.map((p) => p.id));
+  const subIds = new Set(data.submissions.map((s) => s.id));
+  let playersAdded = 0;
+  let submissionsAdded = 0;
+  for (const p of source.players ?? []) {
+    if (playerIds.has(p.id)) continue;
+    data.players.push(JSON.parse(JSON.stringify(p)) as Player);
+    playerIds.add(p.id);
+    playersAdded++;
+  }
+  for (const sub of source.submissions ?? []) {
+    if (subIds.has(sub.id) || !playerIds.has(sub.playerId)) continue;
+    data.submissions.push(JSON.parse(JSON.stringify(sub)) as Submission);
+    subIds.add(sub.id);
+    submissionsAdded++;
+  }
+  if (playersAdded || submissionsAdded) await persist(room, data);
+  return { playersAdded, submissionsAdded };
+}
+
+/** Read-only counts of the original league blob and the legacy room, for /api/health. */
+export async function legacyCounts() {
+  const source = await readLegacySource();
+  const code = legacyRoomCode();
+  const data = await load(code);
+  return {
+    legacyLeague: source ? { players: source.players.length, submissions: source.submissions.length } : null,
+    legacyRoom: { code, players: data.players.length, submissions: data.submissions.length },
+  };
 }
 
 export async function importQuizboisSeed(room: string): Promise<{ players: number; submissions: number }> {
@@ -1316,6 +1368,13 @@ export async function resultKeys(room: string): Promise<string[]> {
 // Rooms
 // ---------------------------------------------------------------------------------------------
 
+/** Room settings safe to send to a browser: never the PIN hash or salt. */
+export function publicRoomSettings(settings: RoomSettings): Omit<RoomSettings, "adminPinHash" | "pinSalt"> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { adminPinHash, pinSalt, ...rest } = settings;
+  return rest;
+}
+
 export async function roomExists(code: string): Promise<boolean> {
   const room = normalizeRoomCode(code);
   if (isLegacyRoom(room)) return true; // created on first load
@@ -1387,7 +1446,8 @@ export async function checkRoomPin(code: string, pin: string): Promise<boolean> 
 
 export async function createRoom(
   name: string,
-  playerNames: string[]
+  playerNames: string[],
+  disabledSlugs: GameSlug[] = []
 ): Promise<{ code: string; pin: string }> {
   const pin = newPin();
   const pinSalt = randomBytes(8).toString("hex");
@@ -1420,7 +1480,8 @@ export async function createRoom(
         createdAt: new Date().toISOString(),
         adminPinHash: hashPin(pin, pinSalt),
         pinSalt,
-        disabledGames: [],
+        // Off from the creation date: nothing has been played yet, so nothing is lost.
+        disabledGames: [...new Set(disabledSlugs)].map((slug) => ({ slug, from: today })),
       },
     };
     if (await writePersistedIfNew(code, data)) {

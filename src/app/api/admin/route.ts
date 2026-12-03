@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   ADMIN_COOKIE,
+  adminCookieName,
+  hasAdminSession,
   checkAdminPassword,
   createAdminToken,
   hasOwnerOverride,
-  isValidAdminToken,
 } from "@/lib/admin-auth";
 import { roomErrorResponse, roomFromRequest } from "@/lib/room";
 import { clientIp, createLimiter } from "@/lib/rate-limit";
@@ -16,6 +17,9 @@ import {
   checkRoomPin,
   getRoomSettings,
   mergePlayers,
+  publicRoomSettings,
+  resyncFromLegacy,
+  legacyRoomCode,
   resetRoomPin,
   updateRoomSettings,
   playerSubmissionCounts,
@@ -27,8 +31,7 @@ import { GameSlug } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-const isAdmin = (req: NextRequest, room: string) =>
-  isValidAdminToken(req.cookies.get(ADMIN_COOKIE)?.value, room);
+const isAdmin = (req: NextRequest, room: string) => hasAdminSession(req.cookies, room);
 
 const failedLogins = createLimiter({ max: 10, windowMs: 10 * 60 * 1000 });
 
@@ -53,7 +56,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       authed: true,
       players: await playersWithCounts(room),
-      room: await getRoomSettings(room),
+      room: publicRoomSettings(await getRoomSettings(room)),
       ...(withKeys ? { resultKeys: await resultKeys(room) } : {}),
     });
   } catch (err) {
@@ -85,9 +88,9 @@ export async function POST(req: NextRequest) {
       const res = NextResponse.json({
         authed: true,
         players: await playersWithCounts(room),
-        room: await getRoomSettings(room),
+        room: publicRoomSettings(await getRoomSettings(room)),
       });
-      res.cookies.set(ADMIN_COOKIE, token.value, {
+      res.cookies.set(adminCookieName(room), token.value, {
         httpOnly: true,
         sameSite: "lax",
         secure: process.env.NODE_ENV === "production",
@@ -99,7 +102,8 @@ export async function POST(req: NextRequest) {
 
     if (body.action === "logout") {
       const res = NextResponse.json({ authed: false });
-      res.cookies.set(ADMIN_COOKIE, "", { path: "/", maxAge: 0 });
+      res.cookies.set(adminCookieName(room), "", { path: "/", maxAge: 0 });
+      res.cookies.set(ADMIN_COOKIE, "", { path: "/", maxAge: 0 }); // old name
       return res;
     }
 
@@ -147,9 +151,15 @@ export async function POST(req: NextRequest) {
             )
             .map((d: { slug: GameSlug; from: string }) => ({ slug: d.slug, from: d.from }));
         }
-        result = { room: await updateRoomSettings(room, patch) };
+        result = { room: publicRoomSettings(await updateRoomSettings(room, patch)) };
         break;
       }
+      case "resync-legacy":
+        if (room !== legacyRoomCode()) {
+          return NextResponse.json({ error: "Resync only applies to the original league's room." }, { status: 400 });
+        }
+        result = await resyncFromLegacy(room);
+        break;
       case "reset-pin":
         result = { pin: await resetRoomPin(room) };
         break;

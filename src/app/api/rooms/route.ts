@@ -1,20 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ADMIN_COOKIE, createAdminToken } from "@/lib/admin-auth";
+import { adminCookieName, createAdminToken } from "@/lib/admin-auth";
 import {
   createRoom,
   getAllPlayers,
   getRoomSettings,
+  getTodayDate,
   isValidRoomCodeFormat,
   legacyRoomCode,
   normalizeRoomCode,
   roomExists,
 } from "@/lib/db";
-import { clientIp, createLimiter } from "@/lib/rate-limit";
+import { ACTIVE_GAME_SLUGS, activeGamesFor } from "@/lib/constants";
+import { GameSlug } from "@/lib/types";
+import { clientIp, createLimiter, failedRoomLookups as failedJoins } from "@/lib/rate-limit";
 import { ROOM_COOKIE } from "@/lib/room";
 
 export const dynamic = "force-dynamic";
 
-const failedJoins = createLimiter({ max: 10, windowMs: 10 * 60 * 1000 });
 const createdRooms = createLimiter({ max: 5, windowMs: 60 * 60 * 1000 });
 
 const cookieOpts = (maxAge: number, httpOnly: boolean) => ({
@@ -31,6 +33,7 @@ async function preview(code: string) {
     code,
     name: settings.name,
     players: players.map((p) => ({ id: p.id, name: p.name, color: p.color })),
+    activeGames: activeGamesFor(settings, getTodayDate()),
   };
 }
 
@@ -41,6 +44,8 @@ function lookupCode(raw: unknown): string | null {
 
 export async function GET(req: NextRequest) {
   try {
+    // The server decides which code is the original league's, so clients never hardcode it.
+    if (new URL(req.url).searchParams.get("legacy") === "1") return NextResponse.json({ code: legacyRoomCode() });
     const ip = clientIp(req);
     if (failedJoins.isLimited(ip)) return NextResponse.json({ error: "Too many attempts. Try again later." }, { status: 429 });
     const code = lookupCode(new URL(req.url).searchParams.get("code"));
@@ -91,13 +96,16 @@ export async function POST(req: NextRequest) {
       if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) {
         return NextResponse.json({ error: "Player names must be different." }, { status: 400 });
       }
+      const disabledSlugs: GameSlug[] = Array.isArray(body.disabledGames)
+        ? body.disabledGames.map((g: unknown) => String(g)).filter((g: string) => ACTIVE_GAME_SLUGS.includes(g as GameSlug))
+        : [];
       createdRooms.record(ip);
-      const { code, pin } = await createRoom(name, names);
+      const { code, pin } = await createRoom(name, names, disabledSlugs);
       const players = (await getAllPlayers(code)).map((p) => ({ id: p.id, name: p.name, color: p.color }));
       const token = createAdminToken(code);
       const res = NextResponse.json({ code, pin, room: { name, players } });
       res.cookies.set(ROOM_COOKIE, code, cookieOpts(365 * 24 * 60 * 60, false));
-      res.cookies.set(ADMIN_COOKIE, token.value, cookieOpts(token.maxAgeSeconds, true));
+      res.cookies.set(adminCookieName(code), token.value, cookieOpts(token.maxAgeSeconds, true));
       return res;
     }
 

@@ -12,7 +12,7 @@ import {
 } from "@/lib/db";
 import { isGameEnabled, gameOf } from "@/lib/constants";
 import { parseMultiGamePaste } from "@/lib/parsers";
-import { clientIp, createLimiter } from "@/lib/rate-limit";
+import { clientIp, createLimiter, failedRoomLookups } from "@/lib/rate-limit";
 import { submissionInputFrom, syncIdOf } from "@/lib/sync";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +20,8 @@ export const dynamic = "force-dynamic";
 const MAX_TARGETS = 10;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const calls = createLimiter({ max: 30, windowMs: 60 * 1000 });
+
+class TooManyLookups extends Error {}
 
 export type MultiStatus = "saved" | "duplicate" | "game-off" | "unknown-player" | "unknown-room";
 
@@ -43,9 +45,12 @@ function parseTargets(raw: unknown): Target[] | string {
   return out;
 }
 
-async function resolveRoom(code: string) {
-  if (!(isValidRoomCodeFormat(code) || code === legacyRoomCode())) return null;
-  if (!(await roomExists(code))) return null;
+async function resolveRoom(code: string, ip: string) {
+  if (failedRoomLookups.isLimited(ip)) throw new TooManyLookups();
+  if (!(isValidRoomCodeFormat(code) || code === legacyRoomCode()) || !(await roomExists(code))) {
+    failedRoomLookups.record(ip);
+    return null;
+  }
   return { code, settings: await getRoomSettings(code), players: await getAllPlayers(code) };
 }
 
@@ -70,7 +75,7 @@ export async function POST(req: NextRequest) {
       if (!/^[0-9a-f]{64}$/.test(syncId)) return NextResponse.json({ error: "syncId is required." }, { status: 400 });
       const results = [];
       for (const t of targets) {
-        const r = await resolveRoom(t.room);
+        const r = await resolveRoom(t.room, ip);
         if (!r) {
           results.push({ room: t.room, status: "unknown-room" });
           continue;
@@ -106,7 +111,7 @@ export async function POST(req: NextRequest) {
       syncId?: string;
     }> = [];
     for (const t of targets) {
-      const r = await resolveRoom(t.room);
+      const r = await resolveRoom(t.room, ip);
       for (const item of parsed) {
         const base = { room: t.room, game: item.gameSlug, gameName: gameOf(item.gameSlug).name };
         if (!r) {
@@ -126,8 +131,14 @@ export async function POST(req: NextRequest) {
         results.push({ ...named, status: out.status, syncId: syncIdOf(out.submission) });
       }
     }
+    if (results.length > 0 && results.every((r) => r.status === "unknown-player")) {
+      return NextResponse.json({ error: "That player doesn't belong to the chosen room.", results }, { status: 400 });
+    }
     return NextResponse.json({ results, unrecognisedBlocks });
   } catch (err: unknown) {
+    if (err instanceof TooManyLookups) {
+      return NextResponse.json({ error: "Too many attempts. Try again later." }, { status: 429 });
+    }
     console.error("Error in POST /api/submit-multi:", err);
     return NextResponse.json({ error: err instanceof Error ? err.message : "Internal server error" }, { status: 500 });
   }

@@ -44,3 +44,6 @@ export function clientIp(req: Request): string {
     "unknown"
   );
 }
+
+/** Shared across every route that looks up a room by code, so guessing codes anywhere counts. */
+export const failedRoomLookups: Limiter = createLimiter({ max: 10, windowMs: 10 * 60 * 1000 });

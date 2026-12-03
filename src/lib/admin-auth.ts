@@ -1,6 +1,19 @@
 import { createHash, createHmac, timingSafeEqual } from "crypto";
 
+import { legacyRoomCode } from "./db";
+
+/** Pre-rooms cookie name. Still read for the legacy room for one release. */
 export const ADMIN_COOKIE = "fatherdle_admin";
+/** One cookie per room, so being admin of two rooms at once works. */
+export const adminCookieName = (room: string) => `${ADMIN_COOKIE}_${room}`;
+
+type CookieJar = { get(name: string): { value: string } | undefined };
+
+/** True when the request carries a valid admin session for this room. */
+export function hasAdminSession(cookies: CookieJar, room: string): boolean {
+  if (isValidAdminToken(cookies.get(adminCookieName(room))?.value, room)) return true;
+  return room === legacyRoomCode() && isValidAdminToken(cookies.get(ADMIN_COOKIE)?.value, room);
+}
 const SESSION_DAYS = 30;
 
 // Fallback so the panel works out of the box. Set FATHERDLE_ADMIN_PASSWORD in Netlify to use

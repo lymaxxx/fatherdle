@@ -377,7 +377,7 @@ export function FatherdleApp({
     }).catch(() => undefined);
   };
 
-  const manageResult = async (action: string, extra: Record<string, string>) => {
+  const manageResult = async (action: string, extra: Record<string, string>): Promise<boolean> => {
     try {
       const res = await apiFetch("/api/league", {
         method: "POST",
@@ -387,8 +387,10 @@ export function FatherdleApp({
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || `Request failed (${res.status})`);
       await fetchLeagueData();
+      return true;
     } catch (e) {
       window.alert(e instanceof Error ? e.message : "Something went wrong.");
+      return false;
     }
   };
 
@@ -858,8 +860,9 @@ export function FatherdleApp({
                       .map((m) => m.roomName)
                       .join(", ")})?\n\nOK = remove everywhere, Cancel = just this room.`
                   );
-                await manageResult("delete-result", { submissionId });
-                if (alsoOthers && syncId) await deleteEverywhere(syncId);
+                // Only touch the other rooms once the delete in this room really went through.
+                const deleted = await manageResult("delete-result", { submissionId });
+                if (deleted && alsoOthers && syncId) await deleteEverywhere(syncId);
               },
               onReassign: (submissionId, toPlayerId) =>
                 manageResult("reassign-result", { submissionId, toPlayerId }),
@@ -1516,10 +1519,16 @@ export function FatherdleApp({
               <div data-testid="game-not-tracked" className="rounded-[20px] border border-line bg-surface px-5 py-4 flex items-center gap-3">
                 <GameIcon slug={data.gamePage.game.slug} size={40} />
                 <div className="min-w-0">
-                  <div className="text-[16px] font-bold">Not tracked in this room</div>
-                  <div className="text-[13px] text-muted">
-                    {data.gamePage.game.name} is switched off here. Past results stay, new ones aren&apos;t accepted.
-                  </div>
+                  {data.gamePage.stats.results === 0 ? (
+                    <div className="text-[16px] font-bold">This room doesn&apos;t track {data.gamePage.game.name}</div>
+                  ) : (
+                    <>
+                      <div className="text-[16px] font-bold">Not tracked in this room</div>
+                      <div className="text-[13px] text-muted">
+                        {data.gamePage.game.name} is switched off here. Past results stay, new ones aren&apos;t accepted.
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             )}
@@ -1528,6 +1537,8 @@ export function FatherdleApp({
             {(() => {
               const g = data.gamePage.game;
               const fg = GAME_ICON[g.slug]?.fg ?? "#121212";
+              // Off since the room began: nothing to play or show for today.
+              const offFromStart = data.gamePage.gameEnabled === false && data.gamePage.stats.results === 0;
               const kpis = [
                 { label: "results posted", value: String(data.gamePage.stats.results) },
                 ...data.gamePage.stats.kpis,
@@ -1545,7 +1556,7 @@ export function FatherdleApp({
                     >
                       {g.name}
                     </h2>
-                    <a
+                    {!offFromStart && <a
                       href={g.url}
                       target="_blank"
                       rel="noreferrer"
@@ -1553,10 +1564,10 @@ export function FatherdleApp({
                     >
                       <Play className="w-3.5 h-3.5" />
                       Play
-                    </a>
+                    </a>}
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <a
+                    {!offFromStart && <a
                       href={g.url}
                       target="_blank"
                       rel="noreferrer"
@@ -1565,7 +1576,7 @@ export function FatherdleApp({
                       <Play className="w-4 h-4" />
                       Play {g.name.length > 14 ? "" : g.name}
                       <ArrowUpRight className="w-4 h-4" />
-                    </a>
+                    </a>}
                     <div className="max-w-full">{renderPeriodSelector(fg === "#121212")}</div>
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-4 border-t border-current/30" style={{ borderColor: fg === "#121212" ? "rgba(18,18,18,0.35)" : "rgba(255,255,255,0.4)" }}>
@@ -1585,16 +1596,20 @@ export function FatherdleApp({
                     ))}
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-[12px] font-semibold">
-                    <span className="px-3 py-1 rounded-full bg-black/15">
-                      Today {data.gamePage.todayStanding.submissionCount} of {data.gamePage.todayStanding.totalPlayers}
-                    </span>
-                    <span className="px-3 py-1 rounded-full bg-black/15">
-                      {data.gamePage.todayStanding.status === "Qualified"
-                        ? "Counts today"
-                        : data.gamePage.todayStanding.status === "Pending"
-                        ? `Pending: needs ${data.gamePage.todayStanding.requiredCount}`
-                        : "Excluded"}
-                    </span>
+                    {!offFromStart && (
+                      <>
+                        <span className="px-3 py-1 rounded-full bg-black/15">
+                          Today {data.gamePage.todayStanding.submissionCount} of {data.gamePage.todayStanding.totalPlayers}
+                        </span>
+                        <span className="px-3 py-1 rounded-full bg-black/15">
+                          {data.gamePage.todayStanding.status === "Qualified"
+                            ? "Counts today"
+                            : data.gamePage.todayStanding.status === "Pending"
+                            ? `Pending: needs ${data.gamePage.todayStanding.requiredCount}`
+                            : "Excluded"}
+                        </span>
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={() => setShareModalMode("game")}

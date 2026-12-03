@@ -195,25 +195,14 @@ export function RoomGate({
     setBusy(true);
     setError("");
     try {
+      const disabledGames = ACTIVE_GAME_SLUGS.filter((s) => !enabled.has(s));
       const res = await apiFetch("/api/rooms", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "create", name: roomName.trim(), players: filled }),
+        body: JSON.stringify({ action: "create", name: roomName.trim(), players: filled, disabledGames }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || "Couldn't create the room.");
-      const disabled = ACTIVE_GAME_SLUGS.filter((s) => !enabled.has(s));
-      if (disabled.length) {
-        // The new room has no results yet, so "off from the start" is the same as off from today.
-        await apiFetch("/api/admin", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-fatherdle-room": json.code },
-          body: JSON.stringify({
-            action: "update-room",
-            disabledGames: disabled.map((slug) => ({ slug, from: "2000-01-01" })),
-          }),
-        }).catch(() => undefined);
-      }
       setCreated({ code: json.code, pin: json.pin, name: roomName.trim() });
       setStep("done");
     } catch (e) {

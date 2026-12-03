@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { blobDiagnostics, getAllPlayers, legacyRoomCode, storageKind } from "@/lib/db";
+import { blobDiagnostics, getAllPlayers, legacyCounts, legacyRoomCode, storageKind } from "@/lib/db";
 import { probeNetwork } from "@/lib/db/node-fetch";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,8 @@ export async function GET() {
   const started = Date.now();
   try {
     const players = await getAllPlayers(legacyRoomCode());
-    return NextResponse.json({ ok: true, storage, players: players.length, ms: Date.now() - started, blobs, network });
+    const counts = await legacyCounts().catch(() => null);
+    return NextResponse.json({ ok: true, storage, players: players.length, ms: Date.now() - started, blobs, network, ...(counts ?? {}) });
   } catch (err) {
     return NextResponse.json(
       { ok: false, storage, ms: Date.now() - started, blobs, network, error: err instanceof Error ? err.message : String(err) },

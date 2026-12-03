@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { roomErrorResponse, roomFromRequest } from "@/lib/room";
-import { ADMIN_COOKIE, isValidAdminToken } from "@/lib/admin-auth";
+import { hasAdminSession } from "@/lib/admin-auth";
 import {
   createPlayer,
   deleteSubmission,
@@ -297,7 +297,7 @@ export async function POST(req: NextRequest) {
     const room = await roomFromRequest(req);
     const body = await req.json();
 
-    const isAdmin = isValidAdminToken(req.cookies.get(ADMIN_COOKIE)?.value, room);
+    const isAdmin = hasAdminSession(req.cookies, room);
 
     if (body.action === "join") {
       // Only the admin can add players; the very first player can bootstrap an empty league.
@@ -342,6 +342,9 @@ export async function POST(req: NextRequest) {
       const playerId = String(body.playerId || "");
       if (!playerId) {
         return NextResponse.json({ error: "Choose who is submitting." }, { status: 400 });
+      }
+      if (!(await getAllPlayers(room)).some((p) => p.id === playerId)) {
+        return NextResponse.json({ error: "That player doesn't belong to this room." }, { status: 400 });
       }
       const rawPaste = String(body.rawPaste || "");
       const targetDate = String(body.leagueDate || getTodayDate());

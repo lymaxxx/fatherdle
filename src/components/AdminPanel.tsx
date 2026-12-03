@@ -6,6 +6,7 @@ import { GameIcon } from "@/components/ui";
 import type { GameSlug } from "@/lib/types";
 import React, { useCallback, useEffect, useState } from "react";
 import { ChatImport } from "@/components/ChatImport";
+import { addDays } from "@/lib/analytics/dates";
 
 interface AdminPlayer {
   id: string;
@@ -236,13 +237,36 @@ export function AdminPanel({
             >
               {linkCopied ? "Invite link copied" : "Copy invite link"}
             </button>
-            {!isLegacyRoom && (
+            {isLegacyRoom && (
+              <button
+                type="button"
+                data-testid="resync-legacy"
+                disabled={busy}
+                onClick={() => {
+                  if (!window.confirm("Copy anything missing from the original league into this room? Nothing is deleted or changed.")) return;
+                  run(
+                    { action: "resync-legacy" },
+                    (j) =>
+                      j.playersAdded || j.submissionsAdded
+                        ? `Added ${j.playersAdded} players and ${j.submissionsAdded} results from the original league.`
+                        : "Already up to date."
+                  );
+                }}
+                className="px-4 py-2.5 rounded-full border border-line text-xs font-bold hover:bg-surface2"
+              >
+                Resync from original
+              </button>
+            )}
+            {(
               <button
                 type="button"
                 data-testid="reset-pin"
                 disabled={busy}
                 onClick={async () => {
-                  if (!window.confirm("Reset the admin PIN? The old PIN stops working straight away.")) return;
+                  const msg = isLegacyRoom
+                    ? "Reset the admin PIN? The global admin password will stop working for this room, and the old PIN stops working straight away."
+                    : "Reset the admin PIN? The old PIN stops working straight away.";
+                  if (!window.confirm(msg)) return;
                   setBusy(true);
                   try {
                     const json = await call({ action: "reset-pin" });
@@ -272,37 +296,40 @@ export function AdminPanel({
 
           <div className="pt-2 space-y-2">
             <h3 className="text-[16px] font-bold">Games</h3>
-            <p className="text-[13px] text-muted">Turn a game off to stop tracking it from today. Past results stay.</p>
+            <p className="text-[13px] text-muted">Stops counting from tomorrow. Past results stay.</p>
             <div className="grid sm:grid-cols-2 gap-2" data-testid="admin-games">
               {ACTIVE_GAME_SLUGS.map((slug) => {
                 const entry = room.disabledGames.find((d) => d.slug === slug);
                 const off = Boolean(entry && entry.from <= todayDate);
+                const stopsSoon = Boolean(entry && entry.from > todayDate);
+                const shownOff = off || stopsSoon;
                 return (
                   <div
                     key={slug}
-                    className={`flex items-center gap-3 px-3 py-2.5 rounded-2xl border border-line/60 ${off ? "opacity-60" : ""}`}
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-2xl border border-line/60 ${shownOff ? "opacity-60" : ""}`}
                   >
                     <GameIcon slug={slug} size={34} />
                     <span className="flex-1 min-w-0">
                       <span className="block text-[14px] font-semibold truncate">{GAMES[slug].name}</span>
                       {off && <span className="block text-[11px] text-muted">{entry!.from <= "2000-01-01" ? "Off from the start" : `Off since ${entry!.from}`}</span>}
+                      {stopsSoon && <span className="block text-[11px] text-orange">Stops counting from tomorrow</span>}
                     </span>
                     <button
                       type="button"
                       role="switch"
-                      aria-checked={!off}
+                      aria-checked={!shownOff}
                       aria-label={`${GAMES[slug].name} tracking`}
                       data-testid={`toggle-${slug}`}
                       disabled={busy}
                       onClick={() => {
-                        if (off) {
+                        if (shownOff) {
                           run(
                             { action: "update-room", disabledGames: room.disabledGames.filter((d) => d.slug !== slug) },
                             `${GAMES[slug].name} is on again.`
                           );
                         } else if (
                           window.confirm(
-                            `Stop tracking ${GAMES[slug].name}? Past results stay. New results won't be accepted.`
+                            `Stop tracking ${GAMES[slug].name}? It stops counting from tomorrow. Past results stay.`
                           )
                         ) {
                           run(
@@ -310,18 +337,18 @@ export function AdminPanel({
                               action: "update-room",
                               disabledGames: [
                                 ...room.disabledGames.filter((d) => d.slug !== slug),
-                                { slug, from: todayDate },
+                                { slug, from: addDays(todayDate, 1) },
                               ],
                             },
-                            `${GAMES[slug].name} is off from today.`
+                            `${GAMES[slug].name} stops counting from tomorrow.`
                           );
                         }
                       }}
-                      className={`relative w-12 h-7 rounded-full shrink-0 transition-colors ${off ? "bg-surface2 border border-line" : "bg-lime"}`}
+                      className={`relative w-12 h-7 rounded-full shrink-0 transition-colors ${shownOff ? "bg-surface2 border border-line" : "bg-lime"}`}
                     >
                       <span
                         className={`absolute top-1 w-5 h-5 rounded-full transition-all ${
-                          off ? "left-1 bg-muted" : "left-6 bg-[#121212]"
+                          shownOff ? "left-1 bg-muted" : "left-6 bg-[#121212]"
                         }`}
                       />
                     </button>
