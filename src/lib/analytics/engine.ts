@@ -9,6 +9,14 @@ import {
   Submission,
 } from "../types";
 import { ACTIVE_GAME_SLUGS, DEFAULT_MIN_SUBMISSIONS, GAMES } from "../constants";
+
+/** Which games count on a date: a fixed list, or a per-date resolver (e.g. a room's disabled-from list). */
+export type GameScope = GameSlug[] | ((date: string) => GameSlug[]);
+
+export function gamesOnDate(scope: GameScope | undefined, date: string): GameSlug[] {
+  if (!scope) return ACTIVE_GAME_SLUGS;
+  return typeof scope === "function" ? scope(date) : scope;
+}
 import { formatSingleDateShort, getWeekdayInitial, listDatesInRange } from "./dates";
 
 /**
@@ -152,7 +160,7 @@ export function calculateAllDailyStandings(
   submissions: Submission[],
   players: Player[],
   currentTodayDate: string = "2026-11-14",
-  gameSlugs: GameSlug[] = ACTIVE_GAME_SLUGS
+  gameSlugs: GameScope = ACTIVE_GAME_SLUGS
 ): DailyGameStanding[] {
   const dates = listDatesInRange(startDate, endDate);
   const results: DailyGameStanding[] = [];
@@ -172,7 +180,7 @@ export function calculateAllDailyStandings(
   }
 
   for (const date of dates) {
-    for (const slug of gameSlugs) {
+    for (const slug of gamesOnDate(gameSlugs, date)) {
       const key = `${date}_${slug}`;
       const subs = byDateGame.get(key) || [];
       // Include if there are submissions OR if it's today's active games
@@ -195,14 +203,16 @@ export function calculateLeagueStandings(
   period: DatePeriod,
   submissions: Submission[],
   players: Player[],
-  currentTodayDate: string = "2026-11-14"
+  currentTodayDate: string = "2026-11-14",
+  scope?: GameScope
 ): PlayerStandingRow[] {
   const currentRows = computeRawStandingsForWindow(
     period.startDate,
     period.endDate,
     submissions,
     players,
-    currentTodayDate
+    currentTodayDate,
+    scope
   );
 
   if (period.prevStartDate && period.prevEndDate) {
@@ -211,7 +221,8 @@ export function calculateLeagueStandings(
       period.prevEndDate,
       submissions,
       players,
-      currentTodayDate
+      currentTodayDate,
+      scope
     );
     const prevRankMap = new Map<string, number>();
     for (const r of prevRows) {
@@ -240,20 +251,22 @@ function computeRawStandingsForWindow(
   endDate: string,
   submissions: Submission[],
   players: Player[],
-  currentTodayDate: string
+  currentTodayDate: string,
+  scope?: GameScope
 ): PlayerStandingRow[] {
   const dailyGames = calculateAllDailyStandings(
     startDate,
     endDate,
     submissions,
     players,
-    currentTodayDate
+    currentTodayDate,
+    scope
   );
 
   const totalQualifiedOpportunities = dailyGames.filter((g) => g.status === "Qualified").length;
   const totalAvailableOpportunities = Math.max(
     1,
-    listDatesInRange(startDate, endDate).length * ACTIVE_GAME_SLUGS.length
+    listDatesInRange(startDate, endDate).reduce((n, d) => n + gamesOnDate(scope, d).length, 0)
   );
 
   const statsMap = new Map<
@@ -409,7 +422,8 @@ export function calculateTimeSeries(
   period: DatePeriod,
   submissions: Submission[],
   players: Player[],
-  currentTodayDate: string = "2026-11-14"
+  currentTodayDate: string = "2026-11-14",
+  scope?: GameScope
 ): {
   series: DailyPointsSeriesPoint[];
   leadChangesCount: number;
@@ -421,7 +435,8 @@ export function calculateTimeSeries(
     period.endDate,
     submissions,
     players,
-    currentTodayDate
+    currentTodayDate,
+    scope
   );
 
   const runningTotals = new Map<string, number>();
@@ -542,7 +557,8 @@ export function calculateActivityCalendar(
   endDate: string,
   submissions: Submission[],
   players: Player[],
-  currentTodayDate: string = "2026-11-14"
+  currentTodayDate: string = "2026-11-14",
+  scope?: GameScope
 ): ActivityCalendarDay[] {
   const dates = listDatesInRange(startDate, endDate);
   const dailyStandings = calculateAllDailyStandings(
@@ -550,7 +566,8 @@ export function calculateActivityCalendar(
     endDate,
     submissions,
     players,
-    currentTodayDate
+    currentTodayDate,
+    scope
   );
 
   const playerMap = new Map(players.map((p) => [p.id, p]));
@@ -632,7 +649,8 @@ export function calculatePlayerProfileAnalytics(
   period: DatePeriod,
   allSubmissions: Submission[],
   players: Player[],
-  currentTodayDate: string = "2026-11-14"
+  currentTodayDate: string = "2026-11-14",
+  scope?: GameScope
 ): {
   strengths: PlayerGameStrengthRow[];
   records: PlayerRecordItem[];
@@ -643,12 +661,14 @@ export function calculatePlayerProfileAnalytics(
     period.endDate,
     allSubmissions,
     players,
-    currentTodayDate
+    currentTodayDate,
+    scope
   );
 
   const strengths: PlayerGameStrengthRow[] = [];
 
-  for (const slug of ACTIVE_GAME_SLUGS) {
+  const strengthSlugs = ACTIVE_GAME_SLUGS.filter((slug) => periodStandings.some((d) => d.gameSlug === slug));
+  for (const slug of strengthSlugs) {
     const game = GAMES[slug];
     const gameDays = periodStandings.filter((d) => d.gameSlug === slug);
 
@@ -716,7 +736,8 @@ export function calculatePlayerProfileAnalytics(
     maxDate,
     allSubmissions,
     players,
-    currentTodayDate
+    currentTodayDate,
+    scope
   );
 
   const dayPoints = new Map<string, number>();

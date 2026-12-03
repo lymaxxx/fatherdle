@@ -6,6 +6,7 @@ import {
   deleteSubmission,
   findSubmission,
   getAllPlayers,
+  getRoomSettings,
   getSubmissionsInRange,
   getTodayDate,
   importQuizboisSeed,
@@ -27,7 +28,8 @@ import { buildGameStats } from "@/lib/analytics/game-stats";
 import { buildGroupStats } from "@/lib/analytics/group-stats";
 import { createGameAnalyticsModule } from "@/lib/analytics/game-modules";
 import { parseMultiGamePaste } from "@/lib/parsers";
-import { ACTIVE_GAME_SLUGS, GAMES } from "@/lib/constants";
+import { activeGamesFor, GAMES, isGameEnabled } from "@/lib/constants";
+import { submissionInputFrom } from "@/lib/sync";
 import { GameSlug, PeriodPreset } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +48,13 @@ export async function GET(req: NextRequest) {
 
     const players = await getAllPlayers(room);
     // Load all submissions from earliest date to todayDate for complete calculations
-    const allSubmissions = await getSubmissionsInRange(room, "2000-01-01", todayDate);
+    const settings = await getRoomSettings(room);
+    const todayGameList = activeGamesFor(settings, todayDate);
+    // Scoring respects each game's disabled-from date: results from then on are dropped, earlier ones stay.
+    const scope = (date: string) => activeGamesFor(settings, date);
+    const allSubmissions = (await getSubmissionsInRange(room, "2000-01-01", todayDate)).filter((s) =>
+      isGameEnabled(settings, s.gameSlug, s.leagueDate)
+    );
 
     const earliestDate =
       allSubmissions.length > 0 ? allSubmissions[0].leagueDate : todayDate;
@@ -65,7 +73,8 @@ export async function GET(req: NextRequest) {
       todayPeriod,
       allSubmissions,
       players,
-      todayDate
+      todayDate,
+      scope
     );
     const todayGames = calculateAllDailyStandings(
       todayDate,
@@ -73,7 +82,7 @@ export async function GET(req: NextRequest) {
       allSubmissions,
       players,
       todayDate,
-      ACTIVE_GAME_SLUGS
+      todayGameList
     );
 
     // 2. Period standings & time series
@@ -81,20 +90,23 @@ export async function GET(req: NextRequest) {
       period,
       allSubmissions,
       players,
-      todayDate
+      todayDate,
+      scope
     );
     const timeSeries = calculateTimeSeries(
       period,
       allSubmissions,
       players,
-      todayDate
+      todayDate,
+      scope
     );
     const insights = generateAutomaticInsights(
       period,
       allSubmissions,
       players,
       todayDate,
-      5
+      5,
+      scope
     );
 
     // 3. Activity calendar (always show 35 days ending on todayDate so the 7x5 / 12-col grid is rich)
@@ -104,7 +116,8 @@ export async function GET(req: NextRequest) {
       todayDate,
       allSubmissions,
       players,
-      todayDate
+      todayDate,
+      scope
     );
 
     // 4. Active player profile analytics
@@ -123,7 +136,8 @@ export async function GET(req: NextRequest) {
       period,
       allSubmissions,
       players,
-      todayDate
+      todayDate,
+      scope
     );
 
     // Player's own daily activity for the 35-day calendar
@@ -163,6 +177,7 @@ export async function GET(req: NextRequest) {
         todayDate,
         allSubmissions.filter((s) => s.leagueDate === gameDate)
       );
+    const gameEnabledOnDate = isGameEnabled(settings, validGameSlug, gameDate);
 
     const feedLimit = Math.min(200, Math.max(10, Number(searchParams.get("feedLimit")) || 20));
     const feedDate = searchParams.get("feedDate") || "";
@@ -172,20 +187,27 @@ export async function GET(req: NextRequest) {
         allSubmissions,
         players,
         /^\d{4}-\d{2}-\d{2}$/.test(feedDate) ? 500 : feedLimit,
-        /^\d{4}-\d{2}-\d{2}$/.test(feedDate) ? feedDate : undefined
+        /^\d{4}-\d{2}-\d{2}$/.test(feedDate) ? feedDate : undefined,
+        scope
       ),
-      days: buildFeedDays(todayDate, allSubmissions, players),
+      days: buildFeedDays(todayDate, allSubmissions, players, scope),
     };
-    const leagues = buildLeagues(todayDate, allSubmissions, players);
+    const leagues = buildLeagues(todayDate, allSubmissions, players, scope);
 
     return NextResponse.json({
       todayDate,
+      room: {
+        name: settings.name,
+        code: settings.code,
+        disabledGames: settings.disabledGames,
+        activeGames: todayGameList,
+      },
       leagues,
       feed,
-      groupStats: buildGroupStats(period.startDate, period.endDate, allSubmissions, players, leagues, period.preset === "all" ? "All time" : period.label, todayDate),
+      groupStats: buildGroupStats(period.startDate, period.endDate, allSubmissions, players, leagues, period.preset === "all" ? "All time" : period.label, todayDate, scope),
       period,
       players,
-      games: Object.values(GAMES).filter((g) => g.slug !== "custom"),
+      games: Object.values(GAMES).filter((g) => g.slug !== "custom" && todayGameList.includes(g.slug)),
       today: {
         standings: todayStandings,
         games: todayGames,
@@ -227,7 +249,7 @@ export async function GET(req: NextRequest) {
           return { streak, submittedRate: possible ? posted / possible : null, weeksIn };
         })(),
         gameStats: Object.fromEntries(
-          ACTIVE_GAME_SLUGS.map((slug) => [
+          todayGameList.map((slug) => [
             slug,
             buildGameStats(
               slug,
@@ -246,6 +268,7 @@ export async function GET(req: NextRequest) {
       },
       gamePage: {
         game: GAMES[validGameSlug],
+        gameEnabled: gameEnabledOnDate,
         todayStanding: selectedGameToday,
         visualisation: gameVisualisation,
         columns: gameModule.getLeaderboardColumns(),
@@ -336,29 +359,27 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const settings = await getRoomSettings(room);
+      const dateFor = (item: (typeof parsed)[number]) => targetDate || item.extractedDate || getTodayDate();
+      const allowed = parsed.filter((item) => isGameEnabled(settings, item.gameSlug, dateFor(item)));
+      const skippedGames = parsed.filter((item) => !allowed.includes(item)).map((item) => item.gameName);
+      if (allowed.length === 0) {
+        return NextResponse.json(
+          { error: `This room doesn't track ${skippedGames[0]}`, skippedGames },
+          { status: 400 }
+        );
+      }
+
       const saved = await upsertSubmissions(
         room,
-        parsed.map((item) => ({
-          playerId,
-          gameSlug: item.gameSlug,
-          leagueDate: targetDate || item.extractedDate || getTodayDate(),
-          puzzleId: item.puzzleId,
-          rawText: item.rawText,
-          primaryValue: item.primaryValue,
-          secondaryValue: item.secondaryValue,
-          tertiaryValue: item.tertiaryValue,
-          displayResult: item.displayResult,
-          failed: item.failed,
-          metadataJson: JSON.stringify(item.metadata),
-          isLate,
-          isCorrected: false,
-        }))
+        allowed.map((item) => submissionInputFrom(playerId, item, dateFor(item), isLate))
       );
 
       return NextResponse.json({
         savedCount: saved.length,
         saved,
         unrecognisedBlocks,
+        ...(skippedGames.length ? { skippedGames } : {}),
       });
     }
 

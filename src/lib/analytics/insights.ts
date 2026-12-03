@@ -10,6 +10,7 @@ import {
   calculateAllDailyStandings,
   calculateLeagueStandings,
   calculateTimeSeries,
+  type GameScope,
 } from "./engine";
 import { formatSingleDateShort } from "./dates";
 
@@ -28,21 +29,24 @@ export function generateAutomaticInsights(
   submissions: Submission[],
   players: Player[],
   currentTodayDate: string = "2026-11-14",
-  maxInsights: number = 5
+  maxInsights: number = 5,
+  scope?: GameScope
 ): LeagueInsight[] {
-  const standings = calculateLeagueStandings(period, submissions, players, currentTodayDate);
+  const standings = calculateLeagueStandings(period, submissions, players, currentTodayDate, scope);
   const { series, leadChangesCount, lastLeadChange } = calculateTimeSeries(
     period,
     submissions,
     players,
-    currentTodayDate
+    currentTodayDate,
+    scope
   );
   const dailyStandings = calculateAllDailyStandings(
     period.startDate,
     period.endDate,
     submissions,
     players,
-    currentTodayDate
+    currentTodayDate,
+    scope
   );
 
   const candidates: LeagueInsight[] = [];
@@ -144,7 +148,7 @@ export function generateAutomaticInsights(
     instances: number;
   }> = [];
 
-  for (const slug of ACTIVE_GAME_SLUGS) {
+  for (const slug of ACTIVE_GAME_SLUGS.filter((s) => dailyStandings.some((d) => d.gameSlug === s))) {
     const qInstances = dailyStandings.filter(
       (d) => d.gameSlug === slug && d.status === "Qualified" && d.rankings.length >= 4
     );

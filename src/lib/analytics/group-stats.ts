@@ -1,6 +1,6 @@
 import type { Player, Submission } from "../types";
-import { ACTIVE_GAME_SLUGS, GAMES } from "../constants";
-import { calculateAllDailyStandings } from "./engine";
+import { GAMES } from "../constants";
+import { calculateAllDailyStandings, type GameScope } from "./engine";
 import type { LeaguesPayload } from "./feed";
 
 export interface GroupRecord {
@@ -79,7 +79,8 @@ export function buildGroupStats(
   players: Player[],
   leagues: LeaguesPayload,
   periodLabel = "",
-  todayDate = endDate
+  todayDate = endDate,
+  scope?: GameScope
 ): GroupStats {
   const known = new Set(players.map((p) => p.id));
   const subs = submissions.filter(
@@ -136,7 +137,7 @@ export function buildGroupStats(
 
   // Qualification and daily points, from the same engine that scores the league
   const daily = days.length
-    ? calculateAllDailyStandings(days[0], days[days.length - 1], submissions, players, todayDate, ACTIVE_GAME_SLUGS).filter(
+    ? calculateAllDailyStandings(days[0], days[days.length - 1], submissions, players, todayDate, scope).filter(
         (g) => g.submissionCount > 0 && g.leagueDate >= startDate && g.leagueDate <= endDate
       )
     : [];

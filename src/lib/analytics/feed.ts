@@ -1,10 +1,10 @@
-import { ACTIVE_GAME_SLUGS } from "../constants";
 import { DatePeriod, GameSlug, Player, Submission } from "../types";
 import { addDays, listDatesInRange, mondayOf, resolveDatePeriod } from "./dates";
 import {
   calculateAllDailyStandings,
   calculateLeagueStandings,
   calculateTimeSeries,
+  type GameScope,
 } from "./engine";
 
 // ---------------------------------------------------------------------------------------------
@@ -44,16 +44,17 @@ function buildWeek(
   start: string,
   todayDate: string,
   submissions: Submission[],
-  players: Player[]
+  players: Player[],
+  scope?: GameScope
 ): LeagueWeek {
   const sunday = addDays(start, 6);
   const final = sunday < todayDate;
   const end = final ? sunday : todayDate;
   const period: DatePeriod = resolveDatePeriod("custom", todayDate, start, end);
 
-  const rows = calculateLeagueStandings(period, submissions, players, todayDate);
-  const daily = calculateAllDailyStandings(start, end, submissions, players, todayDate);
-  const { leadChangesCount } = calculateTimeSeries(period, submissions, players, todayDate);
+  const rows = calculateLeagueStandings(period, submissions, players, todayDate, scope);
+  const daily = calculateAllDailyStandings(start, end, submissions, players, todayDate, scope);
+  const { leadChangesCount } = calculateTimeSeries(period, submissions, players, todayDate, scope);
   const datesWithResults = new Set(
     submissions.filter((s) => s.leagueDate >= start && s.leagueDate <= end).map((s) => s.leagueDate)
   );
@@ -95,7 +96,8 @@ function labelFor(start: string, end: string): string {
 export function buildLeagues(
   todayDate: string,
   submissions: Submission[],
-  players: Player[]
+  players: Player[],
+  scope?: GameScope
 ): LeaguesPayload {
   const currentMonday = mondayOf(todayDate);
   const first = submissions.length
@@ -104,12 +106,12 @@ export function buildLeagues(
 
   const previous: LeagueWeek[] = [];
   for (let m = mondayOf(first); m < currentMonday; m = addDays(m, 7)) {
-    const week = buildWeek(m, todayDate, submissions, players);
+    const week = buildWeek(m, todayDate, submissions, players, scope);
     if (week.daysPlayed > 0) previous.push(week);
   }
   previous.reverse();
 
-  return { current: buildWeek(currentMonday, todayDate, submissions, players), previous };
+  return { current: buildWeek(currentMonday, todayDate, submissions, players, scope), previous };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -188,7 +190,8 @@ export function buildFeed(
   submissions: Submission[],
   players: Player[],
   limit: number,
-  onlyDate?: string
+  onlyDate?: string,
+  scope?: GameScope
 ): { items: FeedItem[]; hasMore: boolean; geoguessrPlayed: Record<string, string[]> } {
   const byId = new Map(players.map((p) => [p.id, p]));
   const indexed = submissions
@@ -210,7 +213,7 @@ export function buildFeed(
   >();
   const compareMap = new Map<string, Array<{ playerId: string; name: string; color: string; result: string }>>();
   for (const d of dates) {
-    for (const g of calculateAllDailyStandings(d, d, submissions, players, todayDate, ACTIVE_GAME_SLUGS)) {
+    for (const g of calculateAllDailyStandings(d, d, submissions, players, todayDate, scope)) {
       compareMap.set(
         `${d}|${g.gameSlug}`,
         g.rankings.map((r) => ({ playerId: r.playerId, name: r.playerName, color: r.playerColor, result: r.displayResult }))
@@ -268,7 +271,7 @@ export function buildFeed(
     const soFar: Submission[] = [];
     for (const { s } of daySubs) {
       soFar.push(s);
-      const rows = calculateLeagueStandings(period, soFar, players, todayDate).filter(
+      const rows = calculateLeagueStandings(period, soFar, players, todayDate, scope).filter(
         (r) => r.totalPoints > 0
       );
       const top = rows[0];
@@ -321,13 +324,13 @@ export interface FeedDay {
 }
 
 /** Every day with at least one result, newest first: result count and who scored most that day. */
-export function buildFeedDays(todayDate: string, submissions: Submission[], players: Player[]): FeedDay[] {
+export function buildFeedDays(todayDate: string, submissions: Submission[], players: Player[], scope?: GameScope): FeedDay[] {
   const byId = new Map(players.map((p) => [p.id, p]));
   const counts = new Map<string, number>();
   for (const s of submissions) if (byId.has(s.playerId)) counts.set(s.leagueDate, (counts.get(s.leagueDate) || 0) + 1);
   const dates = [...counts.keys()].sort().reverse();
   if (!dates.length) return [];
-  const standings = calculateAllDailyStandings(dates[dates.length - 1], dates[0], submissions, players, todayDate, ACTIVE_GAME_SLUGS);
+  const standings = calculateAllDailyStandings(dates[dates.length - 1], dates[0], submissions, players, todayDate, scope);
   const pts = new Map<string, Map<string, number>>();
   for (const g of standings) {
     const m = pts.get(g.leagueDate) ?? new Map<string, number>();

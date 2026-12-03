@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAllPlayers, getSubmissionsInRange, getTodayDate } from "@/lib/db";
+import { getAllPlayers, getRoomSettings, getSubmissionsInRange, getTodayDate } from "@/lib/db";
 import { buildShareCard, ShareCardKind } from "@/lib/analytics/cards";
-import { GAMES } from "@/lib/constants";
+import { activeGamesFor, GAMES, isGameEnabled } from "@/lib/constants";
 import { GameSlug } from "@/lib/types";
 import { roomErrorResponse, roomFromRequest } from "@/lib/room";
 
@@ -34,9 +34,12 @@ export async function GET(req: NextRequest) {
 
     const todayDate = getTodayDate();
     const players = await getAllPlayers(room);
-    const submissions = await getSubmissionsInRange(room, "2000-01-01", todayDate);
+    const settings = await getRoomSettings(room);
+    const submissions = (await getSubmissionsInRange(room, "2000-01-01", todayDate)).filter((s) =>
+      isGameEnabled(settings, s.gameSlug, s.leagueDate)
+    );
     const card = buildShareCard(
-      { submissions, players, todayDate },
+      { submissions, players, todayDate, scope: (d: string) => activeGamesFor(settings, d) },
       { kind, playerId: sp.get("player") || undefined, date, game: game as GameSlug | undefined, period }
     );
     return NextResponse.json(card);

@@ -1,4 +1,4 @@
-import { GameConfig, GameSlug, Player } from "./types";
+import { GameConfig, GameSlug, Player, RoomSettings } from "./types";
 
 export const APP_NAME = "Fatherdle";
 export const APP_WORDMARK = "FATHERDLE";
@@ -320,6 +320,27 @@ export const ACTIVE_GAME_SLUGS: GameSlug[] = [
   "flagments",
   "whenography",
 ];
+
+/** Games a room tracks on `date` (default today): the catalogue minus games disabled on or before that date. */
+export function activeGamesFor(settings: RoomSettings | undefined | null, date?: string): GameSlug[] {
+  const disabled = settings?.disabledGames;
+  if (!disabled || disabled.length === 0) return ACTIVE_GAME_SLUGS;
+  const d = date ?? todayIso();
+  return ACTIVE_GAME_SLUGS.filter((slug) => !disabled.some((x) => x.slug === slug && x.from <= d));
+}
+
+export function isGameEnabled(settings: RoomSettings | undefined | null, slug: GameSlug, date?: string): boolean {
+  const disabled = settings?.disabledGames;
+  if (!disabled || disabled.length === 0) return true;
+  const d = date ?? todayIso();
+  return !disabled.some((x) => x.slug === slug && x.from <= d);
+}
+
+function todayIso(): string {
+  const forced = process.env.FATHERDLE_TODAY;
+  if (forced && /^\d{4}-\d{2}-\d{2}$/.test(forced)) return forced;
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
+}
 
 /** Safe lookup: an unknown slug (e.g. a game added after this page loaded) never crashes the UI. */
 export function gameOf(slug: string): GameConfig {

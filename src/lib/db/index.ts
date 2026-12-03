@@ -7,6 +7,7 @@ import { getLondonDateString } from "../analytics/dates";
 import { randomBytes, randomInt, createHash, timingSafeEqual } from "crypto";
 import { GameSlug, LeagueData, Player, RoomSettings, Submission } from "../types";
 import { parseMultiGamePaste, parseFlagments } from "../parsers";
+import { computeSyncId, syncIdOf } from "../sync";
 import quizboisSeed from "../seed/quizbois-seed.json";
 import newGamesBackfill from "../seed/backfill-newgames.json";
 import nov16to22Backfill from "../seed/backfill-nov16-22.json";
@@ -954,6 +955,7 @@ export async function upsertSubmission(
   );
   const saved: Submission = {
     ...sub,
+    syncId: sub.syncId || computeSyncId(sub.rawText, sub.leagueDate, sub.gameSlug),
     id: existing?.id || sub.id || `sub_${sub.leagueDate}_${sub.gameSlug}_${sub.playerId}`,
     submittedAt: sub.submittedAt || new Date().toISOString(),
     isCorrected: existing ? true : sub.isCorrected,
@@ -979,6 +981,7 @@ export async function upsertSubmissions(
     );
     const saved: Submission = {
       ...sub,
+      syncId: sub.syncId || computeSyncId(sub.rawText, sub.leagueDate, sub.gameSlug),
       id: existing?.id || `sub_${sub.leagueDate}_${sub.gameSlug}_${sub.playerId}`,
       submittedAt: new Date().toISOString(),
       isCorrected: existing ? true : sub.isCorrected,
@@ -989,6 +992,43 @@ export async function upsertSubmissions(
   }
   await persist(room, data);
   return out;
+}
+
+/**
+ * Saves a result unless this player already has the identical pasted result (same syncId) for that
+ * game and day, in which case nothing is written ("duplicate"). A different result replaces the old.
+ */
+export async function upsertSubmissionIfNew(
+  room: string,
+  sub: Omit<Submission, "id" | "submittedAt">
+): Promise<{ status: "saved" | "duplicate"; submission: Submission }> {
+  const data = await load(room, true);
+  const syncId = sub.syncId || computeSyncId(sub.rawText, sub.leagueDate, sub.gameSlug);
+  const existing = data.submissions.find(
+    (s) => s.playerId === sub.playerId && s.gameSlug === sub.gameSlug && s.leagueDate === sub.leagueDate
+  );
+  if (existing && syncIdOf(existing) === syncId) return { status: "duplicate", submission: existing };
+  const saved: Submission = {
+    ...sub,
+    syncId,
+    id: existing?.id || `sub_${sub.leagueDate}_${sub.gameSlug}_${sub.playerId}`,
+    submittedAt: new Date().toISOString(),
+    isCorrected: existing ? true : sub.isCorrected,
+  };
+  if (existing) Object.assign(existing, saved);
+  else data.submissions.push(saved);
+  await persist(room, data);
+  return { status: "saved", submission: saved };
+}
+
+/** Removes the player's result with this syncId from a room. Returns whether one was found. */
+export async function deleteSubmissionBySyncId(room: string, syncId: string, playerId: string): Promise<boolean> {
+  const data = await load(room, true);
+  const before = data.submissions.length;
+  data.submissions = data.submissions.filter((s) => !(s.playerId === playerId && syncIdOf(s) === syncId));
+  if (data.submissions.length === before) return false;
+  await persist(room, data);
+  return true;
 }
 
 const PALETTE = [

@@ -22,6 +22,8 @@ import {
   calculateLeagueStandings,
   calculateTimeSeries,
   compareGameSubmissions,
+  gamesOnDate,
+  type GameScope,
 } from "./engine";
 
 // ---------------------------------------------------------------------------------------------
@@ -43,6 +45,8 @@ export interface CardInput {
   submissions: Submission[];
   players: Player[];
   todayDate: string;
+  /** Games counted per date (a room's disabled-from list). Default: the whole catalogue. */
+  scope?: GameScope;
 }
 
 export type ModuleTag = "NEW BEST" | "FAIL" | "PURPLE FIRST" | "UNSOLVED";
@@ -411,6 +415,9 @@ interface DayInfo {
 
 interface Ctx {
   today: string;
+  scope?: GameScope;
+  /** Games the room tracks today (open games, streaks, special slots). */
+  games: GameSlug[];
   players: Player[];
   playerById: Map<string, Player>;
   subs: Submission[];
@@ -436,11 +443,13 @@ function makeCtx(input: CardInput): Ctx {
     (byPlayerGame.get(k) ?? byPlayerGame.set(k, []).get(k)!).push(s);
   }
   const stByDate = new Map<string, DailyGameStanding[]>();
-  for (const st of calculateAllDailyStandings(firstDate, input.todayDate, subs, input.players, input.todayDate)) {
+  for (const st of calculateAllDailyStandings(firstDate, input.todayDate, subs, input.players, input.todayDate, input.scope)) {
     (stByDate.get(st.leagueDate) ?? stByDate.set(st.leagueDate, []).get(st.leagueDate)!).push(st);
   }
   return {
     today: input.todayDate,
+    scope: input.scope,
+    games: gamesOnDate(input.scope, input.todayDate),
     players: input.players,
     playerById,
     subs,
@@ -466,7 +475,7 @@ function dayInfo(ctx: Ctx, date: string): DayInfo {
   // League tab's "Today" table), so place, points and wins can never disagree with the app. Only
   // Qualified games score and count as wins; a game with too few results yet is still pending.
   const period = resolveDatePeriod("custom", ctx.today, date, date);
-  const engineRows = calculateLeagueStandings(period, subs, ctx.players, ctx.today).filter((r) => r.gamesPlayed > 0);
+  const engineRows = calculateLeagueStandings(period, subs, ctx.players, ctx.today, ctx.scope).filter((r) => r.gamesPlayed > 0);
   const points = new Map<string, number>();
   const wins = new Map<string, number>();
   const ranks: DayRank[] = engineRows.map((r, i) => {
@@ -536,7 +545,7 @@ function weekInfo(ctx: Ctx, monday: string): WeekInfo {
   const final = sunday < ctx.today;
   const end = final ? sunday : ctx.today < monday ? monday : ctx.today;
   const period = resolveDatePeriod("custom", ctx.today, monday, end);
-  const raw = calculateLeagueStandings(period, ctx.subs, ctx.players, ctx.today).filter((r) => r.gamesPlayed > 0);
+  const raw = calculateLeagueStandings(period, ctx.subs, ctx.players, ctx.today, ctx.scope).filter((r) => r.gamesPlayed > 0);
   // Re-rank among players who actually played (ties on points + first places share a rank)
   const rows = raw.map((r, i) => {
     const prev = raw[i - 1];
@@ -544,7 +553,7 @@ function weekInfo(ctx: Ctx, monday: string): WeekInfo {
     return { ...r, rank };
   });
   for (let i = 0; i < rows.length; i++) if (rows[i].rank === -1) rows[i].rank = rows[i - 1].rank;
-  const ts = calculateTimeSeries(period, ctx.subs, ctx.players, ctx.today);
+  const ts = calculateTimeSeries(period, ctx.subs, ctx.players, ctx.today, ctx.scope);
   const info: WeekInfo = {
     monday,
     sunday,
@@ -776,7 +785,7 @@ function todayFrom(ctx: Ctx, opts: TodayOpts): TodayCard {
   const N = day.qualified.length;
   const player = scope === "player" ? resolvePlayer(ctx, opts.playerId) : null;
   const nameOf = (id: string) => ctx.playerById.get(id)?.name ?? "";
-  const openGames = ACTIVE_GAME_SLUGS.filter((s) => !day.qualified.some((g) => g.gameSlug === s)).map((slug) => ({
+  const openGames = ctx.games.filter((s) => !day.qualified.some((g) => g.gameSlug === s)).map((slug) => ({
     slug,
     short: short(slug),
   }));
@@ -1144,14 +1153,14 @@ function weekFrom(ctx: Ctx, opts: WeekOpts): WeekCard {
   let signature: WeekCard["signature"] = null;
   if (state !== "low") {
     let best: { slug: GameSlug; n: number } | null = null;
-    for (const slug of ACTIVE_GAME_SLUGS) {
+    for (const slug of ctx.games) {
       const n = runLength(ctx, player.id, slug, w.end);
       if (n >= 3 && (!best || n > best.n)) best = { slug, n };
     }
     if (best) streak = { n: best.n, slug: best.slug, label: `DAY ${short(best.slug).toUpperCase()} STREAK` };
 
     let sig: { slug: GameSlug; won: number; played: number } | null = null;
-    for (const slug of ACTIVE_GAME_SLUGS) {
+    for (const slug of ctx.games) {
       let playedDays = 0;
       let wonDays = 0;
       for (const d of w.dates) {

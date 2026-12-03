@@ -58,6 +58,8 @@ export interface Submission {
   submittedAt: string; // ISO timestamp
   isLate: boolean;
   isCorrected: boolean;
+  /** sha256(normalised rawText | date | game); links the same pasted result across rooms. Optional on older data. */
+  syncId?: string;
 }
 
 export type GameQualificationStatus = "Qualified" | "Pending" | "Excluded";
