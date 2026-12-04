@@ -13,7 +13,7 @@ Process: a **Sonnet** builder per screen group, then an **Opus** advisor review 
 - **Game colour is the main accent on game content.** As in the current feed, a result panel is filled with that game's colour. **Player colour** is used on standings bars, avatars and player hero blocks.
 - Grey surfaces (surface #1C1C1A) are only for containers that hold coloured content. **No screen should be mostly grey.**
 - Not share-card level:
-  - full-bleed colour only in the page's opening fold (§1.6), never further down the page
+  - full-bleed colour only in the League page's opening fold (§1.6); no other page has one
   - no large decorative shapes behind content
   - at most one big hero colour block per screen, plus the coloured data elements
 
@@ -47,39 +47,27 @@ Process: a **Sonnet** builder per screen group, then an **Opus** advisor review 
 ### 1.5 Wrapped colours
 No multi-stop gradient. The Wrapped pill is a solid hot (#FF5A1F) pill with black Anton "WRAPPED '26" and a small lime star sticker overlapping its corner. The locked state is an outline pill with a lock. The landing deck cards are flat colour blocks (hot / violet) with a sticker.
 
-### 1.6 The colour fold: each page opens on a full colour screen
-Each main page starts with a **colour fold**: the first screen of the page has a full-bleed flat background in the **page's colour**, like a share card. It holds the page's main stats and the punchiest visuals. **When you scroll past it, the page continues on the normal dark background** (#121212), using the regular dark components.
+### 1.6 The colour fold: League page only
+Only the **League** page opens on a **colour fold**: the first screen has a full-bleed flat background, like a share card. When you scroll past it, the page continues on the normal dark background (#121212). **Every other page has no fold.** They start dark, with their usual hero block (game colour, player colour, or the stats hero row).
 
+- **Colour:** cream #F6F3EA, so the player-coloured standings bars stand out. **On Monday** the fold uses the **champion's colour** and holds the champion recap (§2.3).
+- **What's in the fold:**
+  - The title, plus the week and day line.
+  - **The standings bars**: all players up to 9; with 10 or more, the top 5 big bars plus the small bars.
+  - The leader sentence.
+  - On phone, the round action buttons (Paste · Share · Invite).
+- **What's below the fold (dark):** Games today, then Previous leagues. On Monday, the new week's standings also sit in the dark part, under the recap fold.
 - **Size:**
-  - Minimum height: the viewport minus the header, capped at 900 desktop.
-  - If the content is taller, the fold grows; it never clips.
-  - On phone, the fold should end just after its main content, with the start of the dark section peeking in at the bottom so it's clear the page scrolls.
-- **Edge:** a straight edge, or a large rounded bottom (radius 40) where the dark section rises over it. A sticker may sit across the edge, half on colour and half on dark, with the usual stroke in the background colour (§1.4).
-- **Ink:** black text and black or dark shapes on the fold. Data colours (player and game colours) get a 2px black stroke on light folds so they still read.
-- **The header stays dark.** The fold starts below it. The header may turn the fold colour while you're inside the fold; that's optional.
-- **Colour per page.** It's fixed, so each tab has its own identity, and never the same as the colour of the block right after it:
-
-| Page | Fold colour | What's in the fold |
-|---|---|---|
-| **League** | cream #F6F3EA (so player-coloured bars pop) | Title, week and day line, **the standings bars** (the main info: top 5 if 10+ players, otherwise all), and the leader sentence. On Monday the fold is the **champion recap** in the champion's colour, with the new standings below it in the dark section. |
-| **Feed** | sky #6CB4EE | "TODAY" (big Anton date), the number of results so far, the day leader with avatar and points, then the latest 1–2 result cards (keep them colour-filled, but with a stroke). |
-| **Statistics** | changes with the period: Today lime · Week orange · Month violet · All time pink | The period's hero story (§4.3 #1) as a big numeral plus a punchy visual (the race chart, trophy chips, a capsule calendar), plus 2–3 supporting big numbers. |
-| **Game page** | **the game's colour** | Icon, name (fit-size), the sentence, the win-share ring, today's status, and the game's key visual (for example the MapTap average out of 1000). |
-| **Player page** | **the player's colour** | Name, this week's place and points, persona badge, form strip, the top strengths, and a sticker if they've earned one. |
-| **Wrapped landing** | hot #FF5A1F | The deck cards. |
-
-- **Below the fold** everything is the dark layout described in the rest of this doc:
-  - League: games today and previous leagues
-  - Feed: the chronological list
-  - Statistics: the grid
-  - Game: history, averages and records
-  - Player: general and game by game
-- **If two pages share a colour family**, the player and game pages win. The fixed page colours are chosen to avoid the lime used on standings.
+  - Minimum height is the viewport minus the header, capped at 900 on desktop.
+  - The fold grows if the content is taller; it never clips.
+  - On phone, it ends just after the standings, with the top of the dark section peeking in.
+- **Edge:** straight, or a large rounded bottom (radius 40) with the dark section rising over it. The champion sticker may sit across the edge, with a stroke in the background colour.
+- **Ink:** black text. Player bars get a 2px black stroke on the cream fold. The header stays dark.
 - **States:**
-  - empty or new room: the fold has an outlined "NOTHING YET", the room code and Invite
-  - low data: the fold shrinks to its content and the dark section starts sooner
-  - long names: fit-size, as on the share cards
-- **Accessibility:** check black text contrast on every fold colour; hot and violet are fine with black at large sizes, and body text on them must be at least 16px.
+  - Empty or new room: the fold shows an outlined "NOTHING YET", the room code and Invite.
+  - Low data: the fold shrinks to its content.
+  - Long names: fit-size.
+- **Accessibility:** body text on the fold is at least 16px, with contrast checked.
 
 ## 2. League (base: `design/current/league-*`)
 Order, as now:
@@ -166,7 +154,8 @@ Thu, Mon, Sun final, tie, 2 players, 9 players, 14 players, long names (24 chara
   - Stacked games (big grids) put the graphic above and the points below, right-aligned.
 - **Score context:** a thin bar under the graphic only for games with a fixed max (fills against the max, "742 / 1000"). It's max 200 wide, never full-width.
 - **Day winner sticker:** only on the lead card, when a day is finished.
-- Desktop shows 2 columns of cards (masonry) inside the day group; phone shows 1.
+- **One card after another in a single column** (max width 640), newest first. No masonry and no multi-column cards.
+- **Desktop: keep the current list of days on the side**, as now. It's a sticky rail of dates grouped under month headings; each day shows its leader's colour dot and the result count; the selected day is highlighted. Clicking scrolls to that day. Phone: a horizontal day strip at the top.
 - Filter chips by game and player at the top.
 - **States:** today live, a past day, a day with 1 result, 40+ results ("Show 20 more"), long names, a game that's no longer tracked (greyed tag).
 
@@ -316,13 +305,13 @@ Thu, Mon, Sun final, tie, 2 players, 9 players, 14 players, long names (24 chara
 ## 9. Opus review checklist (per group)
 - Is the layout the same as the matching `design/current/` screenshot, apart from deliberate additions?
 - Are there 2–3 or more coloured blocks per screen, and the screen isn't mostly grey?
-- Does each page open on its colour fold (§1.6) with the main stats, then go dark below? Does the fold grow to fit and never clip, and does phone show a peek of the dark section?
+- Does only League have the colour fold (§1.6), with the standings in it and dark below? Does the fold grow to fit and never clip? Do the other pages have no fold?
 - Is anything stretched across a wide column? Are bars at most 240 wide in rows? Are there gaps over 32 inside a section?
 - Is Anton used only for titles, headings, big numbers, dates and stickers, with game and player names in Spline?
 - Are stickers used only for special moments, overhanging a corner with a background-colour stroke, with at most one per screen?
 - Is there at most one oversized-corner block, and does nothing overflow and push the layout?
 - Standings: big bars, points at the bar end vertically centred, no gap number, and the 9 / 10+ rules applied?
-- Is the Feed chronological, with graphic left and big points right, and a max 640 card?
+- Is the Feed chronological, one card after another in a single column, with the side day list kept, graphic left and big points right, and a max 640 card?
 - Statistics: every block meaningful, with a sentence and a data gate, period-appropriate (§4.1–4.3), with a rhythm break every 2–3 rows?
 - Are all the scenario frames present?
 
