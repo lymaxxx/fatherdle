@@ -1,5 +1,7 @@
 # Fatherdle redesign: brief for Pencil (target: live before 31 Dec 2026)
 
+> Screen contents: see `SCREENS-SPEC.md` (it wins where they differ).
+
 ## 0. How to run this job
 - **Leave the existing design alone.** Create a new page/frame group named **`3. Redesign 2027`**. All new frames, components and variables go there or under a `R/` prefix. Don't edit, move or rename existing frames such as `1. Stats Overhaul`, `1c`, `1d` or the share cards.
 - **Delegate:** split the work into the job groups in section 9.
