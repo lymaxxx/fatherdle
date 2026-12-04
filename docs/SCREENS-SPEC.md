@@ -1,4 +1,6 @@
 # Fatherdle screens spec (for Pencil)
+
+> **Superseded by `REDESIGN-V2.md`** (Dec 2026): use that doc for visuals and screen layouts.
 This builds on `REDESIGN-BRIEF.md` (tokens, components, job groups) and `ROOMS-SCREENS.md`. Where they differ, **this file wins**. Use only the existing `R/Components`. Frames are named `R/<Screen>/<state>/<device>/<mode>`.
 
 ## 0. Fixes from the first League draft

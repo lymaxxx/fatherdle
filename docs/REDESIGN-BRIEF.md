@@ -1,5 +1,7 @@
 # Fatherdle redesign: brief for Pencil (target: live before 31 Dec 2026)
 
+> **Superseded by `REDESIGN-V2.md`** (Dec 2026): use that doc for visuals and screen layouts.
+
 > Screen contents: see `SCREENS-SPEC.md` (it wins where they differ).
 
 ## 0. How to run this job
