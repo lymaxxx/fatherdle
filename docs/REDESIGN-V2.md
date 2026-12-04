@@ -137,27 +137,86 @@ Thu, Mon, Sun final, tie, 2 players, 9 players, 14 players, long names (24 chara
 - **States:** today live, a past day, a day with 1 result, 40+ results ("Show 20 more"), long names, a game that's no longer tracked (greyed tag).
 
 ## 4. Statistics (base: `design/current/stats-*`)
-- **Keep a structured grid with hierarchy.** It doesn't need to be strict bento, but blocks must line up and fill their rows.
-  - Row 1: **one large block** (2/3 width, coloured) + **one tall block** (1/3).
-  - Then rows of 2 or 3 blocks of **matching height**.
-  - Avoid the identical-tiles look by varying block **widths** (2/3+1/3, 1/2+1/2, 1/3×3) and **fills** (1–2 coloured blocks per row, the rest surface).
-- **Period: Week:**
-  - **The race** (large): a place-line chart by day, with player-coloured lines.
-  - **Lead changes** (tall): a number plus a list.
-  - **The game that decided it** (a game-coloured block).
-  - **Closest day**.
-  - **Most played**.
-- **Period: Month / All:**
-  - **Trophy cabinet** (large, coloured): weeks won per player, star chips.
-  - **Who shows up:** a capsule-run calendar.
-  - **Rivalries:** head-to-head scorelines "7–4".
-  - **Most improved**.
-  - **Most consistent**.
-  - **Records wall:** best ever per game, in game-colour chips.
-  - **Personas**.
-  - **Who plays when:** only when timestamps exist.
-- **Data gates:** a block whose data is too thin is hidden and the grid reflows. If fewer than 3 blocks remain, show the message "Not enough games yet for month stats".
-- **States:** Week, Month, low data (3 days), 2 players, 14 players (lists show the top 5 plus "show all").
+
+### 4.1 Rules for every stat (also on Games and Players)
+1. **Meaningful or gone.** Every block answers a question someone in the group would actually ask: "who's winning", "who's on a run", "who's my rival", "what was the closest call". Nothing goes in just to fill space: no "total results posted" hero, no average of averages, no number without context.
+2. **Sentence plus visual.** Each block has a title, **one plain sentence with the takeaway** ("Duncan has won 3 of the last 4 MapTaps"), then one visual. The number is never repeated twice inside one block.
+3. **Data gates.** Each block has a minimum it needs; below that it's **hidden** and the grid reflows (never an empty "–" or "Not enough data yet" tile). Typical gates:
+   - ≥ 2 players who played
+   - ≥ 3 days for streaks and trends
+   - ≥ 4 shared days for a rivalry
+   - ≥ 2 finished weeks for weeks won and most improved
+   - timestamps present for "who plays when"
+4. **Period-appropriate.** Each period tells its own story (§4.3), and a stat appears only in the periods where it makes sense.
+   - The league place only exists in Today and This week.
+   - Month and All time never show "1st in the league".
+   - **Custom** follows the nearest preset by length: 1 day → Today, up to 7 days → Week, otherwise Month.
+5. **Compare places, not raw points, across days and games.** Raw scores appear only against the game's fixed max (MapTap /1000, GeoGuessr /25,000, Whenography /5,000, Catfishing /10, guess games /6) or within one day.
+6. **Live vs final wording.** Today and the current week say "leading", "so far", "currently". Finished periods say "won" and "champion".
+7. **Ties are stated** ("Maya and Jo, joint"), never silently broken.
+
+### 4.2 Layout: a structured grid that sometimes breaks rhythm
+- **Base:** a structured grid with hierarchy. Blocks line up and blocks in the same row have matching heights. Vary widths (2/3 + 1/3, 1/2 + 1/2, 1/3 × 3) and fills (1–2 coloured blocks per row, the rest surface).
+- **Rhythm breaks, about every 2–3 rows, one of these:**
+  - **Editorial band:** a full-width, low strip with no box. A big sentence plus one big Anton number ("**4** lead changes this week — the closest race yet"). Background is the page colour or a single colour fill.
+  - **Big-numeral row:** 3–4 large numbers in a line with small captions, no boxes, separated by space only.
+  - **Offset pair:** a tall coloured block next to two stacked small ones.
+  - **Strip visual:** a full-width calendar or place strip with no surrounding card.
+  - **Sticker moment:** only for a genuine highlight (a record set, a league won). The sticker overhangs the block corner.
+- Don't use more than one rhythm break in a row. Never two identical rows back to back.
+- **Hero row** at the top: the period's main story (§4.3), as one large coloured block plus a supporting block.
+
+### 4.3 What each period shows (in priority order; each block is gated)
+**Today: "what's happening today"**
+1. **Day leader** (hero, coloured): who's leading the day so far, with points and "5 of 9 games counted". Final wording after the day ends.
+2. **Still to play:** who hasn't posted, and which games are still open (pending, with how many more posts each needs to count).
+3. **Photo finish:** today's closest game (smallest gap between 1st and 2nd), with both scores.
+4. **Best result of the day:** the best score against its max ("Maks 968/1000 MapTap"), with a record sticker if it's a personal best or an all-time best.
+5. **Clean sweeps:** perfect or flawless solves today (Connections with 0 mistakes, Wordle in 2 or fewer, Strands with 0 hints).
+6. **Today's grids:** a small strip of today's actual result graphics, if the space allows.
+- *Not in Today:* trends, streaks, rivalries, weeks won.
+
+**This week: "the race"**
+1. **The race** (hero): league standings over the days (place line per day, Mon → today) plus a sentence ("Maya took the lead on Wed").
+2. **Gap to the top:** what each chaser needs ("Alex: 1 more game win to catch up").
+3. **Lead changes:** the count plus the days it changed hands.
+4. **Best day:** who had the strongest single day, and how many games they won.
+5. **MVP game:** the game that decided most points this week (most decisive), and who dominates it.
+6. **On a run:** current win or play streaks ≥ 3 days, as capsule runs.
+7. **Closest game of the week.**
+8. **Most played:** games by posts this week (bars).
+- *Not in Week:* weeks won, all-time records (only records **set** this week, with a sticker).
+
+**This month: "form"**
+1. **Weeks won** (hero): trophy chips per player for the month's finished weeks. If no week has finished yet, fall back to "Form": average finish per day.
+2. **Podiums and average finish:** per player, as bars.
+3. **Most improved:** the biggest change in average finish versus the previous month or earlier weeks (gate: ≥ 2 weeks).
+4. **Game of the month:** each player's best game (most 1st places).
+5. **Who shows up:** attendance as a capsule-run calendar per player (days played joined into capsules).
+6. **Rivalries:** the closest head-to-heads as a "7–4" scoreline (gate: ≥ 4 shared days).
+7. **Most consistent:** the narrowest spread of finishing places.
+8. **Personal bests set this month.**
+- *Not in Month:* a single league place, "leader".
+
+**All time: "legacy"**
+1. **Trophy cabinet** (hero): weeks won per player, star chips, plus the current holder.
+2. **Longest reign:** most consecutive weeks won, or the most days in the lead.
+3. **Records wall:** the best ever per game, with holder and date, as game-colour chips.
+4. **Signature games:** for each player, the game they win most.
+5. **Rivalries:** the all-time head-to-head table.
+6. **Personas:** badges ("The Closer", "Specialist", "Ever-present"; time-based ones only with real timestamps).
+7. **Attendance:** total days played, plus the longest streak (capsule).
+8. **Who plays when:** only with timestamps.
+
+### 4.4 Cases to draw
+- Today: early morning (1–2 results, most blocks hidden, "Still to play" dominant), and evening (complete).
+- Week: Monday (1 day of data: only the day-style blocks show), mid-week, and Sunday final.
+- Month: first week of the month (no finished weeks yet), and a full month.
+- All time with 3 weeks of history.
+- 2 players (rivalry and gap blocks only), and 14 players (lists show the top 5 plus "show all"; charts highlight the top 5 and grey out the rest).
+- Long names.
+- A 1-game room (no MVP game or most-played block; a game-specific block instead).
+- Custom range of 3 days (uses the Week rules).
 
 ## 5. Games (base: `design/current/game-*`)
 - **Layout as now:** a game rail on the left (desktop) or the game list (phone), then the game page.
@@ -175,6 +234,7 @@ Thu, Mon, Sun final, tie, 2 players, 9 players, 14 players, long names (24 chara
     - Catfishing: /10
     - other games: a personal-best ladder
   - **Records:** a star sticker only when a record is new this week.
+- All game and player stats follow the rules in §4.1 (meaningful, gated, period-appropriate).
 - **States:** a popular game, a game played once, not tracked (banner), a long name.
 
 ## 6. Players (base: `design/current/player-*`)
@@ -228,5 +288,6 @@ Thu, Mon, Sun final, tie, 2 players, 9 players, 14 players, long names (24 chara
 - Is there at most one oversized-corner block, and does nothing overflow and push the layout?
 - Standings: big bars, points at the bar end vertically centred, no gap number, and the 9 / 10+ rules applied?
 - Is the Feed chronological, with graphic left and big points right, and a max 640 card?
+- Statistics: every block meaningful, with a sentence and a data gate, period-appropriate (§4.1–4.3), with a rhythm break every 2–3 rows?
 - Are all the scenario frames present?
 
