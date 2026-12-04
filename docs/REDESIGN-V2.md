@@ -13,7 +13,7 @@ Process: a **Sonnet** builder per screen group, then an **Opus** advisor review 
 - **Game colour is the main accent on game content.** As in the current feed, a result panel is filled with that game's colour. **Player colour** is used on standings bars, avatars and player hero blocks.
 - Grey surfaces (surface #1C1C1A) are only for containers that hold coloured content. **No screen should be mostly grey.**
 - Not share-card level:
-  - no full-bleed colour pages in the app
+  - full-bleed colour only in the page's opening fold (§1.6), never further down the page
   - no large decorative shapes behind content
   - at most one big hero colour block per screen, plus the coloured data elements
 
@@ -46,6 +46,40 @@ Process: a **Sonnet** builder per screen group, then an **Opus** advisor review 
 
 ### 1.5 Wrapped colours
 No multi-stop gradient. The Wrapped pill is a solid hot (#FF5A1F) pill with black Anton "WRAPPED '26" and a small lime star sticker overlapping its corner. The locked state is an outline pill with a lock. The landing deck cards are flat colour blocks (hot / violet) with a sticker.
+
+### 1.6 The colour fold: each page opens on a full colour screen
+Each main page starts with a **colour fold**: the first screen of the page has a full-bleed flat background in the **page's colour**, like a share card. It holds the page's main stats and the punchiest visuals. **When you scroll past it, the page continues on the normal dark background** (#121212), using the regular dark components.
+
+- **Size:**
+  - Minimum height: the viewport minus the header, capped at 900 desktop.
+  - If the content is taller, the fold grows; it never clips.
+  - On phone, the fold should end just after its main content, with the start of the dark section peeking in at the bottom so it's clear the page scrolls.
+- **Edge:** a straight edge, or a large rounded bottom (radius 40) where the dark section rises over it. A sticker may sit across the edge, half on colour and half on dark, with the usual stroke in the background colour (§1.4).
+- **Ink:** black text and black or dark shapes on the fold. Data colours (player and game colours) get a 2px black stroke on light folds so they still read.
+- **The header stays dark.** The fold starts below it. The header may turn the fold colour while you're inside the fold; that's optional.
+- **Colour per page.** It's fixed, so each tab has its own identity, and never the same as the colour of the block right after it:
+
+| Page | Fold colour | What's in the fold |
+|---|---|---|
+| **League** | cream #F6F3EA (so player-coloured bars pop) | Title, week and day line, **the standings bars** (the main info: top 5 if 10+ players, otherwise all), and the leader sentence. On Monday the fold is the **champion recap** in the champion's colour, with the new standings below it in the dark section. |
+| **Feed** | sky #6CB4EE | "TODAY" (big Anton date), the number of results so far, the day leader with avatar and points, then the latest 1–2 result cards (keep them colour-filled, but with a stroke). |
+| **Statistics** | changes with the period: Today lime · Week orange · Month violet · All time pink | The period's hero story (§4.3 #1) as a big numeral plus a punchy visual (the race chart, trophy chips, a capsule calendar), plus 2–3 supporting big numbers. |
+| **Game page** | **the game's colour** | Icon, name (fit-size), the sentence, the win-share ring, today's status, and the game's key visual (for example the MapTap average out of 1000). |
+| **Player page** | **the player's colour** | Name, this week's place and points, persona badge, form strip, the top strengths, and a sticker if they've earned one. |
+| **Wrapped landing** | hot #FF5A1F | The deck cards. |
+
+- **Below the fold** everything is the dark layout described in the rest of this doc:
+  - League: games today and previous leagues
+  - Feed: the chronological list
+  - Statistics: the grid
+  - Game: history, averages and records
+  - Player: general and game by game
+- **If two pages share a colour family**, the player and game pages win. The fixed page colours are chosen to avoid the lime used on standings.
+- **States:**
+  - empty or new room: the fold has an outlined "NOTHING YET", the room code and Invite
+  - low data: the fold shrinks to its content and the dark section starts sooner
+  - long names: fit-size, as on the share cards
+- **Accessibility:** check black text contrast on every fold colour; hot and violet are fine with black at large sizes, and body text on them must be at least 16px.
 
 ## 2. League (base: `design/current/league-*`)
 Order, as now:
@@ -282,6 +316,7 @@ Thu, Mon, Sun final, tie, 2 players, 9 players, 14 players, long names (24 chara
 ## 9. Opus review checklist (per group)
 - Is the layout the same as the matching `design/current/` screenshot, apart from deliberate additions?
 - Are there 2–3 or more coloured blocks per screen, and the screen isn't mostly grey?
+- Does each page open on its colour fold (§1.6) with the main stats, then go dark below? Does the fold grow to fit and never clip, and does phone show a peek of the dark section?
 - Is anything stretched across a wide column? Are bars at most 240 wide in rows? Are there gaps over 32 inside a section?
 - Is Anton used only for titles, headings, big numbers, dates and stickers, with game and player names in Spline?
 - Are stickers used only for special moments, overhanging a corner with a background-colour stroke, with at most one per screen?
