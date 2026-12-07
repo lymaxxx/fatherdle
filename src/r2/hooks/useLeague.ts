@@ -19,6 +19,8 @@ export interface LeagueParams {
   week?: string;
   feedLimit?: number;
   feedDate?: string;
+  /** "feed" adds r2.feed (the selected day of the Feed page; `feedDate` picks the day, default today). */
+  view?: "feed";
 }
 
 /** Loosely typed /api/league payload; the v1 shape is large and pages narrow what they use. */
@@ -43,7 +45,7 @@ let generation = 0;
 const STALE_MS = 30_000;
 
 function keyFor(room: string, me: string, p: LeagueParams): string {
-  return [room, me, p.period ?? "week", p.start ?? "", p.end ?? "", p.player ?? "", p.game ?? "", p.gameDate ?? "", p.week ?? "", p.feedLimit ?? "", p.feedDate ?? ""].join("|");
+  return [room, me, p.period ?? "week", p.start ?? "", p.end ?? "", p.player ?? "", p.game ?? "", p.gameDate ?? "", p.week ?? "", p.feedLimit ?? "", p.feedDate ?? "", p.view ?? ""].join("|");
 }
 
 function queryFor(me: string, p: LeagueParams): string {
@@ -56,6 +58,7 @@ function queryFor(me: string, p: LeagueParams): string {
   if (p.week) q.set("week", p.week);
   if (p.feedLimit) q.set("feedLimit", String(p.feedLimit));
   if (p.feedDate) q.set("feedDate", p.feedDate);
+  if (p.view) q.set("view", p.view);
   if (me) q.set("me", me);
   return q.toString();
 }

@@ -1,5 +1,6 @@
-import { Placeholder } from "@/r2/pages/Placeholder";
+import { FeedPage } from "@/r2/pages/Feed";
 
-export default function FeedPage() {
-  return <Placeholder title="Feed" subline="Result cards arrive in step 3." />;
+export default async function Page({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
+  const { date } = await searchParams;
+  return <FeedPage date={date} />;
 }

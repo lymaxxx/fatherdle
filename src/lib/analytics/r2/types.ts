@@ -1,5 +1,6 @@
 import type { DatePeriod, GameSlug, Player, Submission } from "@/lib/types";
 import type { LeaguesPayload } from "../feed";
+import type { ResultModule } from "../cards";
 
 /** Everything the r2 builders can see. Built once per /api/league?v=2 request from data the route already loaded. */
 export interface R2Context {
@@ -21,6 +22,8 @@ export interface R2Context {
   /** Room name and code, for the empty-room state. */
   room?: { name: string; code: string };
   gameSlug?: GameSlug;
+  /** Feed request (`view=feed`): the day to show (default today) and an optional cap on items. */
+  feed?: { date?: string; limit?: number };
   /** Weekly leagues as the route already built them (previous = finished weeks, newest first). */
   leagues?: LeaguesPayload;
 }
@@ -197,6 +200,104 @@ export interface R2Week {
   mine: { place: number; ordinal: string; text: string } | null;
 }
 
+export interface R2FeedDay {
+  date: string;
+  /** "Today" or MON ... SUN */
+  dow: string;
+  day: number;
+  /** "NOVEMBER" (rail month headings). */
+  month: string;
+  /** Results posted that day. */
+  count: number;
+  /** Who scored most that day (null when nobody scored). */
+  leader: R2PlayerRef | null;
+  today: boolean;
+}
+
+export interface R2FeedGameRef {
+  slug: string;
+  name: string;
+  /** Panel colour of the result card. */
+  color: string;
+}
+
+/** Bar under the graphic against a fixed maximum ("of 1,000"). `fill` is 0-1. */
+export interface R2FeedBar {
+  fill: number;
+  label: string;
+}
+
+export interface R2FeedResult {
+  kind: "result";
+  id: string;
+  /** Identifies the same pasted result across rooms (for "also remove from other rooms"). */
+  syncId: string;
+  at: string;
+  player: R2PlayerRef;
+  /** True when the result belongs to the signed-in player (`me`). */
+  mine: boolean;
+  game: R2FeedGameRef;
+  /** Big number on the panel ("4/6", "918", "21,300", "1"). */
+  score: string;
+  /** Small text under the score before the place ("mistake", "hints"); "" mostly. */
+  unit: string;
+  placement: number | null;
+  outOf: number;
+  /** "2nd of 6 so far" (the "so far" suffix only on the day still running). */
+  place: string;
+  bar: R2FeedBar | null;
+  module: ResultModule;
+}
+
+export interface R2FeedLead {
+  kind: "lead";
+  id: string;
+  at: string;
+  player: R2PlayerRef;
+  text: string;
+}
+
+export type R2FeedItem = R2FeedResult | R2FeedLead;
+
+export interface R2FeedDayLeader {
+  player: R2PlayerRef;
+  points: number;
+  /** "Chris leads the day" / "Chris and Alex are level" / "Chris won the day". */
+  title: string;
+  /** "5 of 9 games counted · Alex 2 behind". */
+  sub: string;
+}
+
+export interface R2FeedStandingRow {
+  player: R2PlayerRef;
+  rank: number;
+  /** null = nothing posted that day. */
+  points: number | null;
+}
+
+export interface R2Feed {
+  date: string;
+  today: boolean;
+  /** "TODAY" or "TUE 24 NOV". */
+  heading: string;
+  /** "Thursday 26 Nov · 23 results so far". */
+  subline: string;
+  /** Results posted that day (before filters). */
+  total: number;
+  /** Day rail, newest first: days with results, plus today and the selected day. */
+  days: R2FeedDay[];
+  /** Items of the selected day, newest first; lead changes sit just above the result that caused them. */
+  items: R2FeedItem[];
+  leader: R2FeedDayLeader | null;
+  standingsTitle: string;
+  standings: R2FeedStandingRow[];
+  /** Filters: games and players present that day with their result counts (most first). */
+  games: (R2FeedGameRef & { count: number })[];
+  players: (R2PlayerRef & { count: number })[];
+  /** Pagination: items shown first and per "Show more". */
+  pageSize: number;
+}
+
 export interface R2Stats {}
 export interface R2Game {}
 export interface R2Player {}
@@ -205,6 +306,7 @@ export interface R2Player {}
 export interface R2Payload {
   league?: R2League;
   week?: R2Week;
+  feed?: R2Feed;
   stats?: R2Stats;
   game?: R2Game;
   player?: R2Player;

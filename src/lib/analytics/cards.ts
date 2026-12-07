@@ -594,7 +594,7 @@ const safeMeta = (s: Submission): Record<string, unknown> => {
 const asNum = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const lines = (raw: string) => raw.split("\n").map((l) => l.trim()).filter(Boolean);
 
-function isPersonalBest(ctx: Ctx, s: Submission): boolean {
+function isPersonalBest(ctx: Pick<Ctx, "byPlayerGame">, s: Submission): boolean {
   const history = ctx.byPlayerGame.get(`${s.playerId}|${s.gameSlug}`) ?? [];
   const prior = history.filter((h) => h.leagueDate < s.leagueDate);
   return prior.length >= 3 && prior.every((p) => compareGameSubmissions(s, p) < 0);
@@ -607,7 +607,19 @@ function connectionsRows(raw: string): ConnectionsColour[][] {
     .map((l) => Array.from(l).map((c) => map[c]));
 }
 
-function moduleFor(ctx: Ctx, standing: DailyGameStanding, sub: Submission & { placement: number }): ResultModule {
+/**
+ * The module (graphic data + label + tag) for one result. Pure: needs only the player's earlier results per game
+ * (`byPlayerGame`, keyed `playerId|gameSlug`, for the "NEW BEST" tag) and the day's standing for open-ended games.
+ */
+export function resultModuleFor(
+  ctx: Pick<Ctx, "byPlayerGame">,
+  standing: DailyGameStanding,
+  sub: Submission & { placement: number }
+): ResultModule {
+  return moduleFor(ctx, standing, sub);
+}
+
+function moduleFor(ctx: Pick<Ctx, "byPlayerGame">, standing: DailyGameStanding, sub: Submission & { placement: number }): ResultModule {
   const slug = sub.gameSlug;
   const g = gameOf(slug);
   const meta = safeMeta(sub);

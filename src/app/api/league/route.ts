@@ -182,13 +182,16 @@ export async function GET(req: NextRequest) {
 
     const feedLimit = Math.min(200, Math.max(10, Number(searchParams.get("feedLimit")) || 20));
     const feedDate = searchParams.get("feedDate") || "";
+    // The v2 feed view builds its own day (r2.feed): keep the v1 feed small there.
+    const v2Feed = searchParams.get("v") === "2" && searchParams.get("view") === "feed";
+    const feedByDate = /^\d{4}-\d{2}-\d{2}$/.test(feedDate) && !v2Feed;
     const feed = {
       ...buildFeed(
         todayDate,
         allSubmissions,
         players,
-        /^\d{4}-\d{2}-\d{2}$/.test(feedDate) ? 500 : feedLimit,
-        /^\d{4}-\d{2}-\d{2}$/.test(feedDate) ? feedDate : undefined,
+        feedByDate ? 500 : feedLimit,
+        feedByDate ? feedDate : undefined,
         scope
       ),
       days: buildFeedDays(todayDate, allSubmissions, players, scope),
@@ -209,6 +212,7 @@ export async function GET(req: NextRequest) {
               playerId: targetPlayer.id,
               meId: players.find((p) => p.id === searchParams.get("me"))?.id,
               week: searchParams.get("week") || undefined,
+              feed: searchParams.get("view") === "feed" ? { date: feedDate || undefined } : undefined,
               room: { name: settings.name, code: settings.code },
               leagues,
               gameSlug: validGameSlug,

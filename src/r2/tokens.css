@@ -195,3 +195,21 @@ html:has([data-r2][data-mode="dark"]) body {
 /* show/hide helpers must win over inline `display` */
 @media (max-width: 767px) { [data-r2] .max-md\:hidden { display: none !important; } }
 @media (min-width: 768px) { [data-r2] .md\:hidden { display: none !important; } }
+
+/* feed (step 3): result graphic width, three-column layout, light-mode legibility of colour-on-surface text */
+[data-r2] { --r2-rg-w: 200px; --r2-feed-score: 64px; --r2-feed-pad: 18px 20px; }
+@media (max-width: 767px) { [data-r2] { --r2-rg-w: 140px; --r2-feed-score: 44px; --r2-feed-pad: 14px 16px; } }
+[data-r2] .r2-feed-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; margin-top: 28px; }
+@media (min-width: 768px) {
+  [data-r2] .r2-feed-grid { grid-template-columns: 200px minmax(0, 640px); gap: 24px 32px; }
+  [data-r2] .r2-feed-side { grid-column: 2; }
+}
+@media (min-width: 1180px) {
+  [data-r2] .r2-feed-grid { grid-template-columns: 240px minmax(0, 640px) minmax(0, 384px); gap: 24px 40px; }
+  [data-r2] .r2-feed-side { grid-column: 3; grid-row: 1; }
+}
+[data-r2] .r2-feed-game { color: var(--c); }
+[data-r2][data-mode="light"] .r2-feed-game { color: color-mix(in srgb, var(--c) 68%, #121212); }
+[data-r2][data-mode="light"] .r2-feed-lead-num { color: var(--r2-ink) !important; }
+[data-r2] .r2-hscroll { overflow-x: auto; scrollbar-width: none; }
+[data-r2] .r2-hscroll::-webkit-scrollbar { display: none; }
