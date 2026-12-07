@@ -29,6 +29,11 @@ export interface StandingsBarProps {
   /** Row index for the stagger (60ms per row). */
   index?: number;
   animate?: boolean;
+  /**
+   * Digits of the largest points value in the list. Rows sharing a scale share this too, so the points column
+   * has one fixed width and bar length stays exactly proportional to points (default 2).
+   */
+  digits?: number;
   className?: string;
 }
 
@@ -49,6 +54,7 @@ export function StandingsBar({
   onPaper = false,
   index = 0,
   animate = true,
+  digits = 2,
   className,
 }: StandingsBarProps) {
   const big = size === "big";
@@ -57,12 +63,10 @@ export function StandingsBar({
   const frac = pending ? PENDING_BAR : Math.min(1, (points ?? 0) * scale);
   // Bar length is proportional to points over (track - room for the points text); the points sit right after the
   // bar end, so the leader's bar + points reach the right edge of the column.
-  const reserve = big ? "var(--r2-points-r)" : "42px";
+  const reserve = big ? "calc(var(--r2-pw) + var(--r2-bar-gap))" : "calc(var(--r2-pw) + 10px)";
   const minBar = big ? "var(--r2-bar-min)" : "30%";
   const width = pending
-    ? big
-      ? "var(--r2-pending-w)"
-      : "30%"
+    ? "max-content"
     : `max(calc(${frac.toFixed(4)} * (100% - ${reserve}) + ${reserve}), calc(${minBar} + ${reserve}))`;
   const ink = "var(--r2-ink)";
   const textOnBar = pending || !big ? (onPaper ? ink : "var(--r2-text)") : ink;
@@ -93,6 +97,7 @@ export function StandingsBar({
         gap: big ? 18 : 10,
         height: big ? "var(--r2-bar-h)" : 32,
         width: "100%",
+        ["--r2-pw" as string]: big ? `calc(var(--r2-bar-points) * 0.47 * ${digits})` : `${digits * 10}px`,
       }}
     >
       <span
@@ -110,17 +115,18 @@ export function StandingsBar({
       </span>
       <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", height: "100%" }}>
         <div
-          className={animate ? "r2-grow-w" : undefined}
+          className={animate && !pending ? "r2-grow-w" : undefined}
           style={
             {
               "--r2-w": width,
               "--r2-i": index,
               width,
+              minWidth: pending ? (big ? "var(--r2-pending-w)" : "30%") : 0,
+              maxWidth: "100%",
               height: "100%",
               display: "flex",
               alignItems: "center",
-              gap: big ? 20 : 10,
-              minWidth: 0,
+              gap: big ? "var(--r2-bar-gap)" : 10,
             } as React.CSSProperties
           }
         >
@@ -170,7 +176,14 @@ export function StandingsBar({
               </div>
               {big ? (
                 <span style={{ fontSize: 13, fontWeight: 600, color: subColor, lineHeight: 1.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} className="r2-sub">
-                  {subline ?? (pending ? "Nothing submitted yet" : "")}
+                  {subline ?? (pending ? (
+                    <>
+                      <span className="max-md:hidden">Nothing submitted yet</span>
+                      <span className="md:hidden">Nothing yet</span>
+                    </>
+                  ) : (
+                    ""
+                  ))}
                 </span>
               ) : null}
             </div>
@@ -202,6 +215,7 @@ export function StandingsBar({
               lineHeight: 1,
               color: pointsColor,
               textAlign: "left",
+              width: pending ? undefined : "var(--r2-pw)",
             }}
           >
             {pending ? "–" : shown}

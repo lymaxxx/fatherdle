@@ -1,7 +1,7 @@
-import { Placeholder } from "@/r2/pages/Placeholder";
+import { WeekOverviewPage } from "@/r2/pages/WeekOverview";
 
+/** `week` is a year-safe id ("2026-W46") or the Monday date ("2026-11-16"). */
 export default async function WeekPage({ params }: { params: Promise<{ week: string }> }) {
   const { week } = await params;
-  const label = /^\d+$/.test(week) ? `Week ${week}` : "Week";
-  return <Placeholder title={label} subline="Week overview arrives in step 2." />;
+  return <WeekOverviewPage weekId={week} />;
 }

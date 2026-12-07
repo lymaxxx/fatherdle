@@ -42,7 +42,7 @@
   --r2-place-col: 40px;
   --r2-bar-min: 32%; /* minimum bar length (handover 30-34%) */
   --r2-pending-w: 28%;
-  --r2-points-r: 80px; /* gap + points text after a big bar */
+  --r2-bar-gap: 20px; /* big bar -> points */
 
   /* motion */
   --r2-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -75,8 +75,8 @@
     --r2-bar-points: 40px;
     --r2-bar-avatar: 38px;
     --r2-place-col: 22px;
-    --r2-points-r: 64px;
-    --r2-bar-min: 176px;
+    --r2-bar-gap: 10px;
+    --r2-bar-min: 204px;
     --r2-pending-w: 176px;
   }
 }
@@ -138,3 +138,60 @@ html:has([data-r2][data-mode="dark"]) body {
 @media (max-width: 767px) {
   [data-r2] .r2-dots { display: none; }
 }
+
+/* v1 overlays (room switcher, paste modal) are dark-only until step 7 restyles them: in light mode invert them
+   so they don't flash a dark sheet over a light page. The wrapper is a full-screen click-through layer. */
+[data-r2] .r2-v1-overlays { position: fixed; inset: 0; pointer-events: none; z-index: 60; }
+[data-r2] .r2-v1-overlays * { pointer-events: auto; }
+[data-r2][data-mode="light"] .r2-v1-overlays { filter: invert(1) hue-rotate(180deg); }
+
+/* week timeline sizes (handover §9) */
+[data-r2] { --r2-tl-d: 44px; --r2-tl-gap: 10px; --r2-tl-pad: 18px; --r2-tl-fs-day: 16px; --r2-tl-fs-text: 14px; }
+@media (max-width: 767px) {
+  [data-r2] { --r2-tl-d: 30px; --r2-tl-gap: 8px; --r2-tl-pad: 12px; --r2-tl-fs-day: 13px; --r2-tl-fs-text: 12px; }
+}
+
+/* standings: wider place column when a tie shows "=2" */
+[data-r2] .r2-place-wide { --r2-place-col: 62px; }
+@media (max-width: 767px) {
+  [data-r2] .r2-place-wide { --r2-place-col: 36px; }
+}
+
+/* leader line pill: surface in dark, lime in light */
+[data-r2] .r2-leader-pill { background: var(--r2-surface); color: var(--r2-text); }
+[data-r2] .r2-leader-pill svg { color: var(--r2-lime); }
+[data-r2][data-mode="light"] .r2-leader-pill { background: var(--r2-lime); color: var(--r2-ink); }
+[data-r2][data-mode="light"] .r2-leader-pill svg { color: var(--r2-ink); }
+
+/* small standings rows: two columns on desktop, one on phone */
+[data-r2] .r2-small-cols { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--r2-rows), 32px); grid-template-columns: 1fr 1fr; column-gap: 48px; row-gap: 8px; }
+
+/* games board: 6-col grid on desktop (tiles span 2, or 3 on a short last row), 2 columns on phone */
+[data-r2] .r2-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+[data-r2] .r2-tile-span { grid-column: span var(--r2-span, 2); }
+@media (max-width: 767px) {
+  [data-r2] .r2-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [data-r2] .r2-tile-span { grid-column: span 1; }
+}
+
+/* league lower section: games board | previous leagues (desktop), stacked on phone */
+[data-r2] .r2-league-lower { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 768px) {
+  [data-r2] .r2-league-lower { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
+}
+
+/* week overview layout */
+[data-r2] { --r2-panel-pad: 24px; }
+@media (max-width: 767px) { [data-r2] { --r2-panel-pad: 18px; } }
+[data-r2] .r2-week-top { display: grid; grid-template-columns: minmax(0, 1fr); }
+[data-r2] .r2-week-bottom { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+[data-r2] .r2-winners { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+@media (min-width: 768px) {
+  [data-r2] .r2-week-top { grid-template-columns: minmax(0, 1fr) 300px; column-gap: 32px; }
+  [data-r2] .r2-week-bottom { grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; align-items: start; }
+  [data-r2] .r2-winners { grid-template-columns: 1fr 1fr; }
+}
+
+/* show/hide helpers must win over inline `display` */
+@media (max-width: 767px) { [data-r2] .max-md\:hidden { display: none !important; } }
+@media (min-width: 768px) { [data-r2] .md\:hidden { display: none !important; } }

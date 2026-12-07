@@ -59,6 +59,12 @@ export function R2Frame({ children }: { children: React.ReactNode }) {
   const meId = shell.me?.id ?? "";
   const meInitial = shell.me?.avatarInitials ?? "?";
   const openPaste = () => setPasteOpen(true);
+  // Pages (the phone quick actions, empty states) ask the frame to open the paste sheet.
+  useEffect(() => {
+    const open = () => setPasteOpen(true);
+    window.addEventListener("r2:paste", open);
+    return () => window.removeEventListener("r2:paste", open);
+  }, []);
 
   // The dev kit renders its own copies of the chrome.
   if (pathname.startsWith("/test/kit")) return <>{children}</>;
@@ -81,11 +87,12 @@ export function R2Frame({ children }: { children: React.ReactNode }) {
       <main style={{ maxWidth: 1440, margin: "0 auto", padding: "var(--r2-section-gap) var(--r2-margin) 120px" }}>{children}</main>
       <Dock active={active} firstGame={shell.firstGame} meId={meId} onPaste={openPaste} />
 
+      <div className="r2-v1-overlays">
       <RoomSwitcher
         open={switcherOpen}
         onClose={() => setSwitcherOpen(false)}
         onCopyInvite={async (code) => {
-          if (await copyText(inviteLink(code))) {
+          if (await copyText(inviteLink(code, undefined, "/test/"))) {
             setInviteCopied(true);
             setTimeout(() => setInviteCopied(false), 1800);
           }
@@ -105,6 +112,7 @@ export function R2Frame({ children }: { children: React.ReactNode }) {
           void shell.reload();
         }}
       />
+      </div>
     </>
   );
 }

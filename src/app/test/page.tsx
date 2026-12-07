@@ -1,5 +1,5 @@
-import { Placeholder } from "@/r2/pages/Placeholder";
+import { LeaguePage } from "@/r2/pages/League";
 
-export default function LeaguePage() {
-  return <Placeholder title="League" subline="Step 2 builds the standings here." />;
+export default function Page() {
+  return <LeaguePage />;
 }

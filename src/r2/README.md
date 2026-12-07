@@ -49,6 +49,8 @@ Visual source of truth: `design/redesign-v2/REDESIGN-V2-HANDOVER.md` and `design
 | `Chip` / `StatusChip` | `tone: neutral \| ink \| lime \| outline \| on-colour`, `display?`, `size?` / `counts` |
 | `Pill` | `active, href?, onClick?` |
 | `Sticker` / `PointsSticker` | `size, color, stroke, shape: wavy \| burst, rotate, corner, overhang, sway` / `points, size` |
+| `WeekTimeline` | `days: {dow,state,winners[]}[], todayText, todayShort?` (44px circles desktop / 30 phone) |
+| `PlaceColumns` | `columns: {label,place,live?}[], width?, maxHeight?` (finish by period; reused by the player page) |
 | `StandingsBar` | `place, name, color, points, subline?, days?, size: big \| small, state: default \| you \| pending, scale, onPaper?, index?` |
 | `CapsuleRun` | `days: (boolean \| null)[], color, labels?` |
 | `PlaceStrip` | `rows: {id,label,places[]}[], columns?, cell?` |
@@ -59,6 +61,7 @@ Visual source of truth: `design/redesign-v2/REDESIGN-V2-HANDOVER.md` and `design
 | `Card` | `color?, oversized?, padding` |
 | `Skeleton` / `StandingsSkeleton`, `EmptyState`, `ErrorState` | loading, empty, error |
 
+`StandingsBar.digits` is the digit count of the largest points in the list (shared by rows on one scale) so the points column has a fixed width and bars stay exactly proportional.
 `StandingsBar.scale` is the fraction of the row one point is worth (`1 / leaderPoints`): the leader's bar plus points reach the right edge of the column.
 Rows sharing a scale share the prop. Day dots show on desktop big rows only.
 
@@ -66,3 +69,7 @@ Rows sharing a scale share the prop. Day dots show on desktop big rows only.
 
 - `R2RoomShell` is a twin of `src/components/RoomShell.tsx` (same storage keys, events and APIs) that renders `children`, so v1 stays untouched.
 - The header still opens v1's `RoomSwitcher` and `PasteResultModal` (restyled in step 7).
+
+- League (`/test`) and Week overview (`/test/league/2026-W46`) read `r2.league` / `r2.week` from `/api/league?v=2&me=<playerId>[&week=<id>]`. Week ids are ISO and year-safe (`src/lib/analytics/r2/weekid.ts`; Monday dates also accepted).
+- `useLeague` is an external store: `invalidateLeague()` marks entries stale and mounted hooks refetch. The shell reads `useRoomSnapshot()` so it never double-fetches.
+- `max-md:hidden` / `md:hidden` win over inline `display` (global `!important` rule in tokens.css).

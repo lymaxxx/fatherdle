@@ -11,6 +11,8 @@ export interface PlayerCircleProps {
   ring?: "none" | "lime" | "ink";
   /** Dashed "+N" circle (people who haven't posted). Overrides initials/color. */
   more?: number;
+  /** Colour of the gap between the circle and its lime ring (the surface it sits on). Default: page background. */
+  ringGap?: string;
   /** Stroke of the circle itself (2px ink in the design). */
   stroke?: boolean;
   className?: string;
@@ -25,6 +27,7 @@ export function PlayerCircle({
   size = 36,
   ring = "none",
   more,
+  ringGap = "var(--r2-bg)",
   stroke = true,
   className,
   title,
@@ -57,7 +60,7 @@ export function PlayerCircle({
         lineHeight: 1,
         boxShadow:
           ring === "lime"
-            ? `0 0 0 ${big ? 2 : 1.5}px var(--r2-bg), 0 0 0 ${big ? 4 : 3}px var(--r2-lime)`
+            ? `0 0 0 ${big ? 2 : 1.5}px ${ringGap}, 0 0 0 ${big ? 4 : 3}px var(--r2-lime)`
             : ring === "ink"
             ? "0 0 0 2px var(--r2-ink)"
             : undefined,

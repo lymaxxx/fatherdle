@@ -12,7 +12,7 @@ export interface StickerProps {
   stroke?: string;
   strokeWidth?: number;
   /** wavy = scalloped verdict/streak/champion badge; burst = spiky record star. */
-  shape?: "wavy" | "burst";
+  shape?: "wavy" | "burst" | "star";
   /** Degrees. */
   rotate?: number;
   /** Centre content (ink). */
@@ -23,6 +23,9 @@ export interface StickerProps {
    */
   corner?: StickerCorner;
   overhang?: number;
+  /** Wavy shape: number of lobes (12) and depth 0-1 (0.07). The streak sticker uses ~16 lobes, deeper. */
+  lobes?: number;
+  amp?: number;
   /** Only the hero streak sticker sways. */
   sway?: boolean;
   className?: string;
@@ -36,6 +39,17 @@ function wavyPath(lobes = 12, amp = 0.07): string {
   for (let i = 0; i <= N; i++) {
     const t = (i / N) * Math.PI * 2;
     const r = 12 * (1 - amp + amp * Math.cos(lobes * t));
+    pts.push(`${i === 0 ? "M" : "L"}${(12 + r * Math.cos(t)).toFixed(2)} ${(12 + r * Math.sin(t)).toFixed(2)}`);
+  }
+  return pts.join("") + "Z";
+}
+
+/** Sharp-pointed champion star (design: 12 points, inner radius 78%). */
+function starPath(points = 12, inner = 0.78): string {
+  const pts: string[] = [];
+  for (let i = 0; i < points * 2; i++) {
+    const r = 12 * (i % 2 === 0 ? 1 : inner);
+    const t = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2;
     pts.push(`${i === 0 ? "M" : "L"}${(12 + r * Math.cos(t)).toFixed(2)} ${(12 + r * Math.sin(t)).toFixed(2)}`);
   }
   return pts.join("") + "Z";
@@ -56,11 +70,13 @@ export function Sticker({
   corner,
   overhang,
   sway = false,
+  lobes,
+  amp,
   className,
   style,
   title,
 }: StickerProps) {
-  const d = useMemo(() => (shape === "wavy" ? wavyPath() : BURST), [shape]);
+  const d = useMemo(() => (shape === "wavy" ? wavyPath(lobes, amp) : shape === "star" ? starPath(lobes ?? 12, 1 - (amp ?? 0.22)) : BURST), [shape, lobes, amp]);
   const o = overhang ?? Math.round(size * 0.35);
   const pos: React.CSSProperties = corner
     ? {
@@ -68,7 +84,7 @@ export function Sticker({
         ...(corner[0] === "t" ? { top: -o } : { bottom: -o }),
         ...(corner[1] === "r" ? { right: -o } : { left: -o }),
       }
-    : {};
+    : { position: "relative" };
   return (
     <span
       className={cx(sway ? "r2-sticker-sway" : "r2-sticker-pop", className)}

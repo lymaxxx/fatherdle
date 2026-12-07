@@ -12,20 +12,24 @@ export interface PlaceStripProps {
   rows: PlaceStripRow[];
   columns?: string[];
   cell?: number;
+  /** Cell width when wider than tall (the week overview grid: 84 x 40). */
+  cellWidth?: number;
   gap?: number;
   /** Width reserved for row labels. */
   labelWidth?: number;
+  /** On a coloured block: cells get a 1.5px ink stroke and 4th+ are transparent with an ink outline. */
+  onColour?: boolean;
   className?: string;
 }
 
 /** players x days grid; each cell is coloured by the place (lime / cream / sand / dark) and carries the number. */
-export function PlaceStrip({ rows, columns, cell = 32, gap = 4, labelWidth = 0, className }: PlaceStripProps) {
+export function PlaceStrip({ rows, columns, cell = 32, cellWidth, gap = 4, labelWidth = 0, onColour = false, className }: PlaceStripProps) {
   return (
     <div className={className} style={{ display: "inline-flex", flexDirection: "column", gap }}>
       {columns ? (
         <div style={{ display: "flex", gap, paddingLeft: labelWidth ? labelWidth + gap : 0 }}>
           {columns.map((c, i) => (
-            <span key={i} style={{ width: cell, textAlign: "center", fontFamily: "var(--r2-font-display)", fontSize: 11, letterSpacing: "0.05em", color: "var(--r2-muted)" }}>
+            <span key={i} style={{ width: cellWidth ?? cell, textAlign: "center", fontFamily: "var(--r2-font-display)", fontSize: 11, letterSpacing: "0.05em", color: "var(--r2-muted)" }}>
               {c}
             </span>
           ))}
@@ -41,7 +45,7 @@ export function PlaceStrip({ rows, columns, cell = 32, gap = 4, labelWidth = 0, 
               style={
                 {
                   "--r2-i": ri + ci * 0.25,
-                  width: cell,
+                  width: cellWidth ?? cell,
                   height: cell,
                   borderRadius: Math.round(cell * 0.28),
                   display: "inline-flex",
@@ -49,13 +53,18 @@ export function PlaceStrip({ rows, columns, cell = 32, gap = 4, labelWidth = 0, 
                   justifyContent: "center",
                   fontSize: Math.round(cell * 0.5),
                   lineHeight: 1,
-                  background: p == null ? "transparent" : R2_PLACE_VARS[Math.min(p, 4) - 1],
-                  border: p == null ? "1.5px dashed var(--r2-line)" : "none",
-                  color: p != null && p >= 4 ? "var(--r2-text)" : "var(--r2-ink)",
+                  background: p == null || p <= 0 ? "transparent" : onColour && p >= 4 ? "transparent" : R2_PLACE_VARS[Math.min(Math.max(p, 1), 4) - 1],
+                  border:
+                    p == null || p <= 0
+                      ? `1.5px dashed ${onColour ? "var(--r2-ink-muted)" : "var(--r2-line)"}`
+                      : onColour
+                      ? "1.5px solid var(--r2-ink)"
+                      : "none",
+                  color: p != null && p >= 4 && !onColour ? "var(--r2-text)" : "var(--r2-ink)",
                 } as React.CSSProperties
               }
             >
-              {p ?? ""}
+              {p != null && p > 0 ? p : ""}
             </span>
           ))}
         </div>

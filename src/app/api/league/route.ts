@@ -207,6 +207,10 @@ export async function GET(req: NextRequest) {
               scope,
               activeGames: todayGameList,
               playerId: targetPlayer.id,
+              meId: players.find((p) => p.id === searchParams.get("me"))?.id,
+              week: searchParams.get("week") || undefined,
+              room: { name: settings.name, code: settings.code },
+              leagues,
               gameSlug: validGameSlug,
             }),
           }

@@ -27,3 +27,5 @@ export * from "./R2Frame";
 export * from "./R2RoomShell";
 export * from "./nav";
 export { cx, INK_MUTED } from "./cx";
+export * from "./WeekTimeline";
+export * from "./PlaceColumns";

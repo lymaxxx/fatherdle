@@ -24,7 +24,9 @@ export interface DockProps {
 
 /** Phone bottom tab bar: 5 tabs with the Paste FAB raised in the middle. */
 export function Dock({ alwaysVisible, active, firstGame, meId, onPaste }: DockProps) {
-  const tabs = navTargets({ firstGame, meId });
+  // League · Feed · (+) · Stats · Players (Games stays in the desktop nav only)
+  const all = navTargets({ firstGame, meId });
+  const tabs = [all[0], all[1], all[2], all[4]];
   const item = (t: NavTarget) => {
     const Icon = ICONS[t.id];
     const on = active === t.id;
@@ -61,7 +63,6 @@ export function Dock({ alwaysVisible, active, firstGame, meId, onPaste }: DockPr
         </div>
         {item(tabs[2])}
         {item(tabs[3])}
-        {item(tabs[4])}
       </div>
     </nav>
   );

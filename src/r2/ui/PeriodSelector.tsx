@@ -5,6 +5,8 @@ import React, { useLayoutEffect, useRef, useState } from "react";
 export interface PeriodOption<T extends string = string> {
   id: T;
   label: string;
+  /** Shown instead of `label` below 768px (e.g. "Previous"). */
+  short?: string;
 }
 
 export interface PeriodSelectorProps<T extends string = string> {
@@ -74,7 +76,7 @@ export function PeriodSelector<T extends string = string>({ options, value, onCh
               position: "relative",
               zIndex: 1,
               height: 36,
-              padding: "0 16px",
+              padding: "0 var(--r2-seg-pad, 16px)",
               border: 0,
               background: "transparent",
               borderRadius: 99,
@@ -87,7 +89,14 @@ export function PeriodSelector<T extends string = string>({ options, value, onCh
               transition: "color var(--r2-t-base) var(--r2-ease-out)",
             }}
           >
-            {o.label}
+            {o.short ? (
+              <>
+                <span className="max-md:hidden">{o.label}</span>
+                <span className="md:hidden">{o.short}</span>
+              </>
+            ) : (
+              o.label
+            )}
           </button>
         );
       })}

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RoomsContext, RoomsContextValue } from "@/components/rooms-context";
-import { APP_WORDMARK } from "@/lib/constants";
+import { Logo } from "./Logo";
 import {
   GATE_EVENT,
   LEGACY_IDENTITY_KEY,
@@ -167,10 +167,10 @@ export function R2RoomShell({ children }: { children: React.ReactNode }) {
 
   if (!booted) {
     return (
-      <div className="min-h-screen bg-bg text-text flex items-center justify-center">
-        <div className="flex items-center gap-3">
-          <div className="w-3.5 h-3.5 rounded-full bg-lime animate-pulse" />
-          <span className="text-sm font-bold tracking-widest uppercase">{APP_WORDMARK}</span>
+      <div style={{ minHeight: "100vh", background: "var(--r2-bg)", color: "var(--r2-text)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div className="animate-pulse" style={{ width: 14, height: 14, borderRadius: 99, background: "var(--r2-lime)" }} />
+          <Logo height={28} />
         </div>
       </div>
     );
@@ -179,10 +179,10 @@ export function R2RoomShell({ children }: { children: React.ReactNode }) {
   if (missing && !gate) {
     const name = getMembership(missing)?.roomName;
     return (
-      <div className="min-h-screen bg-bg text-text flex items-center justify-center px-6">
+      <div style={{ minHeight: "100vh", background: "var(--r2-bg)", color: "var(--r2-text)", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 24px" }}>
         <div className="max-w-sm w-full text-center space-y-4" role="alert">
           <h1 className="text-xl font-bold">Couldn&apos;t find room {missing}</h1>
-          <p className="text-sm text-muted">
+          <p className="text-sm" style={{ color: "var(--r2-muted)" }}>
             {name ? `${name} didn't answer as expected. ` : ""}It may be a temporary problem. Retry first; remove it only if
             you know the room is gone.
           </p>

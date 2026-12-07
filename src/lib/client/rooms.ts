@@ -124,9 +124,9 @@ export function setActiveRoom(code: string): void {
   window.dispatchEvent(new Event(MEMBERSHIPS_EVENT));
 }
 
-export function inviteLink(code: string, origin?: string): string {
+export function inviteLink(code: string, origin?: string, path = "/"): string {
   const base = origin ?? (typeof window !== "undefined" ? window.location.origin : "");
-  return `${base}/?room=${code}`;
+  return `${base}${path}?room=${code}`;
 }
 
 export type GateReason = "no-room" | "unknown-room";

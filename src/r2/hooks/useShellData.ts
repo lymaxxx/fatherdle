@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { useRooms } from "@/components/rooms-context";
-import { useLeague } from "@/r2/hooks/useLeague";
+import { useRoomSnapshot } from "@/r2/hooks/useLeague";
 import { playerColorOf } from "@/r2/tokens";
 import type { Player } from "@/lib/types";
 
@@ -21,7 +21,7 @@ export interface ShellData {
 /** Everything the header/dock need: room, who "me" is, today, the first active game. Shares useLeague's cache. */
 export function useShellData(): ShellData {
   const rooms = useRooms();
-  const { data, reload } = useLeague({});
+  const { data, reload } = useRoomSnapshot();
   const membership = rooms?.memberships.find((m) => m.code === rooms.active);
   return useMemo(() => {
     const players: Player[] = data?.players ?? [];
