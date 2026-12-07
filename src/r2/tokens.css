@@ -1,0 +1,140 @@
+/* Puzzleague v2 tokens. Values extracted from design/fatherdle.pen (variables `R/*`).
+   Everything is scoped under [data-r2]; nothing leaks into the v1 app. */
+
+[data-r2] {
+  /* fixed palette */
+  --r2-ink: #121212;
+  --r2-paper: #F6F3EA;
+  --r2-cream: #F6F3EA;
+  --r2-lime: #E6EB5E;
+  --r2-orange: #FF8A3D;
+  --r2-hot: #FF5A1F;
+  --r2-violet: #B79CF5;
+  --r2-pink: #F2A7C3;
+  --r2-sky: #6FA8DC;
+  --r2-teal: #5CC8B0;
+  --r2-sand: #E3CDBE;
+  --r2-olive: #8A8C45;
+  --r2-place-1: #E6EB5E;
+  --r2-place-3: #E3CDBE;
+  /* muted text on a coloured block = ink at 65% */
+  --r2-ink-muted: rgba(18, 18, 18, 0.65);
+
+  /* fonts */
+  --r2-font-display: "Anton", "Impact", "Arial Narrow", sans-serif;
+  --r2-font-body: "Spline Sans", system-ui, -apple-system, sans-serif;
+
+  /* sizes (desktop) */
+  --r2-margin: 48px;
+  --r2-section-gap: 40px;
+  --r2-fs-display: 96px;
+  --r2-fs-hero: 120px;
+  --r2-fs-h2: 32px;
+  --r2-fs-sentence: 24px;
+  --r2-fs-body: 16px;
+  --r2-fs-caption: 13px;
+  --r2-fs-label: 12px;
+  --r2-header-h: 76px;
+  --r2-bar-h: 84px;
+  --r2-bar-name: 34px;
+  --r2-bar-points: 56px;
+  --r2-bar-avatar: 52px;
+  --r2-place-col: 40px;
+  --r2-bar-min: 32%; /* minimum bar length (handover 30-34%) */
+  --r2-pending-w: 28%;
+  --r2-points-r: 80px; /* gap + points text after a big bar */
+
+  /* motion */
+  --r2-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --r2-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --r2-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --r2-t-fast: 120ms;
+  --r2-t-base: 200ms;
+  --r2-t-slow: 320ms;
+  --r2-t-data: 600ms;
+
+  font-family: var(--r2-font-body);
+  background: var(--r2-bg);
+  color: var(--r2-text);
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (max-width: 767px) {
+  [data-r2] {
+    --r2-margin: 20px;
+    --r2-section-gap: 32px;
+    --r2-fs-display: 56px;
+    --r2-fs-hero: 72px;
+    --r2-fs-h2: 26px;
+    --r2-fs-sentence: 19px;
+    --r2-fs-body: 15px;
+    --r2-fs-caption: 12px;
+    --r2-bar-h: 60px;
+    --r2-bar-name: 23px;
+    --r2-bar-points: 40px;
+    --r2-bar-avatar: 38px;
+    --r2-place-col: 22px;
+    --r2-points-r: 64px;
+    --r2-bar-min: 176px;
+    --r2-pending-w: 176px;
+  }
+}
+
+[data-r2][data-mode="dark"],
+[data-r2]:not([data-mode]) {
+  --r2-bg: #121212;
+  --r2-surface: #1C1C1B;
+  --r2-surface2: #2A2A27;
+  --r2-line: #3A3935;
+  --r2-text: #F4F1EA;
+  --r2-muted: #948F84;
+  --r2-place-2: #F6F3EA;
+  --r2-place-4: #2A2A27;
+}
+
+[data-r2][data-mode="light"] {
+  --r2-bg: #F6F3EA;
+  --r2-surface: #FFFFFF;
+  --r2-surface2: #ECE8DC;
+  --r2-line: #DDD8CA;
+  --r2-text: #121212;
+  --r2-muted: #6F6A60;
+  --r2-place-2: #D9D4C5;
+  --r2-place-4: #ECE8DC;
+}
+
+/* keep the page behind /test in the theme colour (overscroll, short pages) */
+html:has([data-r2][data-mode="light"]),
+html:has([data-r2][data-mode="light"]) body {
+  background-color: #F6F3EA;
+}
+html:has([data-r2][data-mode="dark"]),
+html:has([data-r2][data-mode="dark"]) body {
+  background-color: #121212;
+}
+
+[data-r2] *,
+[data-r2] *::before,
+[data-r2] *::after {
+  box-sizing: border-box;
+}
+
+[data-r2] .r2-display {
+  font-family: var(--r2-font-display);
+  font-weight: 400;
+  text-transform: none;
+}
+[data-r2] .r2-num {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767px) {
+  [data-r2] .r2-sub { font-size: 10px !important; }
+}
+
+/* day dots on standings bars: desktop only */
+[data-r2] .r2-dots { display: flex; }
+@media (max-width: 767px) {
+  [data-r2] .r2-dots { display: none; }
+}

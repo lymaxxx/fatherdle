@@ -1,0 +1,96 @@
+"use client";
+
+import React, { useLayoutEffect, useRef, useState } from "react";
+
+export interface PeriodOption<T extends string = string> {
+  id: T;
+  label: string;
+}
+
+export interface PeriodSelectorProps<T extends string = string> {
+  options: PeriodOption<T>[];
+  value: T;
+  onChange: (id: T) => void;
+  ariaLabel?: string;
+  className?: string;
+}
+
+/** Pill segmented control. The active pill (lime) slides to the chosen option in 200ms. */
+export function PeriodSelector<T extends string = string>({ options, value, onChange, ariaLabel = "Period", className }: PeriodSelectorProps<T>) {
+  const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [box, setBox] = useState<{ left: number; width: number } | null>(null);
+  const [ready, setReady] = useState(false);
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = refs.current[value];
+      if (el) setBox({ left: el.offsetLeft, width: el.offsetWidth });
+    };
+    measure();
+    const t = requestAnimationFrame(() => setReady(true));
+    window.addEventListener("resize", measure);
+    document.fonts?.ready.then(measure).catch(() => {});
+    return () => {
+      cancelAnimationFrame(t);
+      window.removeEventListener("resize", measure);
+    };
+  }, [value, options]);
+
+  return (
+    <div
+      role="tablist"
+      aria-label={ariaLabel}
+      className={className}
+      style={{ position: "relative", display: "inline-flex", padding: 4, gap: 0, borderRadius: 99, background: "var(--r2-surface)" }}
+    >
+      {box ? (
+        <span
+          aria-hidden
+          style={{
+            position: "absolute",
+            top: 4,
+            bottom: 4,
+            left: box.left,
+            width: box.width,
+            borderRadius: 99,
+            background: "var(--r2-lime)",
+            transition: ready ? "left var(--r2-t-base) var(--r2-ease-out), width var(--r2-t-base) var(--r2-ease-out)" : "none",
+          }}
+        />
+      ) : null}
+      {options.map((o) => {
+        const on = o.id === value;
+        return (
+          <button
+            key={o.id}
+            ref={(el) => {
+              refs.current[o.id] = el;
+            }}
+            role="tab"
+            aria-selected={on}
+            type="button"
+            onClick={() => onChange(o.id)}
+            style={{
+              position: "relative",
+              zIndex: 1,
+              height: 36,
+              padding: "0 16px",
+              border: 0,
+              background: "transparent",
+              borderRadius: 99,
+              cursor: "pointer",
+              fontFamily: "var(--r2-font-body)",
+              fontSize: 15,
+              fontWeight: on ? 700 : 500,
+              color: on ? "var(--r2-ink)" : "var(--r2-muted)",
+              whiteSpace: "nowrap",
+              transition: "color var(--r2-t-base) var(--r2-ease-out)",
+            }}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

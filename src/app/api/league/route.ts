@@ -30,6 +30,7 @@ import { createGameAnalyticsModule } from "@/lib/analytics/game-modules";
 import { parseMultiGamePaste } from "@/lib/parsers";
 import { activeGamesFor, GAMES, isGameEnabled } from "@/lib/constants";
 import { submissionInputFrom } from "@/lib/sync";
+import { buildR2 } from "@/lib/analytics/r2";
 import { GameSlug, PeriodPreset } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -194,7 +195,25 @@ export async function GET(req: NextRequest) {
     };
     const leagues = buildLeagues(todayDate, allSubmissions, players, scope);
 
+    // v2 (Puzzleague redesign): extra blocks under `r2`. v1 responses carry no such key.
+    const r2 =
+      searchParams.get("v") === "2"
+        ? {
+            r2: buildR2({
+              todayDate,
+              players,
+              submissions: allSubmissions,
+              period,
+              scope,
+              activeGames: todayGameList,
+              playerId: targetPlayer.id,
+              gameSlug: validGameSlug,
+            }),
+          }
+        : {};
+
     return NextResponse.json({
+      ...r2,
       todayDate,
       room: {
         name: settings.name,

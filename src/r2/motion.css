@@ -1,0 +1,157 @@
+/* Puzzleague v2 motion. Motion explains data, never decorates. Plays once on enter.
+   prefers-reduced-motion: opacity fades of 120ms only. */
+
+@keyframes r2-grow-x {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes r2-grow-y {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+@keyframes r2-fade-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes r2-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes r2-pop {
+  from { opacity: 0; transform: scale(0.6) rotate(calc(var(--r2-rot, 0deg) - 12deg)); }
+  to { opacity: 1; transform: scale(1) rotate(var(--r2-rot, 0deg)); }
+}
+@keyframes r2-dot-pop {
+  from { transform: scale(0); }
+  to { transform: scale(1); }
+}
+@keyframes r2-sway {
+  0%, 100% { transform: rotate(calc(var(--r2-rot, 0deg) - 2deg)); }
+  50% { transform: rotate(calc(var(--r2-rot, 0deg) + 2deg)); }
+}
+@keyframes r2-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes r2-pulse {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.02); }
+  100% { transform: scale(1); }
+}
+@keyframes r2-shimmer {
+  0% { opacity: 0.5; }
+  50% { opacity: 1; }
+  100% { opacity: 0.5; }
+}
+
+/* stagger index comes from --r2-i */
+[data-r2] .r2-grow-x {
+  transform-origin: left center;
+  animation: r2-grow-x var(--r2-t-data) var(--r2-ease-out) both;
+  animation-delay: calc(var(--r2-i, 0) * 60ms);
+}
+[data-r2] .r2-grow-y {
+  transform-origin: center bottom;
+  animation: r2-grow-y var(--r2-t-data) var(--r2-ease-out) both;
+  animation-delay: calc(var(--r2-i, 0) * 40ms);
+}
+[data-r2] .r2-fade-up {
+  animation: r2-fade-up 260ms var(--r2-ease-out) both;
+  animation-delay: calc(var(--r2-i, 0) * 40ms);
+}
+[data-r2] .r2-sticker-pop {
+  animation: r2-pop var(--r2-t-slow) var(--r2-ease-spring) both;
+}
+[data-r2] .r2-sticker-sway {
+  animation: r2-pop var(--r2-t-slow) var(--r2-ease-spring) both, r2-sway 4s ease-in-out var(--r2-t-slow) infinite;
+}
+[data-r2] .r2-dot-pop {
+  animation: r2-dot-pop 180ms var(--r2-ease-spring) both;
+  animation-delay: calc(var(--r2-t-data) + var(--r2-i, 0) * 40ms);
+}
+[data-r2] .r2-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: r2-draw var(--r2-t-data) var(--r2-ease-out) both;
+}
+[data-r2] .r2-curve-fill {
+  animation: r2-fade 300ms ease-out var(--r2-t-data) both;
+}
+[data-r2] .r2-curve-avg {
+  animation: r2-fade 200ms ease-out calc(var(--r2-t-data) + 300ms) both;
+}
+[data-r2] .r2-pulse {
+  animation: r2-pulse 300ms ease-in-out both;
+}
+[data-r2] .r2-skeleton {
+  background: var(--r2-surface2);
+  animation: r2-shimmer 1.4s ease-in-out infinite;
+}
+
+/* hover and press */
+[data-r2] .r2-tile {
+  transition: transform var(--r2-t-fast) var(--r2-ease-out);
+}
+[data-r2] .r2-tile:hover { transform: translateY(-2px); }
+[data-r2] .r2-tile:active { transform: scale(0.98); transition-duration: 80ms; }
+[data-r2] .r2-tile:hover .r2-icon { transform: rotate(-4deg); }
+[data-r2] .r2-icon { transition: transform var(--r2-t-fast) var(--r2-ease-out); }
+
+/* sheets and popovers */
+@keyframes r2-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes r2-dim-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes r2-popover-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+[data-r2] .r2-sheet { animation: r2-sheet-in var(--r2-t-slow) var(--r2-ease-sheet) both; }
+[data-r2] .r2-dim { animation: r2-dim-in 200ms ease-out both; }
+[data-r2] .r2-popover { transform-origin: top right; animation: r2-popover-in 160ms var(--r2-ease-out) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-r2] *,
+  [data-r2] *::before,
+  [data-r2] *::after {
+    animation-duration: 120ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  [data-r2] .r2-grow-x,
+  [data-r2] .r2-grow-y,
+  [data-r2] .r2-fade-up,
+  [data-r2] .r2-sticker-pop,
+  [data-r2] .r2-sticker-sway,
+  [data-r2] .r2-dot-pop,
+  [data-r2] .r2-draw,
+  [data-r2] .r2-sheet,
+  [data-r2] .r2-popover,
+  [data-r2] .r2-pulse {
+    animation-name: r2-fade !important;
+  }
+  [data-r2] .r2-tile:hover,
+  [data-r2] .r2-tile:active,
+  [data-r2] .r2-tile:hover .r2-icon { transform: none; }
+}
+
+/* standings bar: width grows from 0 to --r2-w */
+@keyframes r2-grow-w {
+  from { width: 0; }
+  to { width: var(--r2-w); }
+}
+[data-r2] .r2-grow-w {
+  animation: r2-grow-w var(--r2-t-data) var(--r2-ease-out) both;
+  animation-delay: calc(var(--r2-i, 0) * 60ms);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-r2] .r2-grow-w { animation-name: r2-fade !important; }
+}
+
+@keyframes r2-ring {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+[data-r2] .r2-ring-mask {
+  stroke-dasharray: 100;
+  animation: r2-ring var(--r2-t-data) var(--r2-ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-r2] .r2-ring-mask { animation-name: r2-fade !important; stroke-dashoffset: 0; }
+}
