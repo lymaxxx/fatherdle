@@ -3,7 +3,7 @@ import type { DailyGameStanding, GameSlug, Player, Submission } from "@/lib/type
 import { calculateAllDailyStandings, compareGameSubmissions } from "../engine";
 import { addDays, listDatesInRange, mondayOf } from "../dates";
 import { panelColorOf } from "./colors";
-import { computeWeek, nameList, ordinalLower, plural, refOf, type DayCell, type WeekCore } from "./common";
+import { computeWeek, nameList, peopleList, ordinalLower, plural, refOf, type DayCell, type WeekCore } from "./common";
 import { scoreFor } from "./feed";
 import { connectionsSolved, fixedOf, safeMeta, valueOf } from "./game";
 import type {
@@ -315,7 +315,7 @@ function gamesBlock(ctx: R2Context, player: Player, mine: Submission[], standing
   const names = best.map((s) => gameOf(s).name);
   const played = new Set(stats.map((s) => s.slug));
   const never = ctx.activeGames.filter((s) => s !== "custom" && !played.has(s)).map((s) => gameOf(s).name);
-  const unplayed = never.length ? `Not played in the last ${PLAYER_WINDOW} days: ${never.length > 3 ? `${never.slice(0, 3).join(", ")} and ${never.length - 3} more` : nameList(never)}` : "";
+  const unplayed = never.length ? `Not played in the last ${PLAYER_WINDOW} days: ${peopleList(never)}` : "";
   return { sentence: `Last ${PLAYER_WINDOW} days${names.length ? ` · best at ${nameList(names)}` : ""}`, cards, unplayed };
 }
 

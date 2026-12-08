@@ -86,6 +86,7 @@ export function DayRail({ days, selected, today }: { days: R2FeedDay[]; selected
           {next.month !== month ? <MonthHeading label={next.month} /> : null}
           <button
             type="button"
+            className="r2-hit"
             onClick={() => setShown(visible.length + MORE)}
             style={{ display: "inline-flex", alignItems: "center", gap: 2, alignSelf: "flex-start", padding: "6px 0", background: "none", border: 0, color: "var(--r2-muted)", fontFamily: "var(--r2-font-body)", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
           >

@@ -248,7 +248,7 @@ describe("r2 stats", () => {
   it("today: nobody posted yet reads as names to wait for, not 'everyone has posted'", () => {
     const s = stats(ctxOf(p4day("2026-11-18"), "2026-11-19", "today"));
     const b = s.blocks.find((x) => x.id === "still-to-play");
-    expect(b?.sentence).toMatch(/^Alex, Chris, Maya and 1 more haven't posted\./);
+    expect(b?.sentence).toMatch(/^Alex, Chris and 2 others haven't posted\./);
     expect(b?.sentence).not.toMatch(/Everyone has posted/);
     expect(s.lowData).not.toBeNull();
     const some = stats(ctxOf([...day("2026-11-18"), sub("p1", "maptap", "2026-11-19", 900), sub("p2", "maptap", "2026-11-19", 800), sub("p2", "wordle", "2026-11-19", 3), sub("p1", "wordle", "2026-11-19", 4)], "2026-11-19", "today"));

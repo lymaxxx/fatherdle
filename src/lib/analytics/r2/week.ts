@@ -3,7 +3,7 @@ import type { Submission } from "@/lib/types";
 import { compareGameSubmissions } from "../engine";
 import { formatDateRangeLabel } from "../dates";
 import { isoWeek, ordinal } from "../cards";
-import { DAY_NAMES, DOW, addDays, computeWeek, daysWonOf, mondayOf, nameList, ordinalLower, plural, refOf, standingRows, type WeekCore } from "./common";
+import { DAY_NAMES, DOW, addDays, computeWeek, daysWonOf, mondayOf, nameList, peopleList, ordinalLower, plural, refOf, standingRows, type WeekCore } from "./common";
 import { mondayOfWeekId, weekIdOf } from "./weekid";
 import type { R2Context, R2PlayerRef, R2Week, R2WeekGameWinner, R2WeekGrid, R2WeekRecord } from "./types";
 
@@ -113,8 +113,8 @@ export function buildWeek(ctx: R2Context, idOrDate: string): R2Week | null {
       const shared = champions.length > 1;
       const wins = (id: string) => rows.find((r) => r.player.id === id)?.wins ?? 0;
       headline = shared
-        ? `${nameList(champions.map((c) => c.name))} finished level on ${top.points}.`
-        : `${nameList(levelRows.map((r) => r.player.name))} finished level on ${top.points}. ${top.player.name} takes it on game wins, ${wins(top.player.id)} to ${wins(levelRows[1].player.id)}.`;
+        ? `${peopleList(champions.map((c) => c.name))} finished level on ${top.points}.`
+        : `${peopleList(levelRows.map((r) => r.player.name))} finished level on ${top.points}. ${top.player.name} takes it on game wins, ${wins(top.player.id)} to ${wins(levelRows[1].player.id)}.`;
     } else {
       const won = core.days.filter((d) => d.winners.includes(top.player.id)).length;
       const margin = second ? (top.points as number) - (second.points as number) : 0;
@@ -204,8 +204,8 @@ export function buildWeek(ctx: R2Context, idOrDate: string): R2Week | null {
         ? turningPoint(core, top.player.id, names)
         : top
           ? champions.length > 1
-            ? `${nameList(levelRows.map((r) => r.player.name))} were level at the top at the end.`
-            : `${nameList(levelRows.map((r) => r.player.name))} were level at the top at the end. ${top.player.name} won the tie-break on game wins.`
+            ? `${peopleList(levelRows.map((r) => r.player.name))} were level at the top at the end.`
+            : `${peopleList(levelRows.map((r) => r.player.name))} were level at the top at the end. ${top.player.name} won the tie-break on game wins.`
           : "",
     records: records(core, ctx),
     mine,

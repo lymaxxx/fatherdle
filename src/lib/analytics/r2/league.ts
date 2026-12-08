@@ -9,7 +9,7 @@ import {
   addDays,
   computeWeek,
   mondayOf,
-  nameList,
+  nameList, peopleList,
   ordinalLower,
   plural,
   refOf,
@@ -54,9 +54,9 @@ export function leaderLine(
     const ahead = leaders.filter((r) => r.rank === leaders[0].rank);
     const wins =
       ahead.length < leaders.length
-        ? ` ${nameList(ahead.map((r) => r.player.name))} ${ahead.length > 1 ? "are" : "is"} ahead on game wins.`
+        ? ` ${peopleList(ahead.map((r) => r.player.name))} ${ahead.length > 1 ? "are" : "is"} ahead on game wins.`
         : "";
-    return `${nameList(leaders.map((r) => r.player.name))} are level at the top on ${top}.${wins}${open}`;
+    return `${peopleList(leaders.map((r) => r.player.name))} are level at the top on ${top}.${wins}${open}`;
   }
   const leader = scored[0];
   const second = scored[1];
@@ -70,7 +70,7 @@ export function leaderLine(
   if (!need) return `${base}${open}`;
   // Several players level for 2nd all need it.
   const chasers = scored.filter((r) => r.points === second.points && r !== leader);
-  const names = nameList(chasers.map((r) => r.player.name));
+  const names = peopleList(chasers.map((r) => r.player.name));
   const verb = chasers.length > 1 ? "need" : "needs";
   const lead =
     scored.length >= 10 || chasers.length > 1
@@ -120,7 +120,7 @@ export function previousSentence(prev: R2PreviousLeague[]): string {
   if (last.length === 1) return `${best.name} won the last league.`;
   if (best.n === last.length && tiedBest.length === 1) return `${best.name} has won all ${last.length} of the last ${last.length}.`;
   if (best.n === 1 && last.length > 1) return `${plural(wins.size, "different winner")} in the last ${last.length}.`;
-  if (tiedBest.length > 1) return `${nameList(tiedBest.map((t) => t.name))} have each won ${best.n} of the last ${last.length}.`;
+  if (tiedBest.length > 1) return `${peopleList(tiedBest.map((t) => t.name))} have each won ${best.n} of the last ${last.length}.`;
   return `${best.name} has won ${best.n} of the last ${last.length}.`;
 }
 

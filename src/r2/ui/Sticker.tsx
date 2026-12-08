@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
 import { cx } from "./cx";
+import { CountNum } from "./CountNum";
 
 export type StickerCorner = "tr" | "tl" | "br" | "bl";
 
@@ -131,7 +132,7 @@ export function PointsSticker({ points, size = 120, ...rest }: { points: number 
     <Sticker size={size} {...rest}>
       <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: size * 0.01 }}>
         <span className="r2-display r2-num" style={{ fontSize: size * 0.38, lineHeight: 1 }}>
-          {points}
+          {typeof points === "number" ? <CountNum value={points} /> : points}
         </span>
         <span className="r2-display" style={{ fontSize: size * 0.12, lineHeight: 1, letterSpacing: "0.08em" }}>
           PTS

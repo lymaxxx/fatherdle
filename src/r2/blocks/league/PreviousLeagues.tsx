@@ -3,19 +3,20 @@
 import React from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { CountNum } from "@/r2/ui/CountNum";
 import { Chip } from "@/r2/ui/Chip";
 import { SectionHeading } from "@/r2/ui/SectionHeading";
 import { PlaceColumns } from "@/r2/ui/PlaceColumns";
 import { EmptyState } from "@/r2/ui/EmptyState";
 import { playerColorOf } from "@/r2/tokens";
-import { nameList, ordinalLower } from "@/lib/analytics/r2/common";
+import { peopleList, ordinalLower } from "@/lib/analytics/r2/common";
 import type { R2MyRecord, R2PreviousLeague } from "@/lib/analytics/r2/types";
 
 const colourOf = (p: { color: string; name: string }) => playerColorOf({ color: p.color, slug: p.name.toLowerCase() });
 
 export function LeagueCard({ w }: { w: R2PreviousLeague }) {
   const tied = w.winners.length > 1;
-  const names = nameList(w.winners.map((p) => p.name));
+  const names = peopleList(w.winners.map((p) => p.name));
   const youText = w.myPlace == null ? null : w.myPlace === 1 ? "you won" : `you: ${ordinalLower(w.myPlace)}`;
   return (
     <Link
@@ -68,7 +69,7 @@ export function YourRecord({ record }: { record: R2MyRecord }) {
   const stat = (n: string | number, label: string) => (
     <div>
       <div className="r2-display r2-num" style={{ fontSize: 56, lineHeight: 1 }}>
-        {n}
+        {typeof n === "number" ? <CountNum value={n} /> : n}
       </div>
       <div style={{ fontSize: 12, fontWeight: 500, color: "var(--r2-muted)", marginTop: 2 }}>{label}</div>
     </div>

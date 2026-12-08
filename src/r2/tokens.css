@@ -266,3 +266,12 @@ html:has([data-r2][data-mode="dark"]) body {
 @media (prefers-reduced-motion: reduce) {
   [data-r2] .r2-modal, [data-r2] .r2-popover-l { animation-name: r2-fade !important; }
 }
+
+/* hit area: visually small controls get a 44px tap target through an invisible pseudo-element */
+[data-r2] .r2-hit { position: relative; }
+[data-r2] .r2-hit::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: max(100%, 44px); transform: translateY(-50%); }
+
+/* visible focus ring everywhere (keyboard only): lime on dark, ink on light */
+[data-r2] :focus-visible { outline: 2px solid var(--r2-focus, var(--r2-lime)); outline-offset: 2px; }
+[data-r2][data-mode="light"] { --r2-focus: var(--r2-ink); }
+[data-r2] .r2-field:focus-visible { outline-offset: 0; }

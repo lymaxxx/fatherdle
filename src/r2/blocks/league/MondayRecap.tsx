@@ -6,7 +6,7 @@ import { ArrowRight, Share, X } from "lucide-react";
 import { PlayerCircle } from "@/r2/ui/PlayerCircle";
 import { PointsSticker } from "@/r2/ui/Sticker";
 import { playerColorOf } from "@/r2/tokens";
-import { nameList, plural } from "@/lib/analytics/r2/common";
+import { peopleList, plural } from "@/lib/analytics/r2/common";
 import type { R2Recap } from "@/lib/analytics/r2/types";
 
 const KEY = "puzzleague.recapDismissed";
@@ -31,7 +31,7 @@ export function dismissRecap(weekId: string) {
 export function MondayRecap({ recap, onShare, onDismiss }: { recap: R2Recap; onShare?: () => void; onDismiss: () => void }) {
   const champ = recap.champions[0];
   const colour = playerColorOf({ color: champ.color, slug: champ.name.toLowerCase() });
-  const names = nameList(recap.champions.map((c) => c.name));
+  const names = peopleList(recap.champions.map((c) => c.name));
   const sentence =
     recap.champions.length > 1
       ? `shared the title on ${recap.points} · took ${plural(recap.daysWon, "day")}`

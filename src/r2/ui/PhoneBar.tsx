@@ -30,7 +30,8 @@ export function PhoneBar({ alwaysVisible, roomName, meInitial, meColor, meName, 
             type="button"
             onClick={(e) => onRoomClick(e.currentTarget)}
             data-testid="r2-room-chip"
-            aria-label="Switch room"
+            className="r2-hit"
+            aria-label={`Switch room, ${roomName || "Room"}`}
             style={{ height: 36, display: "inline-flex", alignItems: "center", gap: 6, padding: "0 10px 0 14px", borderRadius: 99, border: 0, background: "var(--r2-surface)", color: "var(--r2-text)", fontWeight: 600, fontSize: 14, cursor: "pointer", maxWidth: 160 }}
           >
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{roomName || "Room"}</span>

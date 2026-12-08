@@ -73,7 +73,7 @@ export function PeriodSelector<T extends string = string>({ options, value, onCh
               refs.current[o.id] = el;
             }}
             role="tab"
-            className={o.phoneHidden ? "max-md:hidden" : undefined}
+            className={o.phoneHidden ? "r2-hit max-md:hidden" : "r2-hit"}
             aria-selected={on}
             type="button"
             onClick={() => onChange(o.id)}

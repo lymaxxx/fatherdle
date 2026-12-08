@@ -60,13 +60,16 @@ export function PlaceColumns({ columns, width = 36, maxHeight = 64, ordinal = fa
                   alignItems: "flex-start",
                   justifyContent: "center",
                   paddingTop: 6,
-                  fontSize: width < 44 && (ordinal || c.tied) ? 11 : width < 36 ? Math.max(11, Math.round(width * 0.42)) : 16,
+                  fontSize: width < 44 && ordinal ? 11 : width < 36 ? Math.max(11, Math.round(width * 0.42)) : 16,
+                  position: "relative",
                   lineHeight: 1,
                   transformOrigin: "bottom",
                 } as React.CSSProperties
               }
             >
-              {placeText(c.place, c.tied, ordinal)}
+              {c.tied ? <span aria-hidden style={{ position: "absolute", top: 3, left: 4, fontFamily: "var(--r2-font-body)", fontWeight: 800, fontSize: 10, lineHeight: 1 }}>=</span> : null}
+              {placeText(c.place, false, ordinal)}
+              {c.tied ? <span className="sr-only">tied</span> : null}
             </span>
           )}
           <span className="r2-display" style={{ fontSize: 10, letterSpacing: "0.05em", color: "var(--r2-muted)", lineHeight: 1, whiteSpace: "nowrap" }}>

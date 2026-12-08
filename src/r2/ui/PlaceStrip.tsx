@@ -60,7 +60,8 @@ export function PlaceStrip({ rows, columns, cell = 32, cellWidth, gap = 4, label
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  fontSize: Math.round(cell * (r.tied?.[ci] ? 0.42 : 0.5)),
+                  fontSize: Math.max(10, Math.round(cell * 0.5)),
+                  position: "relative",
                   lineHeight: 1,
                   background: p == null || p <= 0 ? "transparent" : onColour && p >= 4 ? "transparent" : R2_PLACE_VARS[Math.min(Math.max(p, 1), 4) - 1],
                   border:
@@ -73,7 +74,11 @@ export function PlaceStrip({ rows, columns, cell = 32, cellWidth, gap = 4, label
                 } as React.CSSProperties
               }
             >
-              {p != null && p > 0 ? (r.tied?.[ci] ? `=${p}` : p) : ""}
+              {p != null && p > 0 && r.tied?.[ci] ? (
+                <span aria-hidden style={{ position: "absolute", top: Math.max(1, Math.round(cell * 0.06)), left: Math.max(2, Math.round(cell * 0.12)), fontFamily: "var(--r2-font-body)", fontWeight: 800, fontSize: Math.max(9, Math.round(cell * 0.34)), lineHeight: 1 }}>=</span>
+              ) : null}
+              {p != null && p > 0 ? p : ""}
+              {p != null && p > 0 && r.tied?.[ci] ? <span className="sr-only">tied</span> : null}
             </span>
           ))}
         </div>

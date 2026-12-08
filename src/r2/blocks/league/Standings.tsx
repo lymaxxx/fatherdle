@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import Link from "next/link";
 import { StandingsBar } from "@/r2/ui/StandingsBar";
@@ -48,12 +48,47 @@ const placeOf = (r: R2StandingRow): React.ReactNode =>
   );
 
 /**
+ * FLIP on rank change: rows tagged `data-flip` slide from their old position to the new one (400ms) and the climber
+ * pulses once. Skipped on first paint, under prefers-reduced-motion, and when nothing moved.
+ */
+function useFlip(root: React.RefObject<HTMLElement | null>, order: string) {
+  const prev = useRef<Map<string, { x: number; y: number; rank: number }>>(new Map());
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const next = new Map<string, { x: number; y: number; rank: number }>();
+    el.querySelectorAll<HTMLElement>("[data-flip]").forEach((n) => {
+      if (n.offsetParent === null) return; // hidden twin (desktop/phone)
+      const r = n.getBoundingClientRect();
+      next.set(n.dataset.flip!, { x: r.left, y: r.top, rank: Number(n.dataset.rank) });
+    });
+    if (!reduce && prev.current.size) {
+      el.querySelectorAll<HTMLElement>("[data-flip]").forEach((n) => {
+        const a = prev.current.get(n.dataset.flip!);
+        const b = next.get(n.dataset.flip!);
+        if (!a || !b || (a.x === b.x && a.y === b.y) || typeof n.animate !== "function") return;
+        n.animate([{ transform: `translate(${a.x - b.x}px, ${a.y - b.y}px)` }, { transform: "none" }], { duration: 400, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+        if (b.rank < a.rank) {
+          n.classList.remove("r2-pulse");
+          void n.offsetWidth;
+          n.classList.add("r2-pulse");
+        }
+      });
+    }
+    prev.current = next;
+  }, [root, order]);
+}
+
+/**
  * League table (handover §6). Up to 9 players are all big pill rows; from 10, the top five are big and the rest
  * small rows: two columns on desktop (own shared scale), one column on phone (the big rows' scale).
  * One scale per group: the leader's bar plus points reach the right edge. No card behind it.
  */
 export function Standings({ rows, mode, countedTotal, maxSmall = 12, link = true, className, phoneSmall = 5, tieWeek }: StandingsProps) {
   const [expanded, setExpanded] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useFlip(rootRef, rows.map((r) => `${r.player.id}:${r.rank}`).join(","));
   const many = rows.length >= 10;
   const big = many ? rows.slice(0, 5) : rows;
   let small = many ? rows.slice(5) : [];
@@ -72,11 +107,11 @@ export function Standings({ rows, mode, countedTotal, maxSmall = 12, link = true
 
   const wrap = (r: R2StandingRow, node: React.ReactNode) =>
     link ? (
-      <Link key={r.player.id} href={`/test/players/${r.player.id}`} style={{ display: "block", color: "inherit", textDecoration: "none" }}>
+      <Link key={r.player.id} data-flip={r.player.id} data-rank={r.rank} href={`/test/players/${r.player.id}`} style={{ display: "block", color: "inherit", textDecoration: "none" }}>
         {node}
       </Link>
     ) : (
-      <div key={r.player.id}>{node}</div>
+      <div key={r.player.id} data-flip={r.player.id} data-rank={r.rank}>{node}</div>
     );
 
   // Phone: ranks 6-10 first, "Show all N" for the rest; my row stays pinned when it would be hidden.
@@ -106,7 +141,7 @@ export function Standings({ rows, mode, countedTotal, maxSmall = 12, link = true
     );
 
   return (
-    <div className={className} data-testid="r2-standings">
+    <div ref={rootRef} className={className} data-testid="r2-standings">
       <div style={{ display: "flex", flexDirection: "column", gap: "var(--r2-bar-row-gap, 16px)" }}>
         {big.map((r, i) => bar(r, i, "big", scale, digits))}
       </div>

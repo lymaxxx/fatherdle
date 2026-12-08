@@ -2,7 +2,7 @@
 
 import React from "react";
 import { HBar } from "@/r2/ui/HBar";
-import { nameList } from "@/lib/analytics/r2/common";
+import { peopleList } from "@/lib/analytics/r2/common";
 import { Dot, StatCard, ColourPill, pc, mutedOn } from "./common";
 import type { B } from "./today";
 
@@ -127,7 +127,7 @@ export function LeadChanges({ block, index }: { block: B<"lead-changes">; index:
 
 export function BestDay({ block, index }: { block: B<"best-day">; index: number }) {
   const d = block.data;
-  const names = nameList(d.winners.map((w) => w.name));
+  const names = peopleList(d.winners.map((w) => w.name));
   return (
     <StatCard block={block} index={index} hideSentence>
       <div style={{ display: "flex", alignItems: "center", gap: 18 }}>

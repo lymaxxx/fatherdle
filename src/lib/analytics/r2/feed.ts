@@ -5,7 +5,7 @@ import { calculateAllDailyStandings, calculateLeagueStandings } from "../engine"
 import { addDays, resolveDatePeriod } from "../dates";
 import { resultModuleFor } from "../cards";
 import { panelColorOf } from "./colors";
-import { DAY_NAMES, DOW, nameList, ordinalLower, plural, refOf } from "./common";
+import { DAY_NAMES, DOW, nameList, peopleList, ordinalLower, plural, refOf } from "./common";
 import type {
   R2Context,
   R2Feed,
@@ -263,7 +263,7 @@ export function buildFeed(ctx: R2Context): R2Feed {
       points: top,
       title:
         tops.length > 1
-          ? `${nameList(tops.map((r) => r.player.name))} are level`
+          ? `${peopleList(tops.map((r) => r.player.name))} are level`
           : isToday
           ? `${tops[0].player.name} leads the day`
           : `${tops[0].player.name} won the day`,

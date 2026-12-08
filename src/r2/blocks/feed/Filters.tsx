@@ -16,6 +16,7 @@ function FilterPill({ active, children, onClick, caret, label }: { active?: bool
     <button
       type="button"
       onClick={onClick}
+      className="r2-hit"
       aria-pressed={caret ? undefined : !!active}
       aria-label={label}
       style={{

@@ -3,7 +3,7 @@ import type { DailyGameStanding, GameSlug, Player, Submission } from "@/lib/type
 import { calculateAllDailyStandings, calculateDailyGameStanding, compareGameSubmissions } from "../engine";
 import { addDays, listDatesInRange, mondayOf } from "../dates";
 import { panelColorOf } from "./colors";
-import { nameList, ordinalLower, placeMark, plural, refOf, tieNames } from "./common";
+import { nameList, peopleList, ordinalLower, placeMark, plural, refOf, tieNames } from "./common";
 import { geoguessrRounds, mapTapRounds, whenographyYears } from "../rounds";
 import { scoreFor } from "./feed";
 import type {
@@ -337,8 +337,8 @@ export function buildGame(ctx: R2Context): R2GamePage {
     });
     const also = rk.slice(3).map((r) => r.playerName);
     const still = todayStanding.missingPlayers.map((p) => p.name);
-    const list = (xs: string[], cap: number) => (xs.length > cap ? `${xs.slice(0, cap - 1).join(", ")} and ${xs.length - (cap - 1)} more` : nameList(xs));
-    const note = [also.length ? `${list(also, 3)} posted too` : "", still.length ? `${list(still, 3)} still to play` : ""].filter(Boolean).join(" · ");
+    const list = (xs: string[]) => peopleList(xs);
+    const note = [also.length ? `${list(also)} posted too` : "", still.length ? `${list(still)} still to play` : ""].filter(Boolean).join(" · ");
     todayBlock = { panels, note };
   }
 

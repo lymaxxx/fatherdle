@@ -4,7 +4,7 @@ import { calculateAllDailyStandings, compareGameSubmissions } from "../engine";
 import { addDays, listDatesInRange, mondayOf } from "../dates";
 import { isoWeek } from "../cards";
 import { panelColorOf } from "./colors";
-import { DAY_NAMES, DOW, nameList, numWord, ordinalLower, plural, refOf, tieNames } from "./common";
+import { DAY_NAMES, DOW, nameList, peopleList, numWord, ordinalLower, plural, refOf, tieNames } from "./common";
 import { longDate } from "./feed";
 import { weekIdOf } from "./weekid";
 import { playerColorOf } from "@/r2/tokens";
@@ -474,7 +474,7 @@ function todayBlocks(m: Model): Block[] {
     const open = pending.slice(0, 6).map((d) => ({ slug: d.gameSlug, name: gameOf(d.gameSlug).name, have: d.submissionCount, need: d.requiredCount }));
     // an empty room has nobody to wait for
     if (day.played.length > 0 || recent.size > 0) {
-      const list = (ns: string[]) => (ns.length > 3 ? `${ns.slice(0, 3).join(", ")} and ${ns.length - 3} more` : nameList(ns));
+      const list = (ns: string[]) => peopleList(ns);
       const none = waiting.filter((w) => w.posted === 0).map((w) => w.player.name);
       const some = waiting.filter((w) => w.posted > 0);
       const parts: string[] = [];
@@ -773,7 +773,7 @@ function gameFocus(m: Model, slug: string, days: number): Block<"game-focus"> | 
     .sort((a, b) => b.wins - a.wins || a.player.name.localeCompare(b.player.name));
   if (rows.length < 2) return null;
   const top = rows.filter((r) => r.wins === rows[0].wins);
-  return blk("game-focus", `Who wins ${gameOf(slug).name}`, `${nameList(top.map((r) => r.player.name))} ${top.length > 1 ? "lead" : "leads"} ${gameOf(slug).name} on wins.`, "small", null, { game: gameRef(slug), rows: rows.slice(0, 6), days });
+  return blk("game-focus", `Who wins ${gameOf(slug).name}`, `${peopleList(top.map((r) => r.player.name))} ${top.length > 1 ? "lead" : "leads"} ${gameOf(slug).name} on wins.`, "small", null, { game: gameRef(slug), rows: rows.slice(0, 6), days });
 }
 
 /** Current win streaks of a game and "played every game" streaks, one per player, longest first (3 days or more). */
@@ -895,8 +895,8 @@ function monthBlocks(m: Model): Block[] {
     const topN = counts[0];
     const topNames = groups.get(topN)!;
     const F = word(finished.length);
-    let sentence = `${nameList(topNames)} won ${word(topN)}${topNames.length > 1 ? " each" : ""} of the ${F} finished weeks`;
-    const rest = counts.slice(1).map((c) => `${nameList(groups.get(c)!)} ${word(c)}${groups.get(c)!.length > 1 ? " each" : ""}`);
+    let sentence = `${peopleList(topNames)} won ${word(topN)}${topNames.length > 1 ? " each" : ""} of the ${F} finished weeks`;
+    const rest = counts.slice(1).map((c) => `${peopleList(groups.get(c)!)} ${word(c)}${groups.get(c)!.length > 1 ? " each" : ""}`);
     if (rest.length) sentence += `; ${rest.join(", ")}`;
     sentence += ".";
     if (topNames.length === 1 && counts.length === 1) sentence = `${topNames[0]} won all ${F} finished weeks.`;

@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import { cx } from "./cx";
 
 export interface PillProps {
   children: React.ReactNode;
@@ -43,13 +44,13 @@ export const Pill = React.forwardRef<HTMLElement, PillProps>(function Pill(
   };
   if (href)
     return (
-      <Link ref={ref as React.Ref<HTMLAnchorElement>} href={href} className={className} style={css} aria-current={ariaCurrent ?? active ? "page" : undefined} title={title}>
+      <Link ref={ref as React.Ref<HTMLAnchorElement>} href={href} className={cx("r2-hit", className)} style={css} aria-current={ariaCurrent ?? active ? "page" : undefined} title={title}>
         {icon}
         {children}
       </Link>
     );
   return (
-    <button ref={ref as React.Ref<HTMLButtonElement>} type="button" onClick={onClick} className={className} style={css} aria-pressed={active} title={title}>
+    <button ref={ref as React.Ref<HTMLButtonElement>} type="button" onClick={onClick} className={cx("r2-hit", className)} style={css} aria-pressed={active} title={title}>
       {icon}
       {children}
     </button>

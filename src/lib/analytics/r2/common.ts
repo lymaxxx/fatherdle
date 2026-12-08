@@ -18,6 +18,13 @@ export function nameList(names: string[]): string {
   return names.length <= 1 ? names[0] ?? "" : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
+/** Player names for a sentence: up to `cap` (2) read out, the rest become "and N others" ("Alex, Maya and 3 others"). */
+export function peopleList(names: string[], cap = 2): string {
+  if (names.length <= cap) return nameList(names);
+  const rest = names.length - cap;
+  return `${names.slice(0, cap).join(", ")} and ${rest} ${rest === 1 ? "other" : "others"}`;
+}
+
 const NUM_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 /** "five" for 0-10, digits above. */
 export function numWord(n: number): string {

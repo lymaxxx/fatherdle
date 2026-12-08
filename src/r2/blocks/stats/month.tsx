@@ -4,7 +4,7 @@ import React from "react";
 import { PlaceStrip } from "@/r2/ui/PlaceStrip";
 import { PlayerCircle } from "@/r2/ui/PlayerCircle";
 import { GameIcon } from "@/r2/ui/GameIcon";
-import { nameList } from "@/lib/analytics/r2/common";
+import { peopleList } from "@/lib/analytics/r2/common";
 import { usePhone } from "@/r2/hooks/useMedia";
 import type { R2PairData } from "@/lib/analytics/r2/stats-types";
 import { Dot, StatCard, ColourPill, pc, useRows } from "./common";
@@ -50,7 +50,7 @@ export function WeeksWon({ block, index }: { block: B<"weeks-won">; index: numbe
               ))}
             </div>
             <div style={{ fontWeight: 800, fontSize: 13, textAlign: "center", lineHeight: 1.15, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {nameList(w.champions.map((c) => c.name))}
+              {peopleList(w.champions.map((c) => c.name))}
               {w.live ? <div style={{ fontWeight: 600, fontSize: 11 }}>{w.champions.length > 1 ? "lead" : "leads"} the week</div> : null}
             </div>
           </div>
