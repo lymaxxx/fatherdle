@@ -19,8 +19,8 @@ export interface LeagueParams {
   week?: string;
   feedLimit?: number;
   feedDate?: string;
-  /** "feed" adds r2.feed (the selected day of the Feed page; `feedDate` picks the day, default today). */
-  view?: "feed";
+  /** "feed" adds r2.feed (the selected day of the Feed page; `feedDate` picks the day, default today); "game" adds r2.game for `game`. */
+  view?: "feed" | "game";
 }
 
 /** Loosely typed /api/league payload; the v1 shape is large and pages narrow what they use. */

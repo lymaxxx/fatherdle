@@ -1,0 +1,56 @@
+/* Games page (step 5): rail, hero, block grid. Imported by src/r2/pages/Game.tsx (kept out of tokens.css so merges stay easy). */
+[data-r2] { --r2-game-title: 84px; --r2-game-h: 26px; --r2-game-pad: 32px; --r2-game-sentence: 22px; }
+@media (max-width: 767px) { [data-r2] { --r2-game-title: 52px; --r2-game-h: 22px; --r2-game-pad: 20px; --r2-game-sentence: 19px; } }
+[data-r2] .r2-game { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+[data-r2] .r2-game-main { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+[data-r2] .r2-game-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+[data-r2] .r2-game-row > * { min-width: 0; }
+@media (min-width: 768px) {
+  [data-r2] .r2-game { grid-template-columns: 200px minmax(0, 1fr); gap: 32px; }
+  [data-r2] .r2-game-main { gap: 32px; }
+}
+@media (min-width: 1180px) { [data-r2] .r2-game { grid-template-columns: 240px minmax(0, 1fr); } }
+
+/* hero: title, sentence, status | ring on the right (phone: ring and status share the third row) */
+[data-r2] .r2-game-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "title title" "sentence sentence" "ring status"; gap: 12px 16px; align-items: center; }
+[data-r2] .r2-game-hero-noring { grid-template-areas: "title title" "sentence sentence" "status status"; }
+[data-r2] .r2-game-hero > .area-title { grid-area: title; min-width: 0; }
+[data-r2] .r2-game-hero > .area-sentence { grid-area: sentence; }
+[data-r2] .r2-game-hero > .area-status { grid-area: status; }
+[data-r2] .r2-game-hero > .area-ring { grid-area: ring; }
+@media (min-width: 768px) {
+  [data-r2] .r2-game-hero { min-height: 196px; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title ring" "sentence ring" "status ring"; gap: 12px 32px; }
+  [data-r2] .r2-game-hero-noring { min-height: 0; grid-template-areas: "title" "sentence" "status"; grid-template-columns: minmax(0, 1fr); }
+}
+
+/* rail (desktop) and strip (phone) */
+[data-r2] .r2-game-item { --c: var(--r2-lime); }
+[data-r2] .r2-game-item[aria-current="page"] { background: var(--r2-surface2); box-shadow: inset 3px 0 0 var(--c); }
+[data-r2][data-mode="light"] .r2-game-item[aria-current="page"] { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--c) 60%, #121212); }
+[data-r2] .r2-game-item:hover:not([aria-current="page"]) { background: color-mix(in srgb, var(--r2-surface2) 55%, transparent); }
+[data-r2] .r2-game-strip-item { --c: var(--r2-lime); }
+[data-r2] .r2-game-strip-item .r2-game-ringed { border-radius: 18px; padding: 3px; }
+[data-r2] .r2-game-strip-item[aria-current="page"] .r2-game-ringed { box-shadow: 0 0 0 3px var(--c); }
+[data-r2][data-mode="light"] .r2-game-strip-item[aria-current="page"] .r2-game-ringed { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 60%, #121212); }
+
+/* records: label above the value on desktop, beside it on phone */
+[data-r2] .r2-game-rec { display: flex; flex-direction: column; gap: 2px; }
+@media (max-width: 767px) { [data-r2] .r2-game-rec { flex-direction: row; align-items: center; gap: 12px; } }
+
+/* today panels */
+[data-r2] .r2-game-panels { display: flex; gap: 10px; }
+[data-r2] .r2-game-panel { width: 170px; }
+@media (max-width: 767px) { [data-r2] .r2-game-panel { width: auto; flex: 1 1 0; padding: 12px !important; } }
+
+/* place strip cells */
+[data-r2] .r2-hist-cell { width: 30px; height: 24px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; line-height: 1; flex: none; }
+@media (max-width: 767px) {
+  [data-r2] .r2-hist-cell { width: 17px; height: 22px; border-radius: 5px; }
+  [data-r2] .r2-hist-row { gap: 2px !important; }
+  [data-r2] .r2-hist-axis { padding-left: 28px !important; }
+}
+[data-r2] { --r2-rec-size: 40px; }
+@media (max-width: 767px) { [data-r2] { --r2-rec-size: 38px; } }
+
+[data-r2] .r2-game-gc { color: var(--gc); }
+[data-r2][data-mode="light"] .r2-game-gc { color: color-mix(in srgb, var(--gc) 55%, #121212); }

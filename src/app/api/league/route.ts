@@ -85,6 +85,34 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    // v2 game view: the page reads only r2.game (plus the shell basics). `game` (or the v1 `gameSlug`) names the game.
+    if (searchParams.get("v") === "2" && searchParams.get("view") === "game") {
+      return NextResponse.json({
+        r2: {
+          game: buildR2({
+            todayDate,
+            players,
+            submissions: allSubmissions,
+            period: resolveDatePeriod("month", todayDate),
+            scope,
+            activeGames: todayGameList,
+            meId: players.find((p) => p.id === searchParams.get("me"))?.id,
+            view: "game",
+            gameSlug: (searchParams.get("game") || searchParams.get("gameSlug") || "") as GameSlug,
+            room: { name: settings.name, code: settings.code },
+          }).game,
+        },
+        todayDate,
+        room: {
+          name: settings.name,
+          code: settings.code,
+          disabledGames: settings.disabledGames,
+          activeGames: todayGameList,
+        },
+        players,
+      });
+    }
+
     const earliestDate =
       allSubmissions.length > 0 ? allSubmissions[0].leagueDate : todayDate;
 
