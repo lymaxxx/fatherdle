@@ -20,7 +20,7 @@ export interface LeagueParams {
   feedLimit?: number;
   feedDate?: string;
   /** "feed" adds r2.feed (the selected day of the Feed page; `feedDate` picks the day, default today); "game" adds r2.game for `game`. */
-  view?: "feed" | "stats" | "game";
+  view?: "feed" | "stats" | "game" | "player";
 }
 
 /** Loosely typed /api/league payload; the v1 shape is large and pages narrow what they use. */
@@ -52,7 +52,10 @@ function queryFor(me: string, p: LeagueParams): string {
   const q = new URLSearchParams({ v: "2", preset: p.period ?? "week" });
   if (p.start) q.set("start", p.start);
   if (p.end) q.set("end", p.end);
-  if (p.player) q.set("playerId", p.player);
+  if (p.player) {
+    q.set("playerId", p.player);
+    q.set("player", p.player);
+  }
   if (p.game) q.set("gameSlug", p.game);
   if (p.gameDate) q.set("gameDate", p.gameDate);
   if (p.week) q.set("week", p.week);

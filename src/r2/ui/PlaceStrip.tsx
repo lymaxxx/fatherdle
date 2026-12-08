@@ -6,6 +6,8 @@ export interface PlaceStripRow {
   label?: React.ReactNode;
   /** Place per column (1 = first). null = didn't play. */
   places: Array<number | null>;
+  /** Posted that day but nothing counted: a greyed-out empty cell (35%), no number. */
+  dim?: boolean[];
 }
 
 export interface PlaceStripProps {
@@ -38,7 +40,9 @@ export function PlaceStrip({ rows, columns, cell = 32, cellWidth, gap = 4, label
       {rows.map((r, ri) => (
         <div key={r.id} style={{ display: "flex", alignItems: "center", gap }}>
           {labelWidth ? <span style={{ width: labelWidth, flex: "none", fontSize: 13, fontWeight: 600, color: "var(--r2-text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.label}</span> : null}
-          {r.places.map((p, ci) => (
+          {r.places.map((p, ci) => r.dim?.[ci] ? (
+            <span key={ci} aria-label="Didn't count" style={{ width: cellWidth ?? cell, height: cell, borderRadius: Math.round(cell * 0.28), flex: "none", opacity: 0.35, background: onColour ? "transparent" : "var(--r2-surface2)", border: `1.5px solid ${onColour ? "var(--r2-ink)" : "var(--r2-line)"}` }} />
+          ) : (
             <span
               key={ci}
               className="r2-fade-up r2-display"

@@ -7,7 +7,7 @@ import { GameIcon } from "@/r2/ui/GameIcon";
 import type { R2GamePage, R2GameRing } from "@/lib/analytics/r2/game-types";
 
 /** Anton title that shrinks to fit its box, and falls back to the short name when even that is too small. */
-export function FitTitle({ name, short, color }: { name: string; short: string; color?: string }) {
+export function FitTitle({ name, short, color, upper = true }: { name: string; short: string; color?: string; upper?: boolean }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
   const [fit, setFit] = useState<{ useShort: boolean; scale: number }>({ useShort: false, scale: 1 });
@@ -46,7 +46,7 @@ export function FitTitle({ name, short, color }: { name: string; short: string; 
     <div ref={boxRef} style={{ minWidth: 0, flex: 1, overflow: "hidden", paddingTop: 2 }}>
       <h1
         className="r2-display"
-        style={{ margin: 0, lineHeight: 0.92, textTransform: "uppercase", color: color ?? "var(--r2-ink)", whiteSpace: "nowrap", fontSize: `calc(var(--r2-game-title) * ${fit.scale.toFixed(4)})` }}
+        style={{ margin: 0, lineHeight: 0.92, textTransform: upper ? "uppercase" : "none", color: color ?? "var(--r2-ink)", whiteSpace: "nowrap", fontSize: `calc(var(--r2-game-title) * ${fit.scale.toFixed(4)})` }}
       >
         <span ref={textRef} style={{ display: "inline-block", fontSize: "inherit" }} data-fit-text>
           {text}

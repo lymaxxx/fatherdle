@@ -35,7 +35,7 @@ const fmt1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
 const compact = (n: number) => (n >= 10000 ? `${Math.round(n / 100) / 10}k`.replace(/\.0k$/, "k") : String(Math.round(n * 10) / 10));
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
 
-function safeMeta(s: Submission): Record<string, unknown> {
+export function safeMeta(s: Submission): Record<string, unknown> {
   try {
     const m = JSON.parse(s.metadataJson || "{}");
     return m && typeof m === "object" ? (m as Record<string, unknown>) : {};
@@ -66,7 +66,7 @@ const META: Partial<Record<GameSlug, string>> = {
 };
 
 /** Games with a fixed scale: where the worst and best possible averages sit. */
-interface Fixed {
+export interface Fixed {
   /** Scale value that means "nothing" (bar length 0). */
   worst: number;
   /** Scale value that means "perfect" (bar length 1). */
@@ -81,7 +81,7 @@ interface Fixed {
   unit: string;
 }
 
-function fixedOf(slug: GameSlug, subs: Submission[]): Fixed | null {
+export function fixedOf(slug: GameSlug, subs: Submission[]): Fixed | null {
   const last = subs[subs.length - 1];
   const meta = last ? safeMeta(last) : {};
   const points = (max: number, plot = true): Fixed => ({ worst: 0, best: max, maxLabel: fmt(max), plot, plotTitle: `OUT OF ${fmt(max)}`, unit: "" });
@@ -110,7 +110,7 @@ function fixedOf(slug: GameSlug, subs: Submission[]): Fixed | null {
 }
 
 /** The number a result counts as in averages (a failed Connections is the worst 4; a failed guess game is already 7). */
-function valueOf(s: Submission): number {
+export function valueOf(s: Submission): number {
   if (s.gameSlug === "connections") {
     const m = asNum(safeMeta(s).mistakes);
     return s.failed ? 4 : m ?? s.primaryValue;
@@ -593,7 +593,7 @@ function recordsBlock(slug: GameSlug, mine: Submission[], ref: (id: string) => R
 }
 
 const CONN: Record<string, "yellow" | "green" | "blue" | "purple"> = { "🟨": "yellow", "🟩": "green", "🟦": "blue", "🟪": "purple" };
-function connectionsSolved(raw: string): Array<"yellow" | "green" | "blue" | "purple"> {
+export function connectionsSolved(raw: string): Array<"yellow" | "green" | "blue" | "purple"> {
   return raw
     .split("\n")
     .map((l) => l.trim())

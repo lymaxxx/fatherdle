@@ -4,6 +4,7 @@ import { buildWeek } from "./week";
 import { buildFeed } from "./feed";
 import { buildStats } from "./stats";
 import { buildGame } from "./game";
+import { buildPlayer } from "./player";
 
 export type { R2Context, R2Payload } from "./types";
 
@@ -28,5 +29,7 @@ export function buildR2(ctx: R2Context): R2Payload {
 
   // Game block (`view=game`): the route skips everything else (lean payload: { r2: { game }, todayDate, room, players }).
   if (ctx.view === "game" && ctx.gameSlug !== undefined) out.game = buildGame(ctx);
+  // Player block (`view=player`): lean payload like the game view.
+  if (ctx.view === "player") out.player = buildPlayer(ctx);
   return out;
 }
