@@ -170,13 +170,15 @@ describe("r2 game", () => {
     expect(alex.places[13]).toBe(2); // today: 2nd
     expect(alex.places[0]).toBeNull(); // 6 Nov: nobody played
     expect(alex.places[4]).toBe(1); // 10 Nov
-    expect(h.sentence).toBe("Alex finished top 2 on 9 of 9 days.");
+    expect(h.sentence).toBe("Alex and Chris each finished top 2 on 9 of 9 counted days.");
+    expect(h.counted[13]).toBe(true);
+    expect(h.counted[0]).toBe(false);
     expect(h.rows[0].player.name).toBe("Alex");
   });
 
   it("states records with holder and date, ties as +N more, and the best round", () => {
     const g = buildGame(ctxOf(maptapData(), "game", "maptap"));
-    expect(g.records?.[0]).toMatchObject({ label: "Best ever", value: "950", date: "14 Nov", extra: "+1 more", fresh: false });
+    expect(g.records?.[0]).toMatchObject({ label: "Best ever", value: "950", date: "14 Nov", extra: null, fresh: false });
     expect(g.records?.[0].who.name).toBe("Chris");
     const round = g.records?.find((r) => r.label === "Best round");
     // a perfect round shared by more than three results says nothing: left out
@@ -309,6 +311,145 @@ describe("r2 game", () => {
       expect(g.special.bins).toHaveLength(11);
       expect(g.special.sentence).toBe("The typical score is 8/10, with 1 perfect ten.");
     }
+  });
+
+  const withActive = (...extra: GameSlug[]) => ({ activeGames: [...ACTIVE, ...extra], scope: () => [...ACTIVE, ...extra] });
+
+  it("history: days that did not count are faded and never counted as wins", () => {
+    const data: Submission[] = [];
+    for (let d = 10; d <= 12; d++) for (const [pid, v] of [["p1", 800], ["p2", 900], ["p3", 700]] as const) data.push(sub(pid, "maptap", day(d), v));
+    // 13-15: only Chris posts MapTap while two others play Wordle: the game stays pending
+    for (let d = 13; d <= 15; d++) {
+      data.push(sub("p1", "maptap", day(d), 990), sub("p2", "wordle", day(d), 3), sub("p3", "wordle", day(d), 4));
+    }
+    const g = buildGame(ctxOf(data, "game", "maptap"));
+    const h = g.history!;
+    // 10-12 Nov counted; 13-15 Nov stayed pending
+    expect(h.counted.slice(4, 7)).toEqual([true, true, true]);
+    expect(h.counted.slice(7, 10)).toEqual([false, false, false]);
+    // three players: the measure is wins, and Chris's pending days are not among them
+    expect(h.sentence).toBe("Alex won 3 of 3 counted days.");
+  });
+
+  it("history: shared places are marked", () => {
+    const data: Submission[] = [];
+    for (let d = 10; d <= 16; d++) for (const [pid, v] of [["p1", 900], ["p2", 900], ["p3", 700]] as const) data.push(sub(pid, "maptap", day(d), v));
+    const h = buildGame(ctxOf(data, "game", "maptap")).history!;
+    expect(h.rows.find((r) => r.player.name === "Chris")!.tied.slice(4, 11)).toEqual(Array(7).fill(true));
+    expect(h.rows.find((r) => r.player.name === "Maya")!.tied.every((t) => !t)).toBe(true);
+  });
+
+  it("Strands: a best average of zero hints is a full bar, not NaN", () => {
+    const data: Submission[] = [];
+    const hints: Record<string, number[]> = { p1: [0, 0, 0, 0, 0, 0], p2: [1, 2, 1, 0, 1, 1], p3: [2, 3, 1, 2, 2, 1] };
+    for (const [pid, list] of Object.entries(hints)) list.forEach((h, i) => data.push(sub(pid, "strands", day(10 + i), h, { metadataJson: JSON.stringify({ hints: h }) })));
+    const g = buildGame(ctxOf(data, "game", "strands", withActive("strands")));
+    const rows = g.average!.rows;
+    expect(rows.every((r) => Number.isFinite(r.fill))).toBe(true);
+    expect(rows[0]).toMatchObject({ label: "0.0", fill: 1 });
+    expect(rows[2].fill).toBeGreaterThan(0);
+    expect(rows[2].fill).toBeLessThan(rows[1].fill);
+  });
+
+  it("ties in the hero sentence name two players at most", () => {
+    const five = (n: number[]) => n.flatMap((d) => (["p1", "p2", "p3", "p4", "p5"] as const).map((pid) => sub(pid, "maptap", day(d), 800)));
+    const g = buildGame(ctxOf(five([10, 11, 12, 13, 14, 15, 16]), "game", "maptap"));
+    expect(g.hero.sentence).toBe("Five players have each won 6 of the last 6, no clear leader.");
+    const two: Submission[] = [];
+    for (let d = 10; d <= 16; d++) two.push(sub("p1", "maptap", day(d), 900), sub("p2", "maptap", day(d), 900), sub("p3", "maptap", day(d), 700));
+    expect(buildGame(ctxOf(two, "game", "maptap")).hero.sentence).toBe("Alex and Chris have each won 6 of the last 6.");
+  });
+
+  it("the hero never falls back to a count of results", () => {
+    const pending: Submission[] = [];
+    for (let d = 10; d <= 14; d++) pending.push(sub("p1", "maptap", day(d), 900), sub("p2", "wordle", day(d), 3), sub("p3", "wordle", day(d), 4));
+    expect(buildGame(ctxOf(pending, "game", "maptap")).hero.sentence).toBe("Not enough counted days yet.");
+    const some: Submission[] = [];
+    for (let d = 10; d <= 11; d++) some.push(sub("p1", "maptap", day(d), 800), sub("p2", "maptap", day(d), 900));
+    for (let d = 12; d <= 14; d++) some.push(sub("p1", "maptap", day(d), 900), sub("p2", "wordle", day(d), 3), sub("p3", "wordle", day(d), 4));
+    const g = buildGame(ctxOf(some, "game", "maptap"));
+    expect(g.hero.sentence).toBe("Alex won the last counted day, 11 Nov.");
+    for (const x of [pending, some]) expect(buildGame(ctxOf(x, "game", "maptap")).hero.sentence).not.toMatch(/results? from/);
+  });
+
+  it("Connections without readable solve orders talks about mistakes, not a zero count", () => {
+    const data: Submission[] = [];
+    const mist: Record<string, number> = { p1: 0, p2: 1, p3: 2 };
+    for (const [pid, m] of Object.entries(mist)) for (let i = 0; i < 6; i++) data.push(sub(pid, "connections", day(10 + i), m, { metadataJson: JSON.stringify({ mistakes: m }) }));
+    const g = buildGame(ctxOf(data, "game", "connections"));
+    expect(g.special?.kind === "connections" && g.special.sentence).toMatch(/^Most solves have no mistakes/);
+    expect(g.special?.kind === "connections" && g.special.order).toEqual([]);
+  });
+
+  it("rail: a game nobody played today is quiet, not pending", () => {
+    const data: Submission[] = [10, 11, 12].flatMap((d) => [sub("p1", "krillion", day(d), 400), sub("p2", "krillion", day(d), 300)]);
+    const g = buildGame(ctxOf([...maptapData(), ...data], "game", "maptap"));
+    expect(g.rail.active.find((r) => r.slug === "krillion")?.sub).toBe("quiet today");
+  });
+
+  it("personal-best ladder: joint holders are named (two), four or more drop the ladder, and Best ever is not shown twice", () => {
+    const build = (best: Record<string, number>) => {
+      const out: Submission[] = [];
+      for (const [pid, top] of Object.entries(best)) for (let i = 0; i < 6; i++) out.push(sub(pid, "krillion", day(10 + i), i === 2 ? top : top - 50));
+      return out;
+    };
+    const two = buildGame(ctxOf(build({ p1: 500, p2: 500, p3: 400 }), "game", "krillion"));
+    expect(two.special?.kind === "ladder" && two.special.sentence).toBe("Alex and Chris share the best mark: 500.");
+    expect(two.records).toBeNull();
+    const many = buildGame(ctxOf(build({ p1: 500, p2: 500, p3: 500, p4: 500, p5: 400 }), "game", "krillion"));
+    expect(many.special).toBeNull();
+  });
+
+  it("an active game nobody played for 30 days says when it was last played and keeps its records", () => {
+    const data: Submission[] = [];
+    for (let d = 5; d <= 9; d++) for (const pid of ["p1", "p2", "p3"]) data.push(sub(pid, "wordle", `2026-10-0${d}`, pid === "p1" ? 3 : 4));
+    const g = buildGame(ctxOf(data, "game", "wordle"));
+    expect(g.state).toBe("low");
+    expect(g.hero.sentence).toBe("Last played 9 Oct.");
+    expect(g.lowText).toMatch(/Not played in the last 30 days/);
+    expect(g.records?.[0].label).toBe("Best ever");
+  });
+
+  it("the group average keeps its decimals", () => {
+    const data: Submission[] = [];
+    for (const pid of ["p1", "p2", "p3"]) [5, 6, 5, 6, 5, 6].forEach((v, i) => data.push(sub(pid, "catfishing", day(10 + i), v)));
+    const g = buildGame(ctxOf(data, "game", "catfishing", withActive("catfishing")));
+    expect(g.outOfMax?.group.label).toBe("5.5");
+    expect(g.outOfMax?.sentence).toContain("5.5 (55% of the max)");
+  });
+
+  it("axis labels use k from 1,000 with one decimal", () => {
+    const data: Submission[] = [];
+    const vals: Record<string, number[]> = { p1: [20000, 21000, 19000, 22000, 20500, 21500], p2: [12000, 13000, 11000, 12500, 13500, 12000], p3: [9000, 8000, 9500, 8500, 10000, 9000] };
+    for (const [pid, list] of Object.entries(vals)) list.forEach((v, i) => data.push(sub(pid, "geoguessr", day(10 + i), v)));
+    const ticks = buildGame(ctxOf(data, "game", "geoguessr")).outOfMax!.ticks;
+    expect(ticks.length).toBeGreaterThan(2);
+    for (const t of ticks) expect(t.label).toMatch(/^\d+(\.\d)?k$/);
+  });
+
+  it("round fallbacks: GeoGuessr bars and Whenography years come from the share text when the metadata is empty", () => {
+    const bars = (n: number) => Array.from({ length: 5 }, () => `${"🟩".repeat(n)}${"⬛".repeat(10 - n)}`).join("\n");
+    const geo: Submission[] = [];
+    for (const pid of ["p1", "p2", "p3"]) for (let i = 0; i < 6; i++) geo.push(sub(pid, "geoguessr", day(10 + i), 20000, { rawText: bars(8) }));
+    const rg = buildGame(ctxOf(geo, "game", "geoguessr")).rounds;
+    expect(rg?.rows).toHaveLength(5);
+    expect(rg?.rows[0].display).toBe("4,000");
+    const wh: Submission[] = [];
+    const years = "Whenography\n19 yrs off\nspot on\n4 yrs off\n40 yrs off\n7 yrs off";
+    for (const pid of ["p1", "p2", "p3"]) for (let i = 0; i < 6; i++) wh.push(sub(pid, "whenography", day(10 + i), 3000, { rawText: years, metadataJson: "{}" }));
+    const rw = buildGame(ctxOf(wh, "game", "whenography", withActive("whenography"))).rounds;
+    expect(rw?.rows.map((r) => r.display)).toEqual(["19 yrs", "0 yrs", "4 yrs", "40 yrs", "7 yrs"]);
+    expect(rw!.rows[1].fill).toBeGreaterThan(rw!.rows[3].fill);
+  });
+
+  it("records count other players, not results, and drop a mark four players share", () => {
+    const wordle = (marks: Record<string, number[]>) => Object.entries(marks).flatMap(([pid, l]) => l.map((v, i) => sub(pid, "wordle", day(10 + i), v)));
+    const two = buildGame(ctxOf(wordle({ p1: [3, 4, 4, 5, 4, 4], p2: [3, 4, 5, 5, 4, 4], p3: [4, 4, 4, 5, 4, 4] }), "game", "wordle"));
+    expect(two.records?.[0]).toMatchObject({ label: "Best ever", extra: "+1 more" });
+    const alone = buildGame(ctxOf(wordle({ p1: [3, 3, 3, 3, 4, 4], p2: [4, 4, 5, 5, 4, 4], p3: [4, 4, 4, 5, 4, 4] }), "game", "wordle"));
+    expect(alone.records?.[0].extra).toBeNull();
+    const four = buildGame(ctxOf(wordle({ p1: [3, 4, 4, 5, 4, 4], p2: [3, 4, 5, 5, 4, 4], p3: [3, 4, 4, 5, 4, 4], p4: [3, 4, 4, 5, 4, 4] }), "game", "wordle"));
+    expect(four.records?.find((r) => r.label === "Best ever")).toBeUndefined();
   });
 
   it("stays small", () => {

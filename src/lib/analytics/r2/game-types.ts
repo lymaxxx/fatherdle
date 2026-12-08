@@ -19,8 +19,10 @@ export interface R2GameRing {
   segments: { label: string; value: number; color: string }[];
   /** Leader's share of the wins ("41%"). */
   centre: string;
-  /** "Alex's wins" / "Joint lead". */
+  /** "Alex's wins" / "Alex & Maya" / "Joint lead". */
   caption: string;
+  /** The period the ring covers ("Last 30 days"). */
+  span: string;
 }
 
 export interface R2GameHero {
@@ -83,12 +85,17 @@ export interface R2GameHistoryRow {
   you: boolean;
   /** One place per day (1 = first). null = no result that day. */
   places: (number | null)[];
+  /** Per day: the place is shared with another player (drawn "=1"). */
+  tied: boolean[];
 }
 
 export interface R2GameHistory {
+  /** The one takeaway ("" when no counted day gives one). */
   sentence: string;
   /** Dates (YYYY-MM-DD), oldest first; the last one is today (or the last result day of a game that is not tracked). */
   days: string[];
+  /** Per day: the game counted (a Qualified day). Days that did not count are drawn faded. */
+  counted: boolean[];
   rows: R2GameHistoryRow[];
   /** Players left out of the strip. */
   more: number;

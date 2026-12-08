@@ -27,22 +27,22 @@ function LowBox({ text }: { text: string }) {
 }
 
 function Body({ game, today, loading }: { game: R2GamePage; today: string; loading: boolean }) {
+  // Records sit beside today and the averages when there is no history strip to pair them with.
+  const recordsUp = !game.history && !!game.records;
+  const firstRow = !!game.today || !!game.average || recordsUp;
   const rest = (
     <>
-      {game.today ? (
+      {firstRow ? (
         <div className="r2-game-row">
-          <TodayBlock today={game.today} color={game.color} />
+          {game.today ? <TodayBlock today={game.today} color={game.color} /> : null}
           {game.average ? <AverageBlock average={game.average} /> : null}
-        </div>
-      ) : game.average ? (
-        <div className="r2-game-row">
-          <AverageBlock average={game.average} />
+          {recordsUp ? <RecordsBlock records={game.records!} /> : null}
         </div>
       ) : null}
       {game.outOfMax ? <OutOfMaxBlock plot={game.outOfMax} rounds={game.rounds} color={game.color} /> : game.rounds ? <RoundsBlock rounds={game.rounds} color={game.color} /> : null}
-      {game.history || game.records ? (
+      {game.history ? (
         <div className="r2-game-row">
-          {game.history ? <HistoryBlock history={game.history} today={today} /> : null}
+          <HistoryBlock history={game.history} today={today} />
           {game.records ? <RecordsBlock records={game.records} /> : null}
         </div>
       ) : null}
@@ -61,6 +61,11 @@ function Body({ game, today, loading }: { game: R2GamePage; today: string; loadi
             </div>
           ) : null}
           {game.lowText ? <LowBox text={game.lowText} /> : null}
+          {game.records ? (
+            <div className="r2-game-row">
+              <RecordsBlock records={game.records} />
+            </div>
+          ) : null}
         </>
       ) : (
         rest

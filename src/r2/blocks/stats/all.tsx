@@ -55,6 +55,7 @@ export function LongestReign({ block, index }: { block: B<"longest-reign">; inde
 
 export function RecordsWall({ block, index }: { block: B<"records-wall">; index: number }) {
   const d = block.data;
+  const { shown, toggle } = useRows(d.items, 5);
   return (
     <section className="r2-fade-up" style={{ ["--r2-i" as string]: index, display: "flex", flexDirection: "column", gap: 20, minWidth: 0 } as React.CSSProperties}>
       <div>
@@ -64,7 +65,7 @@ export function RecordsWall({ block, index }: { block: B<"records-wall">; index:
         <p style={{ margin: "12px 0 0", fontSize: "var(--r2-fs-body)", fontWeight: 600, color: "var(--r2-muted)" }}>{block.sentence}</p>
       </div>
       <div className="r2-st-records">
-        {d.items.map((it) => (
+        {shown.map((it) => (
           <div key={it.game.slug} style={{ background: it.game.color, color: "var(--r2-ink)", borderRadius: 20, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 800, fontSize: 14 }}>
               <GameIcon slug={it.game.slug} size={26} />
@@ -74,13 +75,12 @@ export function RecordsWall({ block, index }: { block: B<"records-wall">; index:
               {it.value}
             </div>
             <div style={{ fontSize: 12, fontWeight: 700, color: "var(--r2-ink-muted)" }}>
-              {it.holder.name} · {it.dateLabel}
-              {it.tied > 0 ? ` · +${it.tied} tied` : ""}
+              {it.holders.map((h) => h.name).join(" = ")} · {it.dateLabel}
             </div>
           </div>
         ))}
-        {d.more > 0 ? <span style={{ alignSelf: "center", fontSize: 13, fontWeight: 700, color: "var(--r2-muted)" }}>+{d.more} more games</span> : null}
       </div>
+      {toggle}
     </section>
   );
 }
@@ -115,8 +115,8 @@ export function Attendance({ block, index }: { block: B<"attendance">; index: nu
           <div key={r.player.id} style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
             <Dot p={r.player} size={30} />
             <span style={{ width: 70, flex: "none", fontWeight: 700, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.player.name}</span>
-            <span style={{ flex: 1, minWidth: 0, height: 16, borderRadius: 99, background: "var(--r2-surface2)", overflow: "hidden", display: "block" }}>
-              <span className="r2-grow-x r2-st-ring" style={{ ["--r2-i" as string]: i, display: "block", height: "100%", width: `${(r.days / d.totalDays) * 100}%`, borderRadius: 99, background: pc(r.player) } as React.CSSProperties} />
+            <span style={{ flex: "0 1 240px", minWidth: 0, height: 16, borderRadius: 99, background: "var(--r2-surface2)", overflow: "hidden", display: "block" }}>
+              <span className="r2-grow-x r2-st-ring" style={{ ["--r2-i" as string]: i, display: "block", height: "100%", width: `${d.totalDays > 0 ? Math.min(1, r.days / d.totalDays) * 100 : 0}%`, borderRadius: 99, background: pc(r.player) } as React.CSSProperties} />
             </span>
             <span className="r2-display r2-num" style={{ flex: "none", width: 34, textAlign: "right", fontSize: 20 }}>
               {r.days}

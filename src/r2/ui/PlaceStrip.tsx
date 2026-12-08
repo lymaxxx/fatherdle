@@ -6,6 +6,8 @@ export interface PlaceStripRow {
   label?: React.ReactNode;
   /** Place per column (1 = first). null = didn't play. */
   places: Array<number | null>;
+  /** Per column: this place is shared with another player ("=1"). */
+  tied?: boolean[];
 }
 
 export interface PlaceStripProps {
@@ -29,7 +31,7 @@ export function PlaceStrip({ rows, columns, cell = 32, cellWidth, gap = 4, label
       {columns ? (
         <div style={{ display: "flex", gap, paddingLeft: labelWidth ? labelWidth + gap : 0 }}>
           {columns.map((c, i) => (
-            <span key={i} style={{ width: cellWidth ?? cell, textAlign: "center", fontFamily: "var(--r2-font-display)", fontSize: 11, letterSpacing: "0.05em", color: "var(--r2-muted)" }}>
+            <span key={i} style={{ width: cellWidth ?? cell, textAlign: "center", fontFamily: "var(--r2-font-display)", fontSize: 11, letterSpacing: "0.05em", color: onColour ? "var(--r2-ink-muted)" : "var(--r2-muted)" }}>
               {c}
             </span>
           ))}
@@ -51,7 +53,7 @@ export function PlaceStrip({ rows, columns, cell = 32, cellWidth, gap = 4, label
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  fontSize: Math.round(cell * 0.5),
+                  fontSize: Math.round(cell * (r.tied?.[ci] ? 0.42 : 0.5)),
                   lineHeight: 1,
                   background: p == null || p <= 0 ? "transparent" : onColour && p >= 4 ? "transparent" : R2_PLACE_VARS[Math.min(Math.max(p, 1), 4) - 1],
                   border:
@@ -64,7 +66,7 @@ export function PlaceStrip({ rows, columns, cell = 32, cellWidth, gap = 4, label
                 } as React.CSSProperties
               }
             >
-              {p != null && p > 0 ? p : ""}
+              {p != null && p > 0 ? (r.tied?.[ci] ? `=${p}` : p) : ""}
             </span>
           ))}
         </div>

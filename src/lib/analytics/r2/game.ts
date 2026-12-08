@@ -3,7 +3,8 @@ import type { DailyGameStanding, GameSlug, Player, Submission } from "@/lib/type
 import { calculateAllDailyStandings, calculateDailyGameStanding, compareGameSubmissions } from "../engine";
 import { addDays, listDatesInRange, mondayOf } from "../dates";
 import { panelColorOf } from "./colors";
-import { nameList, ordinalLower, plural, refOf } from "./common";
+import { nameList, ordinalLower, placeMark, plural, refOf, tieNames } from "./common";
+import { geoguessrRounds, mapTapRounds, whenographyYears } from "../rounds";
 import { scoreFor } from "./feed";
 import type {
   R2GameAverage,
@@ -32,7 +33,8 @@ const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "S
 const shortDate = (date: string) => `${Number(date.slice(8, 10))} ${MONTHS_SHORT[Number(date.slice(5, 7)) - 1]}`;
 const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
 const fmt1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
-const compact = (n: number) => (n >= 10000 ? `${Math.round(n / 100) / 10}k`.replace(/\.0k$/, "k") : String(Math.round(n * 10) / 10));
+/** Axis labels: "750", "1k", "2.5k", "10k". */
+const compact = (n: number) => (Math.abs(n) >= 1000 ? `${Math.round(n / 100) / 10}k`.replace(/\.0k$/, "k") : String(Math.round(n * 10) / 10));
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
 
 function safeMeta(s: Submission): Record<string, unknown> {
@@ -104,6 +106,8 @@ function fixedOf(slug: GameSlug, subs: Submission[]): Fixed | null {
       return { worst: 7, best: 1, maxLabel: null, plot: true, plotTitle: "OUT OF 6 GUESSES", unit: "guesses" };
     case "connections":
       return { worst: 4, best: 0, maxLabel: null, plot: false, plotTitle: "", unit: "mistakes" };
+    case "strands":
+      return { worst: 4, best: 0, maxLabel: null, plot: false, plotTitle: "", unit: "hints" };
     default:
       return null;
   }
@@ -126,6 +130,15 @@ function niceStep(range: number): number {
 }
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
+
+/**
+ * Orders results of different days (records, personal bests). Poople has a par that changes daily, so it compares
+ * strokes relative to par (the stored secondary value, higher is better) instead of raw guesses.
+ */
+function compareAcross(a: Submission, b: Submission): number {
+  if (a.gameSlug === "poople" && a.failed === b.failed && a.secondaryValue != null && b.secondaryValue != null) return b.secondaryValue - a.secondaryValue;
+  return compareGameSubmissions(a, b);
+}
 
 interface PlayerAvg {
   player: Player;
@@ -166,6 +179,7 @@ function buildRail(ctx: R2Context, subs: Submission[]): R2GamePage["rail"] {
       const you = ctx.meId ? ` · you ${mine ? ordinalLower(mine.placement) : "–"}` : "";
       if (counts) sub = `counts${you}`;
       else if (!(ever.get(slug) ?? 0)) sub = "no results yet";
+      else if (st && st.submissionCount === 0) sub = "quiet today";
       else sub = mine ? `pending · you ${ordinalLower(mine.placement)}` : "pending";
     }
     return { slug, name: g.name, short: g.shortName, sub, counts };
@@ -185,7 +199,7 @@ function winsOf(standings: DailyGameStanding[]): Map<string, number> {
   return wins;
 }
 
-/** "Alex has won 4 of the last 6." (finished days only; null below 3 counted days). */
+/** "Alex has won 4 of the last 6." (finished counted days only; null below 3 counted days). Ties name two players at most. */
 function winsSentence(finished: DailyGameStanding[], name: (id: string) => string): string | null {
   if (finished.length < 3) return null;
   const k = Math.min(6, finished.length);
@@ -194,7 +208,25 @@ function winsSentence(finished: DailyGameStanding[], name: (id: string) => strin
   const top = wins[0][1];
   if (top < 2) return `Nobody has won more than once in the last ${k}.`;
   const tops = wins.filter((w) => w[1] === top).map((w) => name(w[0]));
-  return tops.length === 1 ? `${tops[0]} has won ${top} of the last ${k}.` : `${nameList(tops)} have each won ${top} of the last ${k}.`;
+  if (tops.length === 1) return `${tops[0]} has won ${top} of the last ${k}.`;
+  if (tops.length === 2) return `${nameList(tops)} have each won ${top} of the last ${k}.`;
+  return `${tieNames(tops).text} have each won ${top} of the last ${k}, no clear leader.`;
+}
+
+/** What the hero says when there are too few counted days for a streak sentence: the latest counted day, or who leads today. */
+function latestSentence(finished: DailyGameStanding[], todayStanding: DailyGameStanding | undefined, name: (id: string) => string): string {
+  const lastDay = finished[finished.length - 1];
+  const firsts = lastDay?.rankings.filter((r) => r.placement === 1).map((r) => name(r.playerId)) ?? [];
+  if (lastDay && firsts.length) {
+    const t = tieNames(firsts);
+    return `${t.text} ${t.plural ? "shared" : "won"} the last counted day, ${shortDate(lastDay.leagueDate)}.`;
+  }
+  const leading = todayStanding?.rankings.filter((r) => r.placement === 1).map((r) => name(r.playerId)) ?? [];
+  if (leading.length) {
+    const t = tieNames(leading);
+    return `${t.text} ${t.plural ? "lead" : "leads"} today.`;
+  }
+  return "Not enough counted days yet.";
 }
 
 function winRing(finished: DailyGameStanding[], byId: Map<string, Player>): R2GameHero["ring"] {
@@ -210,7 +242,8 @@ function winRing(finished: DailyGameStanding[], byId: Map<string, Player>): R2Ga
   return {
     segments,
     centre: `${Math.round((wins[0][1] / total) * 100)}%`,
-    caption: tops.length > 1 ? "Joint lead" : `${byId.get(wins[0][0])?.name ?? ""}'s wins`,
+    caption: tops.length === 1 ? `${byId.get(wins[0][0])?.name ?? ""}'s wins` : tops.length === 2 ? tops.map((t) => byId.get(t[0])?.name ?? "").join(" & ") : "Joint lead",
+    span: `Last ${GAME_WINDOW} days`,
   };
 }
 
@@ -271,13 +304,20 @@ export function buildGame(ctx: R2Context): R2GamePage {
   else status = { tone: "pending", label: `PENDING · ${todayStanding?.submissionCount ?? 0}/${todayStanding?.requiredCount ?? 1} NEEDED` };
 
   const low = active && dates.length < GAME_MIN_DAYS;
+  // An active game nobody has played for the whole window: its all-time records stay.
+  const stale = low && win.length === 0 && mine.length > 0;
   const state: R2GamePage["state"] = !active ? "off" : low ? "low" : "ok";
 
-  const lowText = low ? `History, averages and the win share unlock after ${GAME_MIN_DAYS} days of results.` : null;
+  const lowText = stale
+    ? `Not played in the last ${GAME_WINDOW} days. Past records stay.`
+    : low
+    ? `History, averages and the win share unlock after ${GAME_MIN_DAYS} days of results.`
+    : null;
   let sentence: string;
   if (!active) sentence = "Not tracked in this room any more.";
+  else if (stale) sentence = `Last played ${shortDate(lastDate)}.`;
   else if (low) sentence = win.length === 0 ? "Nobody has played it yet." : win.length === 1 ? "Played once. Waiting for more games." : `Played ${plural(win.length, "time")}. Waiting for more days.`;
-  else sentence = winsSentence(finished, nameOf) ?? `${plural(win.length, "result")} from ${plural(new Set(win.map((s) => s.playerId)).size, "player")} in the last ${GAME_WINDOW} days.`;
+  else sentence = winsSentence(finished, nameOf) ?? latestSentence(finished, todayStanding, nameOf);
   const hero: R2GameHero = {
     sentence,
     status,
@@ -314,7 +354,9 @@ export function buildGame(ctx: R2Context): R2GamePage {
   let average: R2GameAverage | null = null;
   if (state === "ok" && avgs.length >= 2) {
     const bestAvg = avgs[0].avg;
-    const fillOf = (v: number) => (fixed ? clamp01((fixed.worst - v) / (fixed.worst - fixed.best)) : clamp01(lower ? bestAvg / v : v / bestAvg));
+    // a best average of 0 is real (no hints at all): it is a full bar, and nothing divides by it
+    const fillOf = (v: number) =>
+      fixed && fixed.worst !== fixed.best ? clamp01((fixed.worst - v) / (fixed.worst - fixed.best)) : lower ? (v <= 0 ? 1 : clamp01(bestAvg / v)) : bestAvg > 0 ? clamp01(v / bestAvg) : 1;
     let shown = avgs.slice(0, 8);
     const meRow = avgs.find((a) => a.player.id === ctx.meId);
     if (meRow && !shown.includes(meRow)) shown = [...shown.slice(0, 7), meRow];
@@ -354,14 +396,15 @@ export function buildGame(ctx: R2Context): R2GamePage {
       from = Math.min(fixed.worst - 1, Math.max(Math.ceil(hi + 0.3), to + 2));
       tickStep = 1;
     }
-    const pct = (v: number) => clamp01((v - from) / (to - from));
+    const pct = (v: number) => (to === from ? 1 : clamp01((v - from) / (to - from)));
     const ticks: R2GameOutOfMax["ticks"] = [];
     const dir = to >= from ? 1 : -1;
     for (let v = from; dir * (v - to) <= 1e-9; v += dir * tickStep) ticks.push({ value: v, label: compact(v), pct: pct(v) });
     if (ticks[ticks.length - 1]?.value !== to) ticks.push({ value: to, label: compact(to), pct: 1 });
     const top = avgs[0];
-    const share = Math.round((lower ? (fixed.worst - 1 - (group - 1)) / (fixed.worst - 1) : group / fixed.best) * 100);
-    const groupText = lower ? `${fmt1(group)} guesses` : `${fmt(group)}${fixed.maxLabel ? ` (${share}% of the max)` : ""}`;
+    const share = Math.round((lower ? (fixed.worst - group) / Math.max(1, fixed.worst - 1) : fixed.best > 0 ? group / fixed.best : 0) * 100);
+    const groupLabel = labelOfAvg(slug, group);
+    const groupText = lower ? `${groupLabel} guesses` : `${groupLabel}${fixed.maxLabel ? ` (${share}% of the max)` : ""}`;
     outOfMax = {
       title: fixed.plotTitle,
       sentence: lower
@@ -369,7 +412,7 @@ export function buildGame(ctx: R2Context): R2GamePage {
         : `${top.player.name} averages highest at ${labelOfAvg(slug, top.avg)}; the group sits at ${groupText}.`,
       ticks,
       dots: avgs.map((a) => ({ player: refOf(a.player), you: a.player.id === ctx.meId, label: labelOfAvg(slug, a.avg), pct: pct(a.avg) })),
-      group: { label: lower ? fmt1(group) : fmt(group), pct: pct(group) },
+      group: { label: groupLabel, pct: pct(group) },
     };
   }
 
@@ -377,13 +420,13 @@ export function buildGame(ctx: R2Context): R2GamePage {
   const rounds = state === "ok" ? roundsBlock(slug, win) : null;
 
   // ---- last 14 days
-  const history = state === "off" || state === "ok" ? historyBlock(ctx, slug, end, standingOn, byId, active) : null;
+  const history = state === "off" || state === "ok" ? historyBlock(ctx, end, standingOn, byId, active) : null;
+
+  // ---- special (first: a personal-best ladder already shows the best mark, so the records skip it)
+  const special = state === "ok" ? specialBlock(ctx, slug, win, mine, byId) : null;
 
   // ---- records
-  const records = state === "low" ? null : recordsBlock(slug, mine, ref, today);
-
-  // ---- special
-  const special = state === "ok" ? specialBlock(ctx, slug, win, mine, byId) : null;
+  const records = state === "low" && !stale ? null : recordsBlock(slug, mine, ref, today, special?.kind === "ladder");
 
   return {
     ...page,
@@ -404,18 +447,6 @@ export function buildGame(ctx: R2Context): R2GamePage {
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-function mapTapRounds(s: Submission): number[] | null {
-  const r = safeMeta(s).rounds;
-  if (Array.isArray(r) && r.length >= 5) return (r as Array<{ score?: unknown }>).slice(0, 5).map((x) => asNum(x.score) ?? 0);
-  // Older shares: "92🏆 80👏 83🌟 91👑 0🪿"
-  const tokens = s.rawText
-    .split(/\s+/)
-    .map((t) => t.match(/^(\d{1,3})[^\d\s]+$/u))
-    .filter((m): m is RegExpMatchArray => !!m && +m[1] <= 100)
-    .map((m) => +m[1]);
-  return tokens.length === 5 ? tokens : null;
-}
-
 function roundsBlock(slug: GameSlug, win: Submission[]): R2GameRounds | null {
   if (slug === "maptap") {
     const rs = win.map(mapTapRounds).filter((r): r is number[] => !!r);
@@ -425,12 +456,7 @@ function roundsBlock(slug: GameSlug, win: Submission[]): R2GameRounds | null {
     return { title: "BY ROUND", caption: "Average round score, out of 100.", rows: [row("Easy r1–2", avgOf([0, 1])), row("Medium r3–4", avgOf([2, 3])), row("Hard r5", avgOf([4]))] };
   }
   if (slug === "geoguessr") {
-    const rs = win
-      .map((s) => {
-        const r = safeMeta(s).rounds;
-        return Array.isArray(r) && r.length >= 5 ? (r as Array<{ points?: unknown }>).slice(0, 5).map((x) => asNum(x.points) ?? 0) : null;
-      })
-      .filter((r): r is number[] => !!r);
+    const rs = win.map(geoguessrRounds).filter((r): r is number[] => !!r);
     if (rs.length < 5) return null;
     return {
       title: "BY ROUND",
@@ -442,32 +468,20 @@ function roundsBlock(slug: GameSlug, win: Submission[]): R2GameRounds | null {
     };
   }
   if (slug === "whenography") {
-    const rs = win
-      .map((s) => {
-        const r = safeMeta(s).rounds;
-        return Array.isArray(r) && r.length >= 5 ? (r as Array<{ yearsOff?: unknown }>).slice(0, 5).map((x) => asNum(x.yearsOff) ?? 0) : null;
-      })
-      .filter((r): r is number[] => !!r);
+    const rs = win.map(whenographyYears).filter((r): r is number[] => !!r);
     if (rs.length < 5) return null;
     const avgs = [0, 1, 2, 3, 4].map((i) => mean(rs.map((r) => r[i])));
     const max = Math.max(1, ...avgs);
     return {
       title: "BY ROUND",
-      caption: "Average years off per photo. Shorter is closer.",
-      rows: avgs.map((v, i) => ({ label: `R${i + 1}`, display: `${Math.round(v)} yrs`, fill: clamp01(v / max) })),
+      caption: "Average years off per photo. A longer bar is closer.",
+      rows: avgs.map((v, i) => ({ label: `R${i + 1}`, display: `${Math.round(v)} yrs`, fill: clamp01(1 - v / (max + 1)) })),
     };
   }
   return null;
 }
 
-function historyBlock(
-  ctx: R2Context,
-  slug: GameSlug,
-  end: string,
-  standingOn: Map<string, DailyGameStanding>,
-  byId: Map<string, Player>,
-  active: boolean
-): R2GameHistory | null {
+function historyBlock(ctx: R2Context, end: string, standingOn: Map<string, DailyGameStanding>, byId: Map<string, Player>, active: boolean): R2GameHistory | null {
   const days = listDatesInRange(addDays(end, -(GAME_HISTORY_DAYS - 1)), end);
   const places = new Map<string, Map<string, number>>();
   const withResults: string[] = [];
@@ -480,33 +494,54 @@ function historyBlock(
   if (withResults.length < 3) return null;
   const ids = new Set<string>();
   for (const m of places.values()) for (const id of m.keys()) ids.add(id);
-  const finishedDays = withResults.filter((d) => d < ctx.todayDate || !active);
+  // Only days that counted (Qualified) say anything about who won or placed.
+  const counted = days.map((d) => standingOn.get(d)?.status === "Qualified" && !!standingOn.get(d)?.rankings.length);
+  const finishedDays = withResults.filter((d) => (d < ctx.todayDate || !active) && standingOn.get(d)?.status === "Qualified");
+  const crowd = new Set(finishedDays.flatMap((d) => [...(places.get(d)?.keys() ?? [])])).size;
+  // With three or fewer players "top 2" is almost always true, so the measure is wins.
+  const cut = crowd >= 4 ? 2 : 1;
   const stats = [...ids].map((id) => {
     const mine = finishedDays.map((d) => places.get(d)?.get(id) ?? null);
-    return { id, top2: mine.filter((p) => p !== null && p <= 2).length, played: mine.filter((p) => p !== null).length };
+    return { id, hits: mine.filter((p) => p !== null && p <= cut).length, played: mine.filter((p) => p !== null).length };
   });
-  stats.sort((a, b) => b.top2 - a.top2 || b.played - a.played || (byId.get(a.id)?.name ?? "").localeCompare(byId.get(b.id)?.name ?? ""));
-  const subject = stats[0];
-  const sentence =
-    subject && subject.top2 >= 2 && finishedDays.length >= 3
-      ? `${byId.get(subject.id)?.name} finished top 2 on ${subject.top2} of ${finishedDays.length} days.`
-      : `Results on ${withResults.length} of the last ${GAME_HISTORY_DAYS} days.`;
+  stats.sort((a, b) => b.hits - a.hits || b.played - a.played || (byId.get(a.id)?.name ?? "").localeCompare(byId.get(b.id)?.name ?? ""));
+  const topHits = stats[0]?.hits ?? 0;
+  const subjects = stats.filter((s) => s.hits === topHits);
+  let sentence = "";
+  if (topHits >= 2 && finishedDays.length >= 3) {
+    const who = tieNames(subjects.map((s) => byId.get(s.id)?.name ?? ""));
+    const phrase = cut === 1 ? `won ${topHits}` : `finished top 2 on ${topHits}`;
+    sentence = `${who.text} ${who.plural ? "each " : ""}${phrase} of ${finishedDays.length} counted days.`;
+  } else if (finishedDays.length >= 1) {
+    const last = finishedDays[finishedDays.length - 1];
+    const firsts = [...(places.get(last) ?? [])].filter(([, p]) => p === 1).map(([id]) => byId.get(id)?.name ?? "");
+    const who = tieNames(firsts);
+    if (firsts.length) sentence = `${who.text} ${who.plural ? "shared" : "won"} the last counted day, ${shortDate(last)}.`;
+  }
   let order = stats;
   const CAP = 8;
   let shown = order.slice(0, CAP);
   const meStat = order.find((s) => s.id === ctx.meId);
   if (meStat && !shown.includes(meStat)) shown = [...shown.slice(0, CAP - 1), meStat];
   order = shown;
-  void slug;
   return {
     sentence,
     days,
-    rows: order.map((s) => ({ player: refOf(byId.get(s.id)!), you: s.id === ctx.meId, places: days.map((d) => places.get(d)?.get(s.id) ?? null) })),
+    counted,
+    rows: order.map((s) => ({
+      player: refOf(byId.get(s.id)!),
+      you: s.id === ctx.meId,
+      places: days.map((d) => places.get(d)?.get(s.id) ?? null),
+      tied: days.map((d) => {
+        const p = places.get(d)?.get(s.id);
+        return p != null && [...(places.get(d)?.values() ?? [])].filter((x) => x === p).length > 1;
+      }),
+    })),
     more: Math.max(0, stats.length - order.length),
   };
 }
 
-function recordsBlock(slug: GameSlug, mine: Submission[], ref: (id: string) => R2PlayerRef, today: string): R2GameRecord[] | null {
+function recordsBlock(slug: GameSlug, mine: Submission[], ref: (id: string) => R2PlayerRef, today: string, ladder = false): R2GameRecord[] | null {
   if (!mine.length) return null;
   const out: R2GameRecord[] = [];
   const monday = mondayOf(today);
@@ -514,32 +549,29 @@ function recordsBlock(slug: GameSlug, mine: Submission[], ref: (id: string) => R
 
   if (slug !== "connections" && slug !== "strands") {
     let best: Submission | null = null;
-    let tied = 0;
     let index = 0;
     for (const [i, s] of mine.entries()) {
-      if (!best) {
+      if (!best || compareAcross(s, best) < 0) {
         best = s;
         index = i;
-        continue;
       }
-      const c = compareGameSubmissions(s, best);
-      if (c < 0) {
-        best = s;
-        tied = 0;
-        index = i;
-      } else if (c === 0) tied++;
     }
-    // A mark shared by more than three results says nothing ("1/6" in Wordle): leave it out.
-    if (best && !best.failed && tied <= 3) {
-      const sc = scoreFor(best, best);
-      out.push({
-        label: "Best ever",
-        value: `${sc.score}${sc.unit ? ` ${sc.unit}` : ""}`,
-        who: ref(best.playerId),
-        date: shortDate(best.leagueDate),
-        extra: tied ? `+${tied} more` : null,
-        fresh: fresh(best.leagueDate, index),
-      });
+    if (best && !best.failed) {
+      // everyone else who reached the same mark, once each. A mark many share ("1/6" in Wordle) says nothing: leave it out.
+      const others = new Set(mine.filter((s) => s !== best && !s.failed && s.playerId !== best!.playerId && compareAcross(s, best!) === 0).map((s) => s.playerId));
+      const isFresh = fresh(best.leagueDate, index);
+      // the ladder under the page already shows the best mark; the record stays only when it is new this week
+      if (others.size < 3 && (!ladder || isFresh)) {
+        const sc = scoreFor(best, best);
+        out.push({
+          label: "Best ever",
+          value: `${sc.score}${sc.unit ? ` ${sc.unit}` : ""}`,
+          who: ref(best.playerId),
+          date: shortDate(best.leagueDate),
+          extra: others.size ? `+${others.size} more` : null,
+          fresh: isFresh,
+        });
+      }
     }
   } else {
     // Perfect runs: consecutive days with no mistakes (Connections) or no hints (Strands).
@@ -568,14 +600,7 @@ function recordsBlock(slug: GameSlug, mine: Submission[], ref: (id: string) => R
     }
   }
 
-  const roundOf = (s: Submission): number[] | null => {
-    if (slug === "maptap") return mapTapRounds(s);
-    if (slug === "geoguessr") {
-      const r = safeMeta(s).rounds;
-      return Array.isArray(r) ? (r as Array<{ points?: unknown }>).map((x) => asNum(x.points) ?? 0) : null;
-    }
-    return null;
-  };
+  const roundOf = (s: Submission): number[] | null => (slug === "maptap" ? mapTapRounds(s) : slug === "geoguessr" ? geoguessrRounds(s) : null);
   if (slug === "maptap" || slug === "geoguessr") {
     let best: { v: number; s: Submission } | null = null;
     let tied = 0;
@@ -587,7 +612,7 @@ function recordsBlock(slug: GameSlug, mine: Submission[], ref: (id: string) => R
         } else if (v === best.v) tied++;
       }
     }
-    if (best && best.v > 0 && tied <= 3) out.push({ label: "Best round", value: fmt(best.v), who: ref(best.s.playerId), date: shortDate(best.s.leagueDate), extra: tied ? `+${tied} more` : null, fresh: false });
+    if (best && best.v > 0 && tied < 3) out.push({ label: "Best round", value: fmt(best.v), who: ref(best.s.playerId), date: shortDate(best.s.leagueDate), extra: tied ? `+${tied} more` : null, fresh: false });
   }
   return out.length ? out : null;
 }
@@ -660,18 +685,21 @@ function specialBlock(ctx: R2Context, slug: GameSlug, win: Submission[], mine: S
         }
       }
       const order = (["yellow", "green", "blue", "purple"] as const)
-        .filter((c) => pos[c]?.length)
+        .filter((c) => seqs.length >= 5 && pos[c]?.length)
         .map((c) => ({ colour: c, avg: mean(pos[c]), label: fmt1(mean(pos[c])) }))
         .sort((a, b) => a.avg - b.avg)
         .map((o) => ({ colour: o.colour, avg: o.label }));
       const top = [...purpleBy.entries()].sort((a, b) => b[1] - a[1])[0];
       const pct = seqs.length ? Math.round((purpleFirst / seqs.length) * 100) : 0;
-      const perfect = bins[0].count;
+      // without enough solve orders the sentence comes from the mistakes themselves
+      const p = peak(bins);
+      const failPct = Math.round((bins[4].count / win.length) * 100);
+      const peakText = p === 4 ? "Most games end in a miss" : p === 0 ? "Most solves have no mistakes" : `Most solves take ${bins[p].label} ${bins[p].label === "1" ? "mistake" : "mistakes"}`;
       const sentence = seqs.length >= 5
         ? purpleFirst === 0
           ? "Nobody starts with purple."
           : `Purple goes first in ${pct}% of solves${top && top[1] >= 2 ? `, most often for ${byId.get(top[0])?.name}` : ""}.`
-        : `${plural(perfect, "puzzle")} solved with no mistakes.`;
+        : `${peakText}${p !== 4 && failPct ? `; ${failPct}% fail` : ""}.`;
       return { kind: "connections", title: "MISTAKES", sentence, mistakes: withPeak(bins), order };
     }
     case "flagcognito":
@@ -685,20 +713,25 @@ function specialBlock(ctx: R2Context, slug: GameSlug, win: Submission[], mine: S
       for (const s of mine) {
         if (s.failed) continue;
         const cur = bestBy.get(s.playerId);
-        if (!cur || compareGameSubmissions(s, cur) < 0) bestBy.set(s.playerId, s);
+        if (!cur || compareAcross(s, cur) < 0) bestBy.set(s.playerId, s);
       }
-      const ranked = [...bestBy.values()].sort((a, b) => compareGameSubmissions(a, b) || (byId.get(a.playerId)?.name ?? "").localeCompare(byId.get(b.playerId)?.name ?? "")).slice(0, 5);
-      if (ranked.length < 2) return null;
+      const nm = (s: Submission) => byId.get(s.playerId)?.name ?? "";
+      const all = [...bestBy.values()].filter((s) => byId.has(s.playerId)).sort((a, b) => compareAcross(a, b) || nm(a).localeCompare(nm(b)));
+      if (all.length < 2) return null;
+      const first = all[0];
+      const tied = all.filter((s) => compareAcross(s, first) === 0);
+      // a mark that four or more players share is nobody's: five identical rows say nothing
+      if (tied.length > 3) return null;
+      const ranked = all.slice(0, 5);
       const fmtRow = (s: Submission) => {
         const sc = scoreFor(s, s);
         return `${sc.score}${sc.unit ? ` ${sc.unit}` : ""}`;
       };
-      const first = ranked[0];
-      const tied = ranked.filter((s) => compareGameSubmissions(s, first) === 0);
+      const who = tieNames(tied.map(nm));
       return {
         kind: "ladder",
         title: "PERSONAL BESTS",
-        sentence: tied.length > 1 ? `${nameList(tied.map((s) => byId.get(s.playerId)?.name ?? ""))} share the best mark: ${fmtRow(first)}.` : `${byId.get(first.playerId)?.name} holds the best mark: ${fmtRow(first)}.`,
+        sentence: who.plural ? `${who.text} share the best mark: ${fmtRow(first)}.` : `${who.text} holds the best mark: ${fmtRow(first)}.`,
         rows: ranked.map((s) => ({ player: refOf(byId.get(s.playerId)!), you: s.playerId === ctx.meId, value: fmtRow(s), date: shortDate(s.leagueDate) })),
       };
     }

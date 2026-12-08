@@ -7,6 +7,8 @@ export interface PeriodOption<T extends string = string> {
   label: string;
   /** Shown instead of `label` below 768px (e.g. "Previous"). */
   short?: string;
+  /** Not offered below 768px. */
+  phoneHidden?: boolean;
 }
 
 export interface PeriodSelectorProps<T extends string = string> {
@@ -15,10 +17,12 @@ export interface PeriodSelectorProps<T extends string = string> {
   onChange: (id: T) => void;
   ariaLabel?: string;
   className?: string;
+  /** Colour of the sliding pill (default lime). */
+  activeColor?: string;
 }
 
 /** Pill segmented control. The active pill (lime) slides to the chosen option in 200ms. */
-export function PeriodSelector<T extends string = string>({ options, value, onChange, ariaLabel = "Period", className }: PeriodSelectorProps<T>) {
+export function PeriodSelector<T extends string = string>({ options, value, onChange, ariaLabel = "Period", className, activeColor = "var(--r2-lime)" }: PeriodSelectorProps<T>) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [box, setBox] = useState<{ left: number; width: number } | null>(null);
   const [ready, setReady] = useState(false);
@@ -55,8 +59,8 @@ export function PeriodSelector<T extends string = string>({ options, value, onCh
             left: box.left,
             width: box.width,
             borderRadius: 99,
-            background: "var(--r2-lime)",
-            transition: ready ? "left var(--r2-t-base) var(--r2-ease-out), width var(--r2-t-base) var(--r2-ease-out)" : "none",
+            background: activeColor,
+            transition: ready ? "left var(--r2-t-base) var(--r2-ease-out), width var(--r2-t-base) var(--r2-ease-out), background var(--r2-t-base) var(--r2-ease-out)" : "none",
           }}
         />
       ) : null}
@@ -69,6 +73,7 @@ export function PeriodSelector<T extends string = string>({ options, value, onCh
               refs.current[o.id] = el;
             }}
             role="tab"
+            className={o.phoneHidden ? "max-md:hidden" : undefined}
             aria-selected={on}
             type="button"
             onClick={() => onChange(o.id)}

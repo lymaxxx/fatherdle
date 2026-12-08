@@ -16,6 +16,7 @@
  */
 import { ACTIVE_GAME_SLUGS, gameOf } from "../constants";
 import type { DailyGameStanding, GameSlug, Player, PlayerStandingRow, Submission } from "../types";
+import { geoguessrBarRounds, whenographyRawYears } from "./rounds";
 import { addDays, formatDateRangeLabel, formatSingleDateShort, listDatesInRange, mondayOf, resolveDatePeriod } from "./dates";
 import {
   calculateAllDailyStandings,
@@ -644,26 +645,6 @@ function connectionsRows(raw: string): ConnectionsColour[][] {
   return lines(raw)
     .filter((l) => /^[🟪🟦🟩🟨]{4}$/u.test(l))
     .map((l) => Array.from(l).map((c) => map[c]));
-}
-
-/** GeoGuessr bar rows (10 cells, a coloured cell is worth 500 points) when the share has no per-round points. */
-function geoguessrBarRounds(raw: string): number[] {
-  const out: number[] = [];
-  for (const l of lines(raw)) {
-    const cells = Array.from(l).slice(0, 10);
-    if (cells.length < 10 || !cells.every((c) => /[🟨🟩🟦🟪🟧🟥⬛⬜]/u.test(c))) continue;
-    out.push(cells.filter((c) => c !== "⬛" && c !== "⬜").length * 500);
-  }
-  return out.slice(0, 5);
-}
-
-/** Whenography rounds from the share text ("19 yrs off", "spot on") for results saved without round metadata. */
-function whenographyRawYears(raw: string): number[] {
-  const out: number[] = [];
-  const re = /(\d+)\s*yrs?\s*off|spot on/gi;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(raw))) out.push(m[1] ? Number(m[1]) : 0);
-  return out;
 }
 
 /** Flagcognito flags in order from the share text: "Oman: 3 taps" or "Algeria: not found, 779 km off". */

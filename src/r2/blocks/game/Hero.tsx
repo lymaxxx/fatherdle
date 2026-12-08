@@ -155,13 +155,14 @@ export function GameHero({ game }: { game: R2GamePage }) {
           <span style={{ fontSize: 13, fontWeight: 600, color: off ? "var(--r2-muted)" : "var(--r2-ink)" }}>{game.hero.meta}</span>
         </div>
         {hasRing ? (
-          <div className="area-ring" style={{ justifySelf: "start" }}>
+          <div className="area-ring" style={{ justifySelf: "start", display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
             <span className="max-md:hidden">
               <HeroRing ring={game.hero.ring!} size={196} />
             </span>
             <span className="md:hidden">
               <HeroRing ring={game.hero.ring!} size={112} />
             </span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--r2-ink-muted)" }}>{game.hero.ring!.span}</span>
           </div>
         ) : null}
       </div>

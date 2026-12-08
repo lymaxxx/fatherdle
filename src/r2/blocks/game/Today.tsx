@@ -17,7 +17,9 @@ export function TodayBlock({ today, color }: { today: NonNullable<R2GamePage["to
             style={{ "--r2-i": i, background: color, color: "var(--r2-ink)", borderRadius: 16, padding: 14, display: "flex", flexDirection: "column", gap: 6, minWidth: 0, boxShadow: p.you ? "inset 0 0 0 2px var(--r2-ink)" : undefined } as React.CSSProperties}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-              <Avatar player={p.player} size={24} />
+              <span className="max-md:hidden" style={{ display: "inline-flex" }}>
+                <Avatar player={p.player} size={24} />
+              </span>
               <span style={{ fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.player.name}</span>
             </div>
             <span className="r2-display r2-num" style={{ fontSize: p.score.length > 7 ? 28 : p.score.length > 5 ? 36 : 44, lineHeight: 1, whiteSpace: "nowrap" }}>

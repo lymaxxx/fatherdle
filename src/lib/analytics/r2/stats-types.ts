@@ -123,7 +123,8 @@ export interface R2WeeksWonData {
 
 export interface R2FormData {
   days: R2StatsDay[];
-  rows: { player: R2PlayerRef; avg: number; places: (number | null)[] }[];
+  /** `tied` marks the days a place was shared (shown as "=1"). */
+  rows: { player: R2PlayerRef; avg: number; places: (number | null)[]; tied: boolean[] }[];
 }
 
 export interface R2AvgFinishData {
@@ -166,7 +167,7 @@ export interface R2RivalriesData {
 }
 
 export interface R2ConsistentData {
-  rows: { player: R2PlayerRef; places: number[]; within: number; median: number }[];
+  rows: { player: R2PlayerRef; places: number[]; tied: boolean[]; within: number; median: number }[];
 }
 
 export interface R2PersonalBestsData {
@@ -175,10 +176,13 @@ export interface R2PersonalBestsData {
 }
 
 export interface R2StrongestData {
-  player: R2PlayerRef;
+  /** More than one when the top mark is shared. */
+  players: R2PlayerRef[];
   game: R2StatsGame;
   wins: number;
   days: number;
+  /** The best of everyone else, for the runner-up line. */
+  next: { player: R2PlayerRef; game: R2StatsGame; wins: number } | null;
 }
 
 export interface R2TrophyData {
@@ -202,11 +206,11 @@ export interface R2RecordsData {
     game: R2StatsGame;
     value: string;
     holder: R2PlayerRef;
+    /** Everyone who reached the mark (holder first), at most three. */
+    holders: R2PlayerRef[];
     date: string;
     dateLabel: string;
-    tied: number;
   }[];
-  more: number;
 }
 
 export interface R2PersonasData {
@@ -283,6 +287,8 @@ export interface R2StatsBody {
   /** The period still running (live wording). */
   live: boolean;
   subline: string;
+  /** Subline for the phone (no count of games). */
+  sublineShort: string;
   /** Hero colour of the period. */
   color: string;
   days: number;

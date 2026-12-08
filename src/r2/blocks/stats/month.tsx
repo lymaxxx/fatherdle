@@ -5,6 +5,7 @@ import { PlaceStrip } from "@/r2/ui/PlaceStrip";
 import { PlayerCircle } from "@/r2/ui/PlayerCircle";
 import { GameIcon } from "@/r2/ui/GameIcon";
 import { nameList } from "@/lib/analytics/r2/common";
+import { usePhone } from "@/r2/hooks/useMedia";
 import type { R2PairData } from "@/lib/analytics/r2/stats-types";
 import { Dot, StatCard, ColourPill, pc, useRows } from "./common";
 import { NumeralBand } from "./week";
@@ -75,17 +76,21 @@ export function WeeksWon({ block, index }: { block: B<"weeks-won">; index: numbe
 
 export function Form({ block, index }: { block: B<"form">; index: number }) {
   const d = block.data;
-  const cell = 26;
+  const phone = usePhone();
+  const cell = phone ? 22 : 26;
   const gap = 4;
+  // on the phone the last week fits next to the averages, which are the actual numbers
+  const take = phone ? 6 : d.days.length;
+  const days = d.days.slice(-take);
   return (
     <StatCard block={block} index={index} oversized="tl">
-      <div style={{ display: "flex", gap: 14, alignItems: "flex-start", overflowX: "auto", paddingBottom: 4 }} className="r2-hscroll">
+      <div style={{ display: "flex", gap: phone ? 10 : 14, alignItems: "flex-start", overflowX: "auto", paddingBottom: 4 }} className="r2-hscroll">
         <PlaceStrip
           onColour
           cell={cell}
           gap={gap}
-          labelWidth={104}
-          columns={d.days.map((x) => x.dow[0])}
+          labelWidth={phone ? 76 : 104}
+          columns={days.map((x) => x.dow[0])}
           rows={d.rows.map((r) => ({
             id: r.player.id,
             label: (
@@ -94,7 +99,8 @@ export function Form({ block, index }: { block: B<"form">; index: number }) {
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", color: "var(--r2-ink)", fontWeight: 700 }}>{r.player.name}</span>
               </span>
             ),
-            places: r.places,
+            places: r.places.slice(-take),
+            tied: r.tied.slice(-take),
           }))}
         />
         <div style={{ display: "flex", flexDirection: "column", gap, paddingTop: 11 + gap }}>
@@ -122,7 +128,7 @@ export function AvgFinish({ block, index }: { block: B<"avg-finish">; index: num
             <div key={r.player.id} style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
               <Dot p={r.player} size={28} />
               <span style={{ width: 64, flex: "none", fontWeight: 700, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.player.name}</span>
-              <span style={{ flex: 1, minWidth: 0, display: "block" }}>
+              <span style={{ flex: "0 1 240px", minWidth: 0, display: "block" }}>
                 <span className="r2-grow-x r2-st-ring" style={{ ["--r2-i" as string]: i, display: "block", height: 22, width: `${Math.min(1, w) * 100}%`, borderRadius: 99, background: pc(r.player) } as React.CSSProperties} />
               </span>
               <span className="r2-display r2-num" style={{ flex: "none", width: 34, textAlign: "right", fontSize: 22, lineHeight: 1 }}>
@@ -167,9 +173,13 @@ export function GameBest({ block, index }: { block: B<"game-of-month"> | B<"sign
 
 export function ShowsUp({ block, index }: { block: B<"shows-up">; index: number }) {
   const d = block.data;
-  const n = d.days.length;
+  const phone = usePhone();
+  // phone: the last two weeks only, and capsules carry no day numbers
+  const keep = phone ? 14 : d.days.length;
+  const days = d.days.slice(-keep);
+  const n = days.length;
   const { shown, toggle } = useRows(d.rows, 6);
-  const every = n > 20 ? (n > 28 ? 5 : 2) : 1;
+  const every = phone ? 1 : n > 20 ? (n > 28 ? 5 : 2) : 1;
   return (
     <section className="r2-fade-up" style={{ ["--r2-i" as string]: index, display: "flex", flexDirection: "column", gap: 16, minWidth: 0 } as React.CSSProperties}>
       <div>
@@ -181,8 +191,8 @@ export function ShowsUp({ block, index }: { block: B<"shows-up">; index: number 
       <div style={{ display: "grid", gridTemplateColumns: "var(--r2-su-label, 150px) minmax(0, 1fr)", rowGap: 10, alignItems: "center" }}>
         <span />
         <div style={{ display: "grid", gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
-          {d.days.map((x, i) => (
-            <span key={x.date} style={{ textAlign: "center", fontSize: 11, fontWeight: 600, color: "var(--r2-muted)", visibility: i % every === 0 || i === n - 1 ? "visible" : "hidden" }}>
+          {days.map((x, i) => (
+            <span key={x.date} style={{ textAlign: "center", fontSize: phone ? 9 : 11, fontWeight: 600, color: "var(--r2-muted)", visibility: i % every === 0 || i === n - 1 ? "visible" : "hidden" }}>
               {x.day}
             </span>
           ))}
@@ -195,7 +205,7 @@ export function ShowsUp({ block, index }: { block: B<"shows-up">; index: number 
                 {r.player.name}
               </span>
             </span>
-            <Capsules played={r.played} color={pc(r.player)} showDay={every === 1} days={d.days} />
+            <Capsules played={r.played.slice(-keep)} color={pc(r.player)} showDay={every === 1 && !phone} days={days} />
           </React.Fragment>
         ))}
       </div>
@@ -275,7 +285,7 @@ export function MostConsistent({ block, index }: { block: B<"most-consistent">; 
           cell={22}
           gap={4}
           labelWidth={30}
-          rows={block.data.rows.map((r) => ({ id: r.player.id, label: <Dot p={r.player} size={26} />, places: r.places.slice(-10) }))}
+          rows={block.data.rows.map((r) => ({ id: r.player.id, label: <Dot p={r.player} size={26} />, places: r.places.slice(-10), tied: r.tied.slice(-10) }))}
         />
       </div>
     </StatCard>
@@ -312,13 +322,29 @@ export function Strongest({ block, index }: { block: B<"strongest">; index: numb
       <div>
         <span
           className="r2-st-ring"
-          style={{ display: "inline-flex", alignItems: "center", gap: 10, height: 44, padding: "0 20px", borderRadius: 99, background: d.game.color, boxShadow: "inset 0 0 0 2px var(--r2-ink)" }}
+          style={{ display: "inline-flex", alignItems: "center", gap: 10, height: 44, padding: "0 20px", borderRadius: 99, background: d.game.color, boxShadow: "inset 0 0 0 2px var(--r2-ink)", color: "var(--r2-ink)" }}
         >
           <span className="r2-display" style={{ fontSize: 18, letterSpacing: "0.04em", textTransform: "uppercase" }}>
-            {d.wins} {d.wins === 1 ? "day" : "days"} · {d.game.name}
+            {d.wins} {d.wins === 1 ? "day" : "days"}
           </span>
+          <span style={{ fontFamily: "var(--r2-font-body)", fontWeight: 800, fontSize: 14, textTransform: "none" }}>· {d.game.name}</span>
         </span>
       </div>
+      {d.players.length > 1 ? (
+        <div style={{ display: "flex", gap: 6 }}>
+          {d.players.slice(0, 3).map((p) => (
+            <Dot key={p.id} p={p} size={34} />
+          ))}
+        </div>
+      ) : null}
+      {d.next ? (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: "auto", minWidth: 0 }}>
+          <Dot p={d.next.player} size={30} />
+          <span style={{ fontSize: 13, fontWeight: 600, color: "var(--r2-muted)", minWidth: 0 }}>
+            Next: {d.next.player.name}, {d.next.wins} {d.next.game.name} {d.next.wins === 1 ? "win" : "wins"}
+          </span>
+        </div>
+      ) : null}
     </StatCard>
   );
 }

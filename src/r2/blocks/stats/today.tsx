@@ -16,7 +16,8 @@ type P<K extends R2StatsBlock["id"]> = { block: B<K>; index: number };
 export function DayLeader({ block, index }: P<"day-leader">) {
   const d = block.data;
   const names = d.leaders.map((l) => l.name.toUpperCase());
-  const label = names.length > 1 ? names.join(" & ") : names[0];
+  // two names at most; a bigger tie is a count
+  const label = names.length > 2 ? `${names.length} PLAYERS` : names.join(" & ");
   const letters = Math.max(4, label.length);
   const first = d.leaders[0];
   return (
@@ -121,11 +122,11 @@ export function Duel({ data, stacked }: { data: B<"photo-finish">["data"]; stack
   );
   return (
     <div style={{ display: "flex", alignItems: stacked ? "flex-end" : "center", gap: stacked ? 18 : 12, flexWrap: "wrap" }}>
-      {side(first, "1st")}
+      {side(first, tied ? "=1" : "1st")}
       <span className="r2-display" style={{ fontSize: 28, paddingBottom: stacked ? 38 : 0 }}>
         {tied ? "=" : stacked ? "VS" : "›"}
       </span>
-      {side(second, tied ? "1st" : "2nd")}
+      {side(second, tied ? "=1" : "2nd")}
     </div>
   );
 }
@@ -140,10 +141,11 @@ export function Closest({ block, index }: { block: B<"photo-finish"> | B<"closes
       <div className="md:hidden">
         <Duel data={d} />
       </div>
-      <div style={{ fontSize: 13, fontWeight: 700, marginTop: "auto" }}>
-        {d.gapText}
-        {d.tied ? "" : `, ${d.game.name}`}
-      </div>
+      {d.tied ? null : (
+        <div style={{ fontSize: 13, fontWeight: 700, marginTop: "auto" }}>
+          {d.gapText}, {d.game.name}
+        </div>
+      )}
     </StatCard>
   );
 }

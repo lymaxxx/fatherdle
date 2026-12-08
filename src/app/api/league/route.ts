@@ -57,23 +57,23 @@ export async function GET(req: NextRequest) {
       isGameEnabled(settings, s.gameSlug, s.leagueDate)
     );
 
-    // v2 feed view: the page reads only r2.feed, the shell reads players, today and the room. Skip the (large) v1 payload.
-    if (searchParams.get("v") === "2" && searchParams.get("view") === "feed") {
+    // v2 views (feed, stats, game): the page reads only its own r2 slice plus the shell basics. Skips the (large) v1 payload.
+    const leanR2 = (view: "feed" | "stats" | "game", ctxExtra: Partial<Parameters<typeof buildR2>[0]> = {}) => {
+      const me = players.find((p) => p.id === searchParams.get("me"))?.id;
+      const r2 = buildR2({
+        todayDate,
+        players,
+        submissions: allSubmissions,
+        period: resolveDatePeriod("week", todayDate),
+        scope,
+        activeGames: todayGameList,
+        meId: me,
+        view,
+        room: { name: settings.name, code: settings.code },
+        ...ctxExtra,
+      });
       return NextResponse.json({
-        r2: {
-          feed: buildR2({
-            todayDate,
-            players,
-            submissions: allSubmissions,
-            period: resolveDatePeriod("week", todayDate),
-            scope,
-            activeGames: todayGameList,
-            meId: players.find((p) => p.id === searchParams.get("me"))?.id,
-            view: "feed",
-            feed: { date: searchParams.get("feedDate") || undefined },
-            room: { name: settings.name, code: settings.code },
-          }).feed,
-        },
+        r2: { [view]: r2[view] },
         todayDate,
         room: {
           name: settings.name,
@@ -83,61 +83,21 @@ export async function GET(req: NextRequest) {
         },
         players,
       });
+    };
+
+    if (searchParams.get("v") === "2" && searchParams.get("view") === "feed") {
+      return leanR2("feed", { feed: { date: searchParams.get("feedDate") || undefined } });
     }
 
-    // v2 statistics view: only r2.stats plus what the shell reads. Skips the v1 payload and the league block.
     if (searchParams.get("v") === "2" && searchParams.get("view") === "stats") {
       const first = allSubmissions.length > 0 ? allSubmissions[0].leagueDate : todayDate;
-      return NextResponse.json({
-        r2: {
-          stats: buildR2({
-            todayDate,
-            players,
-            submissions: allSubmissions,
-            period: resolveDatePeriod(preset, todayDate, customStart, customEnd, first),
-            scope,
-            activeGames: todayGameList,
-            meId: players.find((p) => p.id === searchParams.get("me"))?.id,
-            view: "stats",
-            room: { name: settings.name, code: settings.code },
-          }).stats,
-        },
-        todayDate,
-        room: {
-          name: settings.name,
-          code: settings.code,
-          disabledGames: settings.disabledGames,
-          activeGames: todayGameList,
-        },
-        players,
-      });
+      return leanR2("stats", { period: resolveDatePeriod(preset, todayDate, customStart, customEnd, first) });
     }
 
-    // v2 game view: the page reads only r2.game (plus the shell basics). `game` (or the v1 `gameSlug`) names the game.
+    // `game` (or the v1 `gameSlug`) names the game.
     if (searchParams.get("v") === "2" && searchParams.get("view") === "game") {
-      return NextResponse.json({
-        r2: {
-          game: buildR2({
-            todayDate,
-            players,
-            submissions: allSubmissions,
-            period: resolveDatePeriod("month", todayDate),
-            scope,
-            activeGames: todayGameList,
-            meId: players.find((p) => p.id === searchParams.get("me"))?.id,
-            view: "game",
-            gameSlug: (searchParams.get("game") || searchParams.get("gameSlug") || "") as GameSlug,
-            room: { name: settings.name, code: settings.code },
-          }).game,
-        },
-        todayDate,
-        room: {
-          name: settings.name,
-          code: settings.code,
-          disabledGames: settings.disabledGames,
-          activeGames: todayGameList,
-        },
-        players,
+      return leanR2("game", {
+        gameSlug: (searchParams.get("game") || searchParams.get("gameSlug") || "") as GameSlug,
       });
     }
 

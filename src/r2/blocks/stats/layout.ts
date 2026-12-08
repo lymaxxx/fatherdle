@@ -40,13 +40,17 @@ export function packRows(blocks: R2StatsBlock[]): StatsRow[] {
     const run: R2StatsBlock[] = [];
     while (queue.length && sizeAt(0) !== "band") run.push(queue.shift()!);
     while (run.length) {
+      // a lone block before a band would stretch across the page: pull the first block after the band up beside it
+      if (run.length === 1 && sizeAt(0) === "band" && queue.length > 1 && sizeAt(1) !== "band") run.push(queue.splice(1, 1)[0]);
       const wide = (b?: R2StatsBlock) => b?.size === "wide" || b?.size === "large";
       let take = wide(run[0]) || wide(run[1]) ? 2 : 3;
       take = Math.min(take, run.length);
       if (run.length - take === 1) take = take === 3 ? 2 : run.length >= 3 && !wide(run[2]) ? 3 : take;
       const bs = run.splice(0, take);
       let cols = "1fr";
-      if (bs.length === 2) {
+      // a block with nothing to sit beside keeps its natural width; the empty track stays empty
+      if (bs.length === 1) cols = wide(bs[0]) ? "2fr 1fr" : "1fr 1fr";
+      else if (bs.length === 2) {
         const [a, b] = bs;
         if (wide(a) && !wide(b)) cols = "2fr 1fr";
         else if (!wide(a) && wide(b)) cols = "1fr 2fr";

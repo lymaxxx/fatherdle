@@ -1,6 +1,7 @@
 import React from "react";
 import { Card } from "@/r2/ui/Card";
 import { R2_PLACE_VARS } from "@/r2/tokens";
+import { placeMark } from "@/lib/analytics/r2/common";
 import { Avatar, BlockTitle, Takeaway } from "./shared";
 import type { R2GameHistory } from "@/lib/analytics/r2/game-types";
 
@@ -14,7 +15,7 @@ export function HistoryBlock({ history, today }: { history: R2GameHistory; today
   return (
     <Card as="section" padding={20} style={{ display: "flex", flexDirection: "column", gap: 12, flex: "1 1 520px", maxWidth: "100%" }}>
       <BlockTitle>Last 14 days</BlockTitle>
-      <Takeaway>{history.sentence}</Takeaway>
+      {history.sentence ? <Takeaway>{history.sentence}</Takeaway> : null}
       <div style={{ display: "flex", flexDirection: "column", gap: 4, overflow: "hidden" }} data-testid="r2-game-history">
         {history.rows.map((row, ri) => (
           <div key={row.player.id} className="r2-hist-row" style={{ display: "flex", alignItems: "center", gap: 4 }}>
@@ -28,17 +29,18 @@ export function HistoryBlock({ history, today }: { history: R2GameHistory; today
                 <span
                   key={ci}
                   className="r2-hist-cell r2-fade-up"
-                  title={`${row.player.name} · ${label(history.days[ci])} · ${none ? "no result" : ord(p)}`}
+                  title={`${row.player.name} · ${label(history.days[ci])} · ${none ? "no result" : `${row.tied[ci] ? "=" : ""}${ord(p)}${history.counted[ci] ? "" : " (did not count)"}`}`}
                   style={
                     {
                       "--r2-i": ri * 0.5 + ci * 0.1,
+                      opacity: none || history.counted[ci] ? 1 : 0.35,
                       background: bg,
                       border: none ? "1px dashed var(--r2-line)" : "none",
                       color: !none && p >= 4 ? "var(--r2-muted)" : "var(--r2-ink)",
                     } as React.CSSProperties
                   }
                 >
-                  <span className="max-md:hidden">{none ? "" : p}</span>
+                  <span className="max-md:hidden">{none ? "" : placeMark(p, !!row.tied[ci])}</span>
                 </span>
               );
             })}

@@ -4,6 +4,9 @@ import { resolveDatePeriod } from "../analytics/dates";
 import { buildR2 } from "../analytics/r2";
 import { buildStats, rulesFor, fixedMax } from "../analytics/r2/stats";
 import type { R2Context } from "../analytics/r2/types";
+import type { R2StatsBlock } from "../analytics/r2/stats-types";
+import { packRows } from "../../r2/blocks/stats/layout";
+import { tieNames } from "../analytics/r2/common";
 
 const COLORS = ["#E6EB5E", "#FF8A3D", "#E3CDBE", "#6FA8DC"];
 const NAMES = ["Chris", "Alex", "Maya", "Sam"];
@@ -125,7 +128,7 @@ describe("r2 stats", () => {
   it("week: counts lead changes between sole leaders", () => {
     const subs = [...day("2026-11-16"), ...day("2026-11-17", "p2"), ...day("2026-11-18", "p2"), ...day("2026-11-19", "p2")];
     const b = stats(ctxOf(subs, "2026-11-19", "week")).blocks.find((x) => x.id === "lead-changes");
-    if (b?.id === "lead-changes") expect(b.data.count).toBeGreaterThanOrEqual(0);
+    expect(b?.id === "lead-changes" && b.data.count).toBe(1);
     const strictly = [...day("2026-11-16"), ...day("2026-11-17"), ...day("2026-11-18", "p2"), ...day("2026-11-19", "p2"), ...day("2026-11-19", "p2")];
     const s = stats(ctxOf(strictly, "2026-11-19", "week")).blocks.find((x) => x.id === "lead-changes");
     expect(s?.id === "lead-changes" && s.data.changes[0].player.name).toBe("Alex");
@@ -195,6 +198,138 @@ describe("r2 stats", () => {
     expect(json).not.toContain('"slug":"maptap"');
     const all = stats(ctxOf(subs, "2026-11-19", "all", undefined, undefined, () => GAMES.filter((g) => g !== "maptap")));
     expect(JSON.stringify(all.blocks)).not.toContain('"slug":"maptap"');
+  });
+
+  const p4day = (date: string, win: "p1" | "p2" = "p1") => [...day(date, win), sub("p4", "wordle", date, 6), sub("p4", "maptap", date, 400), sub("p4", "connections", date, 3, { metadataJson: JSON.stringify({ mistakes: 3 }) }), sub("p4", "flagle", date, 6)];
+
+  it("names every joint holder (two at most, then a count) instead of the first by name", () => {
+    expect(tieNames(["A", "B"])).toEqual({ text: "A and B", plural: true });
+    expect(tieNames(["A", "B", "C", "D", "E"]).text).toBe("Five players");
+    const subs = ["02", "03"].flatMap((d) => day(`2026-11-${d}`)).concat(["04", "05"].flatMap((d) => day(`2026-11-${d}`, "p2")));
+    const s = stats(ctxOf(subs, "2026-11-05", "month"));
+    const best = s.blocks.find((b) => b.id === "game-of-month");
+    expect(best?.sentence).toMatch(/Alex and Chris have each (taken|won)/);
+    const strong = s.blocks.find((b) => b.id === "strongest");
+    expect(strong?.sentence).toMatch(/Alex and Chris have each won/);
+    expect(strong?.id === "strongest" && strong.data.players).toHaveLength(2);
+  });
+
+  it("all time: joint attendance is shared, and a shared record is dropped or lists its holders", () => {
+    const days = ["02", "03", "04", "05", "06", "07"].flatMap((d) => day(`2026-11-${d}`));
+    const extra = [sub("p2", "connections", "2026-11-08", 0), sub("p3", "connections", "2026-11-08", 0), sub("p4", "connections", "2026-11-08", 0), sub("p2", "flagle", "2026-11-08", 2)];
+    const s = stats(ctxOf([...days, ...extra], "2026-11-19", "all"));
+    const att = s.blocks.find((b) => b.id === "attendance");
+    expect(att?.sentence).toBe("Alex and Maya have each played all 7 days.");
+    const rec = s.blocks.find((b) => b.id === "records-wall");
+    const items = rec?.id === "records-wall" ? rec.data.items : [];
+    // four players hold the best Connections mark: nobody's record
+    expect(items.map((i) => i.game.slug)).not.toContain("connections");
+    const flagle = items.find((i) => i.game.slug === "flagle");
+    expect(flagle?.holders.map((h) => h.name)).toEqual(["Chris", "Alex"]);
+  });
+
+  it("marks places shared on a day (Form), and keeps ties out of nobody's favour", () => {
+    const subs = [...["02", "03", "04"].flatMap((d) => day(`2026-11-${d}`)), sub("p1", "maptap", "2026-11-05", 900), sub("p2", "maptap", "2026-11-05", 900)];
+    const s = stats(ctxOf(subs, "2026-11-05", "month"));
+    const form = s.blocks.find((b) => b.id === "form");
+    expect(form?.id === "form" && form.data.rows.some((r) => r.tied.some(Boolean))).toBe(true);
+    expect(form?.id === "form" && form.data.rows.find((r) => r.player.name === "Maya")?.tied.every((t) => !t)).toBe(true);
+  });
+
+  it("today: an empty room has no still-to-play block and gets the low-data band", () => {
+    for (const subs of [[], day("2026-10-01")]) {
+      const s = stats(ctxOf(subs, "2026-11-19", "today"));
+      expect(s.blocks.map((b) => b.id)).not.toContain("still-to-play");
+      expect(s.lowData).not.toBeNull();
+      expect(s.subline).not.toMatch(/of 0/);
+    }
+  });
+
+  it("today: nobody posted yet reads as names to wait for, not 'everyone has posted'", () => {
+    const s = stats(ctxOf(p4day("2026-11-18"), "2026-11-19", "today"));
+    const b = s.blocks.find((x) => x.id === "still-to-play");
+    expect(b?.sentence).toMatch(/^Alex, Chris, Maya and 1 more haven't posted\./);
+    expect(b?.sentence).not.toMatch(/Everyone has posted/);
+    expect(s.lowData).not.toBeNull();
+    const some = stats(ctxOf([...day("2026-11-18"), sub("p1", "maptap", "2026-11-19", 900), sub("p2", "maptap", "2026-11-19", 800), sub("p2", "wordle", "2026-11-19", 3), sub("p1", "wordle", "2026-11-19", 4)], "2026-11-19", "today"));
+    expect(some.blocks.find((x) => x.id === "still-to-play")?.sentence).toMatch(/Maya has posted 0|Maya hasn't posted\./);
+  });
+
+  it("today: only games the room plays count in 'N of M games'", () => {
+    const subs = [sub("p1", "maptap", "2026-11-19", 900), sub("p2", "maptap", "2026-11-19", 800), sub("p3", "maptap", "2026-11-19", 700), sub("p1", "wordle", "2026-11-19", 3)];
+    const s = stats(ctxOf(subs, "2026-11-19", "today"));
+    expect(s.subline).toMatch(/of 2 games counted/);
+    const open = s.blocks.find((b) => b.id === "still-to-play");
+    expect(open?.id === "still-to-play" && open.data.open.map((o) => o.slug)).toEqual(["wordle"]);
+  });
+
+  it("closest game prefers a real near miss over a tie in a guess game", () => {
+    const subs = [sub("p1", "flagle", "2026-11-19", 2), sub("p2", "flagle", "2026-11-19", 2), sub("p1", "maptap", "2026-11-19", 900), sub("p2", "maptap", "2026-11-19", 890)];
+    const pf = stats(ctxOf(subs, "2026-11-19", "today")).blocks.find((b) => b.id === "photo-finish");
+    expect(pf?.id === "photo-finish" && pf.data.game.slug).toBe("maptap");
+    expect(pf?.id === "photo-finish" && pf.data.tied).toBe(false);
+  });
+
+  it("week: a two-player room gets no race, lead changes or best day", () => {
+    const two = ["16", "17", "18", "19"].flatMap((d) => day(`2026-11-${d}`).filter((x) => x.playerId !== "p3"));
+    const got = ids(ctxOf(two, "2026-11-19", "week"));
+    for (const id of ["race", "lead-changes", "best-day"]) expect(got).not.toContain(id);
+  });
+
+  it("week wording follows the range: custom ranges say range, a full Mon-Sun custom range reads as the week", () => {
+    const subs = ["16", "17", "18", "19"].flatMap((d) => day(`2026-11-${d}`));
+    const range = stats(ctxOf(subs, "2026-11-19", "custom", "2026-11-17", "2026-11-19"));
+    const mvp = range.blocks.find((b) => b.id === "mvp-game");
+    expect(mvp?.title).toMatch(/of the range\./);
+    const full = stats(ctxOf(subs, "2026-11-25", "custom", "2026-11-16", "2026-11-22"));
+    expect(full.subline).toMatch(/^Week 47 · Mon–Sun/);
+    expect(full.sublineShort).toBe("Week 47 · Mon–Sun");
+  });
+
+  it("month: a week that is mostly last month is not counted, and most improved still appears", () => {
+    // 1 Nov 2026 is a Sunday: the week of 26 Oct holds six October days
+    const dates = ["26", "27", "28", "29", "30"].map((d) => `2026-10-${d}`).concat(["01", "02", "03", "04", "05", "06", "09", "10", "11", "12", "13", "16", "17", "18", "19"].map((d) => `2026-11-${d}`));
+    const subs = dates.flatMap((d) => day(d, d <= "2026-11-06" ? "p1" : "p2"));
+    const s = stats(ctxOf(subs, "2026-11-19", "month"));
+    const ww = s.blocks.find((b) => b.id === "weeks-won");
+    expect(ww?.id === "weeks-won" && ww.data.weeks.map((w) => w.number)).not.toContain(44);
+    expect(ww?.id === "weeks-won" && ww.data.finished).toBe(2);
+    const imp = s.blocks.find((b) => b.id === "most-improved");
+    expect(imp?.id === "most-improved" && imp.data.players[0].name).toBe("Alex");
+  });
+
+  it("month: most consistent needs four players", () => {
+    const dates = ["02", "03", "04", "05", "06", "07", "08", "09"].map((d) => `2026-11-${d}`);
+    expect(ids(ctxOf(dates.flatMap((d) => day(d)), "2026-11-09", "month"))).not.toContain("most-consistent");
+    const four = stats(ctxOf(dates.flatMap((d) => p4day(d)), "2026-11-09", "month")).blocks.find((b) => b.id === "most-consistent");
+    expect(four?.id === "most-consistent" && four.data.rows[0].player.name).toBe("Chris");
+  });
+
+  it("all time: fewer than two finished weeks gets the low-data band even when blocks pass", () => {
+    const subs = ["09", "10", "11", "12", "13"].flatMap((d) => day(`2026-11-${d}`));
+    const s = stats(ctxOf(subs, "2026-11-14", "all"));
+    expect(s.blocks.map((b) => b.id)).not.toContain("trophy-cabinet");
+    expect(s.lowData?.title).toMatch(/two weeks have finished/);
+  });
+
+  it("gap to the top shows the points and drops chasers that cannot catch up", () => {
+    const subs = ["16", "17", "18", "19"].flatMap((d) => day(`2026-11-${d}`));
+    const live = stats(ctxOf(subs, "2026-11-19", "week")).blocks.find((b) => b.id === "gap-to-top");
+    expect(live?.id === "gap-to-top" && live.data.chasers.length).toBeGreaterThan(0);
+    for (const c of live?.id === "gap-to-top" ? live.data.chasers : []) expect(c.text).toMatch(/level on points|pts behind · about \d+ game wins?/);
+    // Sunday: three days of catching up do not exist any more
+    const sun = ["16", "17", "18", "19", "20", "21", "22"].flatMap((d) => day(`2026-11-${d}`));
+    const end = stats(ctxOf(sun, "2026-11-22", "week")).blocks.find((b) => b.id === "gap-to-top");
+    expect(end).toBeUndefined();
+  });
+
+  it("packRows never leaves a block alone on a full-width row", () => {
+    const mk = (id: string, size: R2StatsBlock["size"]) => ({ id, size, title: id, sentence: "", color: null, data: {} }) as unknown as R2StatsBlock;
+    const rows = packRows([mk("a", "large"), mk("b", "tall"), mk("c", "wide"), mk("d", "band"), mk("e", "small"), mk("f", "small"), mk("g", "small")]);
+    expect(rows.map((r) => r.blocks.map((b) => b.id).join("+"))).toEqual(["a+b", "c+e", "d", "f+g"]);
+    const lone = packRows([mk("a", "large"), mk("b", "tall"), mk("c", "small")]);
+    expect(lone[1].blocks).toHaveLength(1);
+    expect(lone[1].cols).toBe("1fr 1fr");
   });
 
   it("keeps the payload small", () => {

@@ -20,7 +20,7 @@ const OPTIONS: PeriodOption<Choice>[] = [
   { id: "week", label: "Week" },
   { id: "month", label: "Month" },
   { id: "all", label: "All time", short: "All" },
-  { id: "custom", label: "Custom" },
+  { id: "custom", label: "Custom", phoneHidden: true },
 ];
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -124,14 +124,14 @@ export function StatsPage({ period: p, start: s, end: e }: { period?: string; st
   };
 
   const rows = useMemo(() => (stats ? packRows(stats.blocks) : []), [stats]);
-  const accent = stats ? stats.color : "#FF8A3D";
+  const accent = stats ? stats.color : ({ today: "#E6EB5E", week: "#FF8A3D", month: "#B79CF5", all: "#F2A7C3" } as Record<string, string>)[choice] ?? "#FF8A3D";
   const dim = loading && !!stats && !fresh;
   const customStart = range.start || stats?.start || today;
   const customEnd = range.end || stats?.end || today;
 
   const selector = (
     <div style={{ position: "relative" }} className="r2-st-selector">
-      <PeriodSelector options={OPTIONS} value={choice} onChange={pick} ariaLabel="Statistics period" />
+      <PeriodSelector options={OPTIONS} value={choice} onChange={pick} ariaLabel="Statistics period" activeColor={accent} />
       {open ? (
         <CustomRange
           today={today || customEnd}
@@ -152,7 +152,16 @@ export function StatsPage({ period: p, start: s, end: e }: { period?: string; st
 
   return (
     <div className="r2-st" data-testid="r2-stats" data-period={stats?.period ?? choice} style={{ ["--r2-accent" as string]: accent } as React.CSSProperties}>
-      <PageHeader title="Statistics" subline={stats ? stats.subline : <Skeleton width={320} height={20} />} right={selector} />
+      <PageHeader title="Statistics" subline={
+          stats ? (
+            <>
+              <span className="max-md:hidden">{stats.subline}</span>
+              <span className="md:hidden">{stats.sublineShort}</span>
+            </>
+          ) : (
+            <Skeleton width={320} height={20} />
+          )
+        } right={selector} />
       {error && !stats ? (
         <div style={{ marginTop: 32 }}>
           <ErrorState title="Couldn't load the statistics" message={error} onRetry={() => void reload()} />

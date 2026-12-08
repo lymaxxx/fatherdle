@@ -190,7 +190,7 @@ export function MostPlayed({ block, index }: { block: B<"most-played">; index: n
     <StatCard block={block} index={index}>
       <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         {games.map((g, i) => (
-          <HBar key={g.slug} label={g.name} labelWidth={96} value={g.count} max={max} valueLabel={g.count} color={g.color} height={12} index={i} className="r2-st-hbar" />
+          <HBar key={g.slug} label={g.name} labelWidth={96} value={g.count} max={max} valueLabel={g.count} color={g.color} height={12} index={i} className="r2-st-hbar" trackMaxWidth={240} />
         ))}
       </div>
     </StatCard>
@@ -204,7 +204,7 @@ export function GameFocus({ block, index }: { block: B<"game-focus">; index: num
     <StatCard block={block} index={index}>
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         {rows.map((r, i) => (
-          <HBar key={r.player.id} label={r.player.name} labelWidth={96} value={r.wins} max={max} valueLabel={`${r.wins}`} color={pc(r.player)} height={14} index={i} />
+          <HBar key={r.player.id} label={r.player.name} labelWidth={96} value={r.wins} max={max} valueLabel={`${r.wins}`} color={pc(r.player)} height={14} index={i} trackMaxWidth={240} />
         ))}
       </div>
     </StatCard>

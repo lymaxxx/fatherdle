@@ -4,7 +4,7 @@ import { calculateAllDailyStandings, compareGameSubmissions } from "../engine";
 import { addDays, listDatesInRange, mondayOf } from "../dates";
 import { isoWeek } from "../cards";
 import { panelColorOf } from "./colors";
-import { DAY_NAMES, DOW, nameList, ordinalLower, plural, refOf } from "./common";
+import { DAY_NAMES, DOW, nameList, numWord, ordinalLower, plural, refOf, tieNames } from "./common";
 import { longDate } from "./feed";
 import { weekIdOf } from "./weekid";
 import { playerColorOf } from "@/r2/tokens";
@@ -32,7 +32,6 @@ export type { R2StatsBody } from "./stats-types";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const MONTHS_SHORT = MONTHS.map((m) => m.slice(0, 3));
-const NUM_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Period hero colours (design: today lime, week orange, month violet, all time pink). */
@@ -43,7 +42,7 @@ const ORANGE = "#FF8A3D";
 const VIOLET = "#B79CF5";
 
 const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
-const word = (n: number) => (n >= 0 && n <= 10 ? NUM_WORDS[n] : String(n));
+const word = numWord;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const dowOf = (date: string) => (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7;
@@ -105,6 +104,8 @@ interface Day {
   points: Record<string, number>;
   /** Day place among players who posted that day (ties share). */
   places: Record<string, number>;
+  /** Players who share their day place with someone else (only when they scored). */
+  tied: Record<string, boolean>;
   played: string[];
   winners: string[];
   /** Games each player won outright (1st in a counted game with at least two players). */
@@ -129,6 +130,8 @@ type Ranked = Agg & { rank: number; avg: number | null };
 
 interface Model {
   today: string;
+  /** What was asked for: today, week, month, all or custom. */
+  preset: string;
   start: string;
   end: string;
   /** The window ends today or later: live wording. */
@@ -213,9 +216,11 @@ function buildDays(daily: DailyGameStanding[], subs: Submission[], from: string,
     sorted.forEach((id, i) => {
       places[id] = i > 0 && (points[id] ?? 0) === (points[sorted[i - 1]] ?? 0) ? places[sorted[i - 1]] : i + 1;
     });
+    const tied: Record<string, boolean> = {};
+    for (const id of sorted) tied[id] = (points[id] ?? 0) > 0 && sorted.some((o) => o !== id && places[o] === places[id]);
     const top = sorted.length ? points[sorted[0]] ?? 0 : 0;
     const winners = top > 0 ? sorted.filter((id) => (points[id] ?? 0) === top) : [];
-    return { date, dow: dowOf(date), points, places, played, winners, wins, counted, contested, took };
+    return { date, dow: dowOf(date), points, places, tied, played, winners, wins, counted, contested, took };
   });
 }
 
@@ -255,16 +260,27 @@ function gapInfo(dg: DailyGameStanding): { norm: number; tied: boolean; text: st
   return { norm: diff / Math.max(Math.abs(a.primaryValue), Math.abs(b.primaryValue), 1), tied, text: "A narrow margin" };
 }
 
+/** Games whose scores are small counts: a tie there is the usual outcome, not a near miss. */
+const COUNT_GAMES = new Set<string>([...GUESS_GAMES, "connections", "strands", "huedle"]);
+
 function closestIn(m: Model, dgs: DailyGameStanding[], countedOnly: boolean): R2ClosestData | null {
   let best: { dg: DailyGameStanding; info: NonNullable<ReturnType<typeof gapInfo>> } | null = null;
+  const trivial = (dg: DailyGameStanding, info: { tied: boolean }) => (info.tied && COUNT_GAMES.has(dg.gameSlug) ? 1 : 0);
   for (const dg of dgs) {
     if (dg.rankings.length < 2 || (countedOnly && dg.status !== "Qualified")) continue;
     const info = gapInfo(dg);
     if (!info) continue;
+    if (!best) {
+      best = { dg, info };
+      continue;
+    }
+    const a = trivial(dg, info);
+    const b = trivial(best.dg, best.info);
     if (
-      !best ||
-      info.norm < best.info.norm ||
-      (info.norm === best.info.norm && (dg.submissionCount > best.dg.submissionCount || (dg.submissionCount === best.dg.submissionCount && gameOf(dg.gameSlug).name < gameOf(best.dg.gameSlug).name)))
+      a < b ||
+      (a === b &&
+        (info.norm < best.info.norm ||
+          (info.norm === best.info.norm && (dg.submissionCount > best.dg.submissionCount || (dg.submissionCount === best.dg.submissionCount && gameOf(dg.gameSlug).name < gameOf(best.dg.gameSlug).name)))))
     )
       best = { dg, info };
   }
@@ -320,6 +336,17 @@ function bestGames(m: Model, a: string, b: string, minWins: number) {
   }
   rows.sort((x, y) => y.wins - x.wins || x.player.name.localeCompare(y.player.name));
   return rows;
+}
+
+/** "Lochy and Maksim have each taken Wordle 6 times, the most of any player." Joint holders are named (two at most). */
+function bestGamesSentence(rows: { player: R2PlayerRef; game: R2StatsGame; wins: number }[], verb: "taken" | "won"): string {
+  const top = rows.filter((r) => r.wins === rows[0].wins);
+  const t = rows[0];
+  if (top.length === 1) return `${t.player.name} has ${verb} ${t.game.name} ${t.wins} times, the most of any player and game.`;
+  const who = tieNames(top.map((r) => r.player.name)).text;
+  return new Set(top.map((r) => r.game.slug)).size === 1
+    ? `${who} have each ${verb} ${t.game.name} ${t.wins} times, the most of any player.`
+    : `${who} have each ${verb} a game ${t.wins} times, the most of any player.`;
 }
 
 function recordValue(s: Submission): string {
@@ -382,13 +409,22 @@ function weeksOf(m: Model, a: string): WeekRec[] {
 // TODAY
 // ---------------------------------------------------------------------------------------------------------------
 
+/** Games the room really plays: tracked on `date` and with at least one result in the 14 days up to and including it. */
+function liveGames(subs: Submission[], scope: (date: string) => GameSlug[], date: string): Set<string> {
+  const since = addDays(date, -14);
+  const seen = new Set<string>();
+  for (const s of subs) if (s.leagueDate >= since && s.leagueDate <= date) seen.add(s.gameSlug);
+  return new Set(scope(date).filter((g) => seen.has(g)));
+}
+
 function todayBlocks(m: Model): Block[] {
   const date = m.end;
   const isToday = date === m.today;
   const day = m.dayOf.get(date)!;
   const dgs = m.daily.filter((d) => d.leagueDate === date);
   const counted = dgs.filter((d) => d.status === "Qualified").length;
-  const total = m.scope(date).length;
+  const live = liveGames(m.subs, m.scope, date);
+  const total = live.size;
   const out: Block[] = [];
   const ref = m.ref;
 
@@ -408,10 +444,10 @@ function todayBlocks(m: Model): Block[] {
         "day-leader",
         final ? "Day winner" : "Day leader · so far",
         leaders.length > 1
-          ? `${nameList(names)}, joint ${final ? "winners" : "leaders"} on ${top} points.`
+          ? `${tieNames(names).text}, joint ${final ? "winners" : "leaders"} on ${top} points.`
           : `${names[0]} ${verdict}${gap != null ? `, ${m.byId.get(second!)!.name} is ${gap} behind` : ""}.`,
         "large",
-        leaders.length === 1 ? playerColorOf(m.byId.get(leaders[0])!) : LIME,
+        LIME,
         { leaders: leaders.map(ref), points: top, gap, runnerUp: second ? ref(second) : null, gamesWon, counted, total, final, verdict }
       )
     );
@@ -432,23 +468,33 @@ function todayBlocks(m: Model): Block[] {
       .sort((a, b) => a.n - b.n || (m.byId.get(a.id)!.name).localeCompare(m.byId.get(b.id)!.name))
       .map((x) => ({ player: ref(x.id), posted: x.n, text: x.n === 0 ? "nothing yet" : `${plural(x.n, "game")} posted` }));
     const pending = dgs
-      .filter((d) => d.status === "Pending")
+      .filter((d) => d.status === "Pending" && live.has(d.gameSlug))
       .sort((a, b) => b.submissionCount - a.submissionCount || gameOf(a.gameSlug).name.localeCompare(gameOf(b.gameSlug).name));
     const started = pending.filter((d) => d.submissionCount > 0);
     const open = pending.slice(0, 6).map((d) => ({ slug: d.gameSlug, name: gameOf(d.gameSlug).name, have: d.submissionCount, need: d.requiredCount }));
-    if (waiting.length || open.length) {
-      const names = waiting.map((w) => w.player.name);
-      const lead = waiting.length ? `${nameList(names.slice(0, 3))}${names.length > 3 ? ` and ${names.length - 3} more` : ""} ${waiting.length === 1 ? "hasn't" : "haven't"} posted everything.` : "Everyone has posted.";
-      out.push(
-        blk(
-          "still-to-play",
-          "Still to play",
-          started.length ? `${lead} ${plural(started.length, "game")} ${started.length === 1 ? "needs" : "need"} more posts to count.` : lead,
-          "tall",
-          null,
-          { waiting: waiting.slice(0, 6), open, moreOpen: Math.max(0, pending.length - open.length) }
-        )
-      );
+    // an empty room has nobody to wait for
+    if (day.played.length > 0 || recent.size > 0) {
+      const list = (ns: string[]) => (ns.length > 3 ? `${ns.slice(0, 3).join(", ")} and ${ns.length - 3} more` : nameList(ns));
+      const none = waiting.filter((w) => w.posted === 0).map((w) => w.player.name);
+      const some = waiting.filter((w) => w.posted > 0);
+      const parts: string[] = [];
+      if (none.length) parts.push(`${list(none)} ${none.length === 1 ? "hasn't" : "haven't"} posted.`);
+      if (some.length === 1) parts.push(`${some[0].player.name} has posted ${plural(some[0].posted, "game")}.`);
+      else if (some.length > 1) parts.push(`${list(some.map((w) => w.player.name))} have only posted a few.`);
+      if (!parts.length && day.played.length > 0) parts.push("Everyone has posted.");
+      const lead = parts.join(" ");
+      if (lead || open.length) {
+        out.push(
+          blk(
+            "still-to-play",
+            "Still to play",
+            started.length ? `${lead} ${plural(started.length, "game")} ${started.length === 1 ? "needs" : "need"} more posts to count.`.trim() : lead,
+            "tall",
+            null,
+            { waiting: waiting.slice(0, 6), open, moreOpen: Math.max(0, pending.length - open.length) }
+          )
+        );
+      }
     }
   }
 
@@ -534,8 +580,9 @@ function weekBlocks(m: Model): Block[] {
   };
   const leaders = cum.map(soleLeader);
 
-  // 1. the race
-  if (active.length >= 2) {
+  // 1. the race (a two-player room only gets the rivalry and gap blocks)
+  const crowd = players.length >= 3;
+  if (active.length >= 2 && crowd) {
     const finalOrder = players.slice(0, 10);
     const rows = finalOrder.map((p) => ({
       player: ref(p.id),
@@ -549,7 +596,7 @@ function weekBlocks(m: Model): Block[] {
     let sentence = "";
     let since: number | null = null;
     if (topRows.length > 1) {
-      sentence = `${nameList(topRows.map((r) => nm(r.id)))} are level at the top${final ? " at the end" : ""}.`;
+      sentence = `${tieNames(topRows.map((r) => nm(r.id))).text} are level at the top${final ? " at the end" : ""}.`;
     } else if (topRows.length === 1) {
       const L = topRows[0].id;
       let s = win.length - 1;
@@ -582,17 +629,22 @@ function weekBlocks(m: Model): Block[] {
   if (!final && leaderRow && leaderRow.points > 0 && players.length >= 2) {
     const contested = m.daily.filter((d) => d.leagueDate >= m.start && d.leagueDate <= m.end && d.status === "Qualified" && d.submissionCount >= 2);
     const w = Math.max(2, Math.round(contested.reduce((a, d) => a + d.submissionCount, 0) / Math.max(1, contested.length)));
+    const weekMode = m.preset === "week" && mondayOf(m.start) === m.start;
+    const daysLeft = weekMode ? Math.max(0, 7 - win.length) : null;
+    const perDay = contested.length / Math.max(1, active.length);
     const chasers = total
       .slice(1, 4)
       .filter((r) => r.posted > 0)
       .map((r) => {
         const gap = leaderRow.points - r.points;
         const k = Math.max(1, Math.ceil(gap / w));
-        const text = gap === 0 ? "level on points" : k === 1 ? "1 more game win" : k <= 3 ? `${k} more game wins` : `a big day: ${k} wins`;
+        const text = gap === 0 ? "level on points" : `${gap} pts behind · about ${k} game win${k > 1 ? "s" : ""}`;
         return { player: ref(r.id), gap, wins: gap === 0 ? 0 : k, text };
-      });
+      })
+      // someone who would need more wins than there are contested games left cannot catch up
+      .filter((c) => daysLeft == null || c.wins <= daysLeft * perDay);
     if (chasers.length) {
-      const toGo = mondayOf(m.start) === m.start && m.end < addDays(m.start, 6) ? "before Sunday" : "to catch up";
+      const toGo = weekMode ? "before Sunday" : "to catch up";
       out.push(
         blk("gap-to-top", "Gap to the top", `What each chaser needs ${toGo}.`, "tall", null, { leader: ref(leaderRow.id), winValue: w, chasers })
       );
@@ -600,7 +652,7 @@ function weekBlocks(m: Model): Block[] {
   }
 
   // 3. lead changes
-  if (active.length >= 3) {
+  if (active.length >= 3 && crowd) {
     const changes: { date: string; dow: string; player: R2PlayerRef }[] = [];
     let last: string | null = null;
     win.forEach((d, i) => {
@@ -626,24 +678,31 @@ function weekBlocks(m: Model): Block[] {
   }
 
   // 4. best day
-  {
+  if (crowd) {
     let best: { d: Day; ids: string[]; wins: number; pts: number } | null = null;
+    const level: Day[] = [];
     for (const d of win) {
+      if (d.contested < 3) continue;
       const per = Object.entries(d.wins).map(([id, g]) => ({ id, n: g.length }));
       const mx = Math.max(0, ...per.map((x) => x.n));
       if (mx < 2) continue;
       const cands = per.filter((x) => x.n === mx);
       const topPts = Math.max(...cands.map((c) => d.points[c.id] ?? 0));
       const ids = cands.filter((c) => (d.points[c.id] ?? 0) === topPts).map((c) => c.id);
-      if (!best || mx > best.wins || (mx === best.wins && topPts > best.pts)) best = { d, ids, wins: mx, pts: topPts };
+      if (!best || mx > best.wins || (mx === best.wins && topPts > best.pts)) {
+        best = { d, ids, wins: mx, pts: topPts };
+        level.length = 0;
+      } else if (mx === best.wins && topPts === best.pts) level.push(d);
     }
-    if (best && best.d.contested >= 3) {
+    if (best) {
       const games = [...new Set(best.d.wins[best.ids[0]])].slice(0, 8).map(gameRef);
+      const who = tieNames(best.ids.map(nm));
+      const also = level.length ? ` Level on ${nameList(level.slice(0, 2).map((d) => dow3(d.date)))} too.` : "";
       out.push(
         blk(
           "best-day",
           "Best day",
-          `${nameList(best.ids.map(nm))}, ${dayName(best.d.date)}${best.ids.length > 1 ? " (level)" : ""}: ${best.ids.length > 1 ? "each won" : "won"} ${best.wins} of ${best.d.contested} contested games.`,
+          `${who.text}, ${dayName(best.d.date)}${who.plural ? " (level)" : ""}: ${who.plural ? "each won" : "won"} ${best.wins} of ${best.d.contested} contested games.${also}`,
           "wide",
           null,
           { winners: best.ids.map(ref), date: best.d.date, dayName: dayName(best.d.date), wins: best.wins, counted: best.d.contested, games }
@@ -661,8 +720,8 @@ function weekBlocks(m: Model): Block[] {
       out.push(
         blk(
           "mvp-game",
-          `${tie ? `Level with ${tie}. ` : ""}It's the MVP game of the ${m.live ? "week" : "range"}.`,
-          `points ${final ? "came" : "came"} from ${gameOf(games[0][0]).name} for ${nm(top1.id)}${tie ? "" : ", more than any other game"}.`,
+          `${tie ? `Level with ${tie}. ` : ""}It's the MVP game of the ${m.preset === "week" ? "week" : "range"}.`,
+          `points came from ${gameOf(games[0][0]).name} for ${nm(top1.id)}${tie ? "" : ", more than any other game"}.`,
           "band",
           PERIOD_COLORS.week,
           { player: ref(top1.id), game: gameRef(games[0][0]), points: games[0][1], tiedWith: tie }
@@ -816,7 +875,12 @@ function monthBlocks(m: Model): Block[] {
   const active = win.filter((d) => d.played.length > 0);
   const players = new Set(active.flatMap((d) => d.played).filter((id) => m.byId.has(id)));
   if (players.size < 2) return out;
-  const weeks = weeksOf(m, m.start).filter((w) => w.sunday >= m.start);
+  // A week belongs to the month its Thursday falls in (the ISO rule), so a week that is mostly last month never counts.
+  const limit = m.preset === "month" ? lastOfMonth(m.start) : m.end;
+  const weeks = weeksOf(m, m.start).filter((w) => {
+    const thu = addDays(w.monday, 3);
+    return thu >= m.start && thu <= limit;
+  });
   const finished = weeks.filter((w) => w.finished && w.champions.length > 0);
   const liveWeek = weeks.find((w) => w.live);
 
@@ -846,12 +910,14 @@ function monthBlocks(m: Model): Block[] {
     const ids = [...players];
     const rows = ids
       .map((id) => {
-        const places = active.slice(-14).map((d) => d.places[id] ?? null);
+        const last = active.slice(-14);
+        const places = last.map((d) => d.places[id] ?? null);
+        const tied = last.map((d) => !!d.tied[id]);
         const own = active.map((d) => d.places[id]).filter((p): p is number => p != null);
-        return { id, own, places };
+        return { id, own, places, tied };
       })
       .filter((r) => r.own.length >= 2)
-      .map((r) => ({ player: ref(r.id), avg: round1(r.own.reduce((a, b) => a + b, 0) / r.own.length), places: r.places }))
+      .map((r) => ({ player: ref(r.id), avg: round1(r.own.reduce((a, b) => a + b, 0) / r.own.length), places: r.places, tied: r.tied }))
       .sort((a, b) => a.avg - b.avg || a.player.name.localeCompare(b.player.name));
     if (rows.length >= 2) {
       const bestAvg = rows[0].avg;
@@ -860,7 +926,7 @@ function monthBlocks(m: Model): Block[] {
         blk(
           "form",
           "Form",
-          `${nameList(lead.map((r) => r.player.name))} ${lead.length > 1 ? "have" : "has"} the best average finish so far, ahead of ${rows.find((r) => r.avg > bestAvg)?.player.name ?? "the rest"}.`,
+          `${tieNames(lead.map((r) => r.player.name)).text} ${lead.length > 1 ? "have" : "has"} the best average finish${m.live ? " so far" : ""}, ahead of ${rows.find((r) => r.avg > bestAvg)?.player.name ?? "the rest"}.`,
           "large",
           VIOLET,
           { days: active.slice(-14).map((d) => ({ date: d.date, dow: DOW[d.dow] })), rows: rows.slice(0, 8) }
@@ -882,10 +948,11 @@ function monthBlocks(m: Model): Block[] {
     if (rows.length >= 2) {
       const top = rows.filter((r) => r.avg === rows[0].avg);
       const t0 = top[0];
+      const who = tieNames(top.map((r) => r.player.name)).text;
       const sentence =
         t0.podiums === t0.weeks
-          ? `${nameList(top.map((r) => r.player.name))} ${top.length > 1 ? "finish" : "finishes"} highest on average and ${top.length > 1 ? "have" : "has"} been on the podium every week.`
-          : `${nameList(top.map((r) => r.player.name))} ${top.length > 1 ? "finish" : "finishes"} highest on average, with ${plural(t0.podiums, "podium")} in ${plural(t0.weeks, "week")}.`;
+          ? `${who} ${top.length > 1 ? "finish" : "finishes"} highest on average and ${top.length > 1 ? "have" : "has"} been on the podium every week.`
+          : `${who} ${top.length > 1 ? "finish" : "finishes"} highest on average, with ${plural(t0.podiums, "podium")} in ${plural(t0.weeks, "week")}.`;
       out.push(blk("avg-finish", "Average finish", sentence, "tall", null, { basis: "week", rows, max: Math.max(...rows.map((r) => r.avg)) }));
     }
   }
@@ -893,7 +960,8 @@ function monthBlocks(m: Model): Block[] {
   // 3. most improved (band)
   if (finished.length >= 2) {
     const firstWeek = finished[0];
-    const early = active.filter((d) => d.date >= firstWeek.monday && d.date <= firstWeek.sunday);
+    // the first week may start before the month: its days come from the full history, not the clipped window
+    const early = m.days.filter((d) => d.played.length > 0 && d.date >= firstWeek.monday && d.date <= firstWeek.sunday);
     const later = active.filter((d) => d.date > firstWeek.sunday);
     const avgOf = (ds: Day[], id: string) => {
       const p = ds.map((d) => d.places[id]).filter((x): x is number => x != null);
@@ -907,7 +975,7 @@ function monthBlocks(m: Model): Block[] {
       .sort((a, b) => b.delta - a.delta || a.to - b.to || nm(a.id).localeCompare(nm(b.id)));
     if (cands.length) {
       const top = cands.filter((c) => c.delta === cands[0].delta && round1(c.to) === round1(cands[0].to));
-      const names = nameList(top.map((c) => nm(c.id)));
+      const names = tieNames(top.map((c) => nm(c.id))).text;
       out.push(
         blk(
           "most-improved",
@@ -921,9 +989,10 @@ function monthBlocks(m: Model): Block[] {
     }
   }
 
-  // 4. who shows up (strip)
+  // 4. who shows up (strip): from the first day anyone played, judged only on the days a player had joined
   if (active.length >= 3) {
-    const shown = win.slice(-31);
+    const firstDay = Math.max(0, win.findIndex((d) => d.played.length > 0));
+    const shown = win.slice(firstDay).slice(-31);
     const rows = [...players]
       .map((id) => {
         const played = shown.map((d) => d.played.includes(id));
@@ -933,18 +1002,28 @@ function monthBlocks(m: Model): Block[] {
           run = p ? run + 1 : 0;
           longest = Math.max(longest, run);
         }
-        return { player: ref(id), played, total: played.filter(Boolean).length, longest };
+        const joined = m.byId.get(id)!.joinedAt;
+        const eligible = shown.filter((d) => d.date >= joined).length;
+        return { player: ref(id), played, total: played.filter(Boolean).length, longest, eligible, late: joined > shown[0].date };
       })
       .filter((r) => r.total > 0)
       .sort((a, b) => b.total - a.total || b.longest - a.longest || a.player.name.localeCompare(b.player.name));
     if (rows.length >= 2) {
-      const top = rows.reduce((a, b) => (b.longest > a.longest ? b : a), rows[0]);
-      const drift = rows[rows.length - 1];
-      const everyone = rows.every((r) => r.total === shown.filter((d) => d.played.length > 0).length);
+      const topRun = Math.max(...rows.map((r) => r.longest));
+      const tops = rows.filter((r) => r.longest === topRun);
+      const drift = [...rows].filter((r) => !r.late && !tops.some((t) => t.player.id === r.player.id)).sort((a, b) => a.total - b.total)[0];
+      const activeDays = shown.filter((d) => d.played.length > 0).length;
+      const everyone = rows.every((r) => r.total === activeDays);
+      const who = tieNames(tops.map((r) => r.player.name));
       const sentence = everyone
         ? "Everyone has played every day so far."
-        : `${top.player.name} played ${top.longest} days in a row.${drift.total * 2 <= rows[0].total && drift.player.id !== top.player.id ? ` ${drift.player.name} drifts in and out.` : ""}`;
-      out.push(blk("shows-up", "Who shows up", sentence, "band", null, { days: shown.map((d) => ({ date: d.date, day: Number(d.date.slice(8)) })), rows }));
+        : `${who.text} ${who.plural ? "have each played" : "played"} ${plural(topRun, "day")} in a row.${drift && drift.total * 2 <= rows[0].total ? ` ${drift.player.name} drifts in and out.` : ""}`;
+      out.push(
+        blk("shows-up", "Who shows up", sentence, "band", null, {
+          days: shown.map((d) => ({ date: d.date, day: Number(d.date.slice(8)) })),
+          rows: rows.map(({ player, played, total, longest }) => ({ player, played, total, longest })),
+        })
+      );
     }
   }
 
@@ -952,26 +1031,29 @@ function monthBlocks(m: Model): Block[] {
   const pairs = pairsOf(m, win);
   if (pairs.length) out.push(blk("rivalry", "Rivalry", rivalSentence(pairs[0]), "small", ORANGE, { pairs: pairs.slice(0, 1) }));
 
-  // 6. most consistent
-  if (active.length >= 6) {
+  // 6. most consistent (with two or three players everyone is always close to everyone)
+  if (active.length >= 6 && players.size >= 4) {
     const rows = [...players]
       .map((id) => {
-        const places = active.map((d) => d.places[id]).filter((p): p is number => p != null);
+        const days = active.filter((d) => d.places[id] != null);
+        const places = days.map((d) => d.places[id]);
         if (places.length < 6) return null;
         const sorted = [...places].sort((a, b) => a - b);
         const median = sorted[Math.floor(sorted.length / 2)];
         const within = places.filter((p) => Math.abs(p - median) <= 1).length / places.length;
-        return { player: ref(id), places: places.slice(-12), within, median };
+        return { player: ref(id), places: places.slice(-12), tied: days.slice(-12).map((d) => !!d.tied[id]), within, median };
       })
       .filter((r): r is NonNullable<typeof r> => !!r && r.within >= 0.7)
       .sort((a, b) => b.within - a.within || a.median - b.median || a.player.name.localeCompare(b.player.name));
     if (rows.length) {
       const t = rows[0];
+      const tops = rows.filter((r) => r.within === t.within && r.median === t.median);
+      const who = tieNames(tops.map((r) => r.player.name));
       out.push(
         blk(
           "most-consistent",
           "Most consistent",
-          `${t.player.name} finishes within one place of ${ordinalLower(t.median)} ${t.within >= 0.85 ? "almost every day" : "most days"}.`,
+          `${who.text} ${who.plural ? "finish" : "finishes"} within one place of ${ordinalLower(t.median)} ${t.within >= 0.85 ? "almost every day" : "most days"}.`,
           "small",
           null,
           { rows: rows.slice(0, 2).map((r) => ({ ...r, within: Math.round(r.within * 100) / 100 })) }
@@ -983,8 +1065,7 @@ function monthBlocks(m: Model): Block[] {
   // 7. game of the month
   const gm = bestGames(m, m.start, m.end, 2);
   if (gm.length >= 2 && active.length >= 3) {
-    const t = gm[0];
-    out.push(blk("game-of-month", "Best at", `${t.player.name} has taken ${t.game.name} ${t.wins} times, the most of any player and game.`, "small", null, { rows: gm.slice(0, 8) }));
+    out.push(blk("game-of-month", "Best at", bestGamesSentence(gm, "taken"), "small", null, { rows: gm.slice(0, 8) }));
   }
 
   // 8. personal bests
@@ -992,13 +1073,20 @@ function monthBlocks(m: Model): Block[] {
   if (pbs.total >= 1) {
     const perPlayer = new Map<string, number>();
     for (const i of pbs.all) perPlayer.set(i.player.id, (perPlayer.get(i.player.id) ?? 0) + 1);
-    const top = [...perPlayer.entries()].sort((a, b) => b[1] - a[1])[0];
-    const who = nm(top[0]);
+    const ranked = [...perPlayer.entries()].sort((a, b) => b[1] - a[1]);
+    const tops = ranked.filter((r) => r[1] === ranked[0][1]);
+    const who = tieNames(tops.map((r) => nm(r[0])));
+    const when = m.preset === "month" ? "this month" : "in this range";
+    const n = ranked[0][1];
     out.push(
       blk(
         "personal-bests",
         "Personal bests",
-        top[1] === pbs.total ? `${who} set ${plural(pbs.total, "personal best")} this month.` : `${who} set ${top[1]} of the ${pbs.total} personal bests this month.`,
+        n === pbs.total && tops.length === 1
+          ? `${who.text} set ${plural(pbs.total, "personal best")} ${when}.`
+          : who.plural
+          ? `${who.text} set ${n} each of the ${pbs.total} personal bests ${when}.`
+          : `${who.text} set ${n} of the ${pbs.total} personal bests ${when}.`,
         "small",
         null,
         { total: pbs.total, items: pbs.all.slice(0, 5) }
@@ -1017,20 +1105,27 @@ function monthBlocks(m: Model): Block[] {
 
 function strongest(m: Model, active: Day[]): Block<"strongest"> | null {
   const tally = winTally(m.daily, active[0].date, active[active.length - 1].date);
-  let best: { id: string; game: string; wins: number } | null = null;
-  for (const [id, per] of tally) {
-    for (const [g, n] of per) {
-      if (n >= 2 && (!best || n > best.wins || (n === best.wins && m.byId.get(id)!.name < m.byId.get(best.id)!.name))) best = { id, game: g, wins: n };
-    }
-  }
-  if (!best) return null;
-  const days = new Set(m.daily.filter((dg) => dg.leagueDate >= active[0].date && dg.gameSlug === best!.game && dg.status === "Qualified" && dg.submissionCount >= 2).map((dg) => dg.leagueDate)).size;
-  const name = m.byId.get(best.id)!.name;
-  return blk("strongest", "Strongest so far", `${name} has won ${gameOf(best.game).name} ${best.wins >= days ? `all ${days} days` : `${best.wins} of ${days} days`}.`, "tall", VIOLET, {
-    player: m.ref(best.id),
-    game: gameRef(best.game),
-    wins: best.wins,
+  const all: { id: string; game: string; wins: number }[] = [];
+  for (const [id, per] of tally) for (const [g, n] of per) if (n >= 2 && m.byId.has(id)) all.push({ id, game: g, wins: n });
+  if (!all.length) return null;
+  const top = Math.max(...all.map((x) => x.wins));
+  const tops = all.filter((x) => x.wins === top);
+  // joint holders of the top mark: the game most of them share leads, the rest read as "next"
+  const perGame = new Map<string, number>();
+  for (const t of tops) perGame.set(t.game, (perGame.get(t.game) ?? 0) + 1);
+  const game = [...perGame.entries()].sort((a, b) => b[1] - a[1] || gameOf(a[0]).name.localeCompare(gameOf(b[0]).name))[0][0];
+  const leaders = tops.filter((t) => t.game === game).sort((a, b) => m.byId.get(a.id)!.name.localeCompare(m.byId.get(b.id)!.name));
+  const rest = all.filter((x) => !leaders.some((l) => l.id === x.id)).sort((a, b) => b.wins - a.wins || m.byId.get(a.id)!.name.localeCompare(m.byId.get(b.id)!.name))[0];
+  const days = new Set(m.daily.filter((dg) => dg.leagueDate >= active[0].date && dg.gameSlug === game && dg.status === "Qualified" && dg.submissionCount >= 2).map((dg) => dg.leagueDate)).size;
+  const who = tieNames(leaders.map((l) => m.byId.get(l.id)!.name));
+  const span = top >= days ? `all ${days} days` : `${top} of ${days} days`;
+  const sentence = `${who.text} ${who.plural ? "have each won" : "has won"} ${gameOf(game).name} ${span}.`;
+  return blk("strongest", "Strongest so far", sentence, "tall", null, {
+    players: leaders.map((l) => m.ref(l.id)),
+    game: gameRef(game),
+    wins: top,
     days,
+    next: rest ? { player: m.ref(rest.id), game: gameRef(rest.game), wins: rest.wins } : null,
   });
 }
 
@@ -1044,13 +1139,23 @@ function personalBests(m: Model, a: string, b: string) {
   const all: { player: R2PlayerRef; game: R2StatsGame; result: string; dow: string; date: string }[] = [];
   for (const list of groups.values()) {
     list.sort((x, y) => x.leagueDate.localeCompare(y.leagueDate) || x.submittedAt.localeCompare(y.submittedAt));
+    // walk the history once, keeping the best result of the days before the current one
     let last: Submission | null = null;
-    for (const s of list) {
-      if (s.leagueDate < a || s.leagueDate > b) continue;
-      const prior = list.filter((x) => x.leagueDate < s.leagueDate);
-      if (prior.length < 3) continue;
-      const bestPrior = [...prior].sort(compareGameSubmissions)[0];
-      if (compareGameSubmissions(s, bestPrior) < 0) last = s;
+    let bestPrior: Submission | null = null;
+    let priorCount = 0;
+    let i = 0;
+    while (i < list.length) {
+      let j = i;
+      while (j < list.length && list[j].leagueDate === list[i].leagueDate) j++;
+      for (const s of list.slice(i, j)) {
+        if (s.leagueDate < a || s.leagueDate > b || priorCount < 3 || !bestPrior) continue;
+        if (compareGameSubmissions(s, bestPrior) < 0) last = s;
+      }
+      for (const s of list.slice(i, j)) {
+        if (!bestPrior || compareGameSubmissions(s, bestPrior) < 0) bestPrior = s;
+        priorCount++;
+      }
+      i = j;
     }
     if (last && m.byId.has(last.playerId)) {
       all.push({ player: m.ref(last.playerId), game: gameRef(last.gameSlug), result: recordValue(last), dow: dayName(last.leagueDate).slice(0, 3), date: last.leagueDate });
@@ -1063,6 +1168,11 @@ function personalBests(m: Model, a: string, b: string) {
 // ---------------------------------------------------------------------------------------------------------------
 // ALL TIME
 // ---------------------------------------------------------------------------------------------------------------
+
+function lastOfMonth(date: string): string {
+  const [y, mo] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
+}
 
 function seasonLabel(a: string, b: string): string {
   const ma = Number(a.slice(5, 7)) - 1;
@@ -1091,7 +1201,7 @@ function allBlocks(m: Model): Block[] {
     const tops = ranked.filter((r) => r[1] === ranked[0][1]);
     const sentence =
       tops.length > 1
-        ? `${nameList(tops.map((r) => nm(r[0])))}, joint on ${plural(ranked[0][1], "week")} of ${finished.length}.`
+        ? `${tieNames(tops.map((r) => nm(r[0]))).text}, joint on ${plural(ranked[0][1], "week")} of ${finished.length}.`
         : `${nm(ranked[0][0])} has won ${ranked[0][1]} of ${finished.length} weeks${ranked.length > 1 ? `, ${lead} more than anyone else` : ""}.`;
     out.push(
       blk("trophy-cabinet", "Trophy cabinet", sentence, "large", PINK, {
@@ -1114,8 +1224,7 @@ function allBlocks(m: Model): Block[] {
   // 4. signature games
   const sig = bestGames(m, m.start, m.end, 3);
   if (sig.length >= 2) {
-    const t = sig[0];
-    out.push(blk("signature-games", "Signature games", `${t.player.name} has won ${t.game.name} ${t.wins} times, more than any other player and game.`, "small", null, { rows: sig.slice(0, 8) }));
+    out.push(blk("signature-games", "Signature games", bestGamesSentence(sig, "won"), "small", null, { rows: sig.slice(0, 8) }));
   }
 
   // 5. rivalries
@@ -1157,8 +1266,16 @@ function allBlocks(m: Model): Block[] {
       })
       .sort((a, b) => b.days - a.days || b.longest - a.longest || a.player.name.localeCompare(b.player.name));
     const t = rows[0];
+    const tops = rows.filter((r) => r.days === t.days);
+    const who = tieNames(tops.map((r) => r.player.name));
+    const span = t.days >= active.length ? `all ${active.length} days` : `${t.days} of ${active.length} days`;
+    const sentence = tops.length === rows.length && rows.length > 2
+      ? `Everyone has played ${span}.`
+      : who.plural
+      ? `${who.text} have each played ${span}.`
+      : `${who.text} has played ${span}, with a ${t.longest}-day streak.`;
     out.push(
-      blk("attendance", "Attendance", `${t.player.name} has played ${t.days} of ${active.length} days, with a ${t.longest}-day streak.`, "wide", null, {
+      blk("attendance", "Attendance", sentence, "wide", null, {
         rows: rows.slice(0, 8),
         totalDays: active.length,
       })
@@ -1210,7 +1327,7 @@ function longestReign(m: Model, weeks: WeekRec[], finished: WeekRec[]): Block<"l
       const span = seasonLabel(t.from, t.to);
       const sentence =
         others.length || top.filter((r) => r.id !== t.id).length
-          ? `${nameList([t.id, ...others].map(nm))} each won ${longest} weeks in a row.`
+          ? `${tieNames([t.id, ...others].map(nm)).text} each won ${longest} weeks in a row.`
           : `${nm(t.id)} won ${longest} weeks in a row, ${span}.`;
       return blk("longest-reign", "Longest reign", sentence, "tall", null, { kind: "weeks", player: m.ref(t.id), n: longest, span, current });
     }
@@ -1227,7 +1344,7 @@ function longestReign(m: Model, weeks: WeekRec[], finished: WeekRec[]): Block<"l
     const [id, n] = ranked[0];
     if (ranked[1][1] === n) return null;
     const ds = dayDates.get(id)!;
-    return blk("longest-reign", "Most days in the lead", `${nm(id)} has won ${n} days, more than anyone else.`, "tall", null, { kind: "days", player: m.ref(id), n, span: seasonLabel(ds[0], ds[ds.length - 1]), current: null });
+    return blk("longest-reign", "Most days won", `${nm(id)} has won ${n} days, more than anyone else.`, "tall", null, { kind: "days", player: m.ref(id), n, span: seasonLabel(ds[0], ds[ds.length - 1]), current: null });
   }
   return null;
 }
@@ -1246,13 +1363,23 @@ function recordsWall(m: Model): Block<"records-wall"> | null {
     const sorted = [...list].sort((a, b) => compareGameSubmissions(a, b) || a.leagueDate.localeCompare(b.leagueDate) || a.submittedAt.localeCompare(b.submittedAt));
     const best = sorted[0];
     if (!m.byId.has(best.playerId)) continue;
-    const tied = sorted.slice(1).filter((s) => compareGameSubmissions(s, best) === 0).length;
+    // everyone else who reached the same mark, once each
+    const others = [...new Set(sorted.slice(1).filter((s) => compareGameSubmissions(s, best) === 0 && s.playerId !== best.playerId).map((s) => s.playerId))].filter((id) => m.byId.has(id));
+    // a mark that many players share (Connections with 2 errors) is nobody's record
+    if (others.length >= 3) continue;
     counts.set(slug, list.length);
-    items.push({ game: gameRef(slug), value: recordValue(best), holder: m.ref(best.playerId), date: best.leagueDate, dateLabel: dayLabel(best.leagueDate), tied });
+    items.push({
+      game: gameRef(slug),
+      value: recordValue(best),
+      holder: m.ref(best.playerId),
+      holders: [best.playerId, ...others].map(m.ref),
+      date: best.leagueDate,
+      dateLabel: dayLabel(best.leagueDate),
+    });
   }
   if (items.length < 3) return null;
   items.sort((a, b) => (counts.get(b.game.slug) ?? 0) - (counts.get(a.game.slug) ?? 0) || a.game.name.localeCompare(b.game.name));
-  return blk("records-wall", "Records", "Best ever per game, with holder and date.", "band", null, { items: items.slice(0, 5), more: Math.max(0, items.length - 5) });
+  return blk("records-wall", "Records", "Best ever per game, with holder and date.", "band", null, { items: items.slice(0, 15) });
 }
 
 function personas(m: Model, weeks: WeekRec[], win: Day[]): Block<"personas">["data"]["items"] {
@@ -1298,8 +1425,10 @@ function personas(m: Model, weeks: WeekRec[], win: Day[]): Block<"personas">["da
     .filter((id) => m.byId.has(id) && !taken.has(id))
     .map((id) => ({ id, days: active.filter((d) => d.played.includes(id)).length }))
     .filter((x) => x.days >= 10 && x.days / active.length >= 0.85)
-    .sort((a, b) => b.days - a.days || m.byId.get(a.id)!.name.localeCompare(m.byId.get(b.id)!.name))[0];
-  if (att) give(att.id, "Ever-present", `Played ${att.days} of ${active.length} days`);
+    .sort((a, b) => b.days - a.days || m.byId.get(a.id)!.name.localeCompare(m.byId.get(b.id)!.name));
+  // equal attendance is shared; more than two players sharing it makes it a trait of the group, not a persona
+  const attTop = att.filter((x) => x.days === att[0]?.days);
+  if (attTop.length <= 2) for (const a of attTop) give(a.id, "Ever-present", `Played ${a.days} of ${active.length} days`);
 
   // Time-based: only when posting times actually differ
   const hours = new Map<string, number[]>();
@@ -1355,6 +1484,7 @@ export function buildStats(ctx: R2Context): R2StatsBody {
   const days = buildDays(daily, subs, from, end);
   const m: Model = {
     today,
+    preset,
     start,
     end,
     live,
@@ -1378,36 +1508,50 @@ export function buildStats(ctx: R2Context): R2StatsBody {
   const [, em] = end.split("-").map(Number);
   const gamesText = `${fmt(counted)} counted ${counted === 1 ? "game" : "games"}`;
   let subline: string;
+  let sublineShort: string;
   if (period === "today") {
-    const total = ctx.scope(end).length;
-    subline = `${longDate(end)} · ${counted} of ${total} games counted${live ? " so far" : ""}`;
+    const total = liveGames(subs, ctx.scope, end).size;
+    sublineShort = longDate(end);
+    subline = total > 0 ? `${sublineShort} · ${counted} of ${total} games counted${live ? " so far" : ""}` : `${sublineShort} · no games played yet`;
   } else if (period === "week") {
-    const label = preset === "week"
+    // a custom range that is exactly Monday to Sunday reads as that week
+    const isWeek = preset === "week" || (start === mondayOf(start) && end === addDays(start, 6));
+    const label = isWeek
       ? `Week ${isoWeek(start)}${live ? " so far" : ""} · ${dow3(start)}${start === end ? "" : `–${dow3(end)}`}`
       : `${dayLabel(start)} to ${dayLabel(end)} · ${plural(spanDays, "day")}`;
+    sublineShort = label;
     subline = `${label} · ${gamesText}`;
   } else if (period === "month") {
     const label = preset === "month" ? `${MONTHS[em - 1]} · ${plural(spanDays, "day")}` : `${dayLabel(start)} to ${dayLabel(end)} · ${plural(spanDays, "day")}`;
+    sublineShort = label;
     subline = `${label} · ${gamesText}`;
   } else {
     const weekCount = Math.max(1, Math.round((new Date(`${mondayOf(end)}T12:00:00Z`).getTime() - new Date(`${mondayOf(start)}T12:00:00Z`).getTime()) / (7 * 86400000)) + 1);
-    subline = `Since ${longDay(start)} · ${plural(weekCount, "week")} · ${gamesText}`;
+    sublineShort = `Since ${longDay(start)} · ${plural(weekCount, "week")}`;
+    subline = `${sublineShort} · ${gamesText}`;
   }
   // The month view has a friendlier subline while it is young.
-  if (period === "month" && preset === "month" && spanDays <= 7) subline = `${MONTHS[em - 1]} · day ${spanDays} · ${gamesText}`;
-
-  let lowData: R2StatsLowData | null = null;
-  const min = period === "today" ? 1 : 3;
-  if (blocks.length < min) {
-    const rest = blocks.length ? "Check back after a few more days. Until then, here is what already holds up." : "Nothing to show yet. Results appear here as they come in.";
-    if (period === "today") lowData = { numeral: String(counted), title: "games counted so far.", sentence: "Results appear here as they come in." };
-    else if (period === "week") lowData = { numeral: String(activeDays), title: `${activeDays === 1 ? "day" : "days"} of data. Week stats start once a second day is in.`, sentence: rest };
-    else if (period === "month") lowData = { numeral: String(activeDays), title: `${activeDays === 1 ? "day" : "days"} of data. Month stats start once a week finishes.`, sentence: rest };
-    else {
-      const f = weeksOf(m, start).filter((w) => w.finished).length;
-      lowData = { numeral: String(f), title: `${f === 1 ? "week" : "weeks"} of history. All-time stats start once two weeks have finished.`, sentence: rest };
-    }
+  if (period === "month" && preset === "month" && spanDays <= 7) {
+    sublineShort = `${MONTHS[em - 1]} · day ${spanDays}`;
+    subline = `${sublineShort} · ${gamesText}`;
   }
 
-  return { period, requested: preset, start, end, live, subline, color: PERIOD_COLORS[period], days: activeDays, counted, blocks, lowData };
+  let lowData: R2StatsLowData | null = null;
+  const min = 3;
+  const finishedWeeks = period === "all" ? weeksOf(m, start).filter((w) => w.finished).length : 0;
+  const thin =
+    period === "today"
+      ? !blocks.some((b) => b.id === "day-leader")
+      : period === "all"
+      ? !blocks.some((b) => b.id === "trophy-cabinet") || blocks.length < min
+      : blocks.length < min;
+  if (thin) {
+    const rest = blocks.length ? "Check back after a few more days. Until then, here is what already holds up." : "Nothing to show yet. Results appear here as they come in.";
+    if (period === "today") lowData = { numeral: String(counted), title: counted === 1 ? "game counted so far." : "games counted so far.", sentence: "Results appear here as they come in." };
+    else if (period === "week") lowData = { numeral: String(activeDays), title: `${activeDays === 1 ? "day" : "days"} of data. Week stats start once a second day is in.`, sentence: rest };
+    else if (period === "month") lowData = { numeral: String(activeDays), title: `${activeDays === 1 ? "day" : "days"} of data. Month stats start once a week finishes.`, sentence: rest };
+    else lowData = { numeral: String(finishedWeeks), title: `${finishedWeeks === 1 ? "week" : "weeks"} of history. All-time stats start once two weeks have finished.`, sentence: rest };
+  }
+
+  return { period, requested: preset, start, end, live, subline, sublineShort, color: PERIOD_COLORS[period], days: activeDays, counted, blocks, lowData };
 }

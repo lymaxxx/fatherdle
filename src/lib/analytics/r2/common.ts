@@ -18,6 +18,25 @@ export function nameList(names: string[]): string {
   return names.length <= 1 ? names[0] ?? "" : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
+const NUM_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+/** "five" for 0-10, digits above. */
+export function numWord(n: number): string {
+  return n >= 0 && n <= 10 ? NUM_WORDS[n] : String(n);
+}
+
+/**
+ * Names for a tie: up to `cap` (2) names read out ("Alex and Maya"); more than that become a count ("Five players").
+ * `joint` tells the caller whether the subject is plural, so it can pick "has" / "have each".
+ */
+export function tieNames(names: string[], cap = 2): { text: string; plural: boolean } {
+  if (names.length <= cap) return { text: nameList(names), plural: names.length > 1 };
+  const w = numWord(names.length);
+  return { text: `${w.charAt(0).toUpperCase()}${w.slice(1)} players`, plural: true };
+}
+
+/** A place with the tie mark: "=1" when shared, "1" when not. */
+export const placeMark = (place: number, tied: boolean): string => (tied ? `=${place}` : String(place));
+
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
