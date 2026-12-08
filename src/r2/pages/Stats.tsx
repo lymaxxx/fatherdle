@@ -93,7 +93,7 @@ export function StatsPage({ period: p, start: s, end: e }: { period?: string; st
       period: choice as PeriodPreset,
       ...(choice === "custom" ? { start: range.start, end: range.end } : {}),
       // The shell and the stats view share one cache; "stats" is a lean view like "feed".
-      view: "stats" as unknown as LeagueParams["view"],
+      view: "stats",
     }),
     [choice, range]
   );
