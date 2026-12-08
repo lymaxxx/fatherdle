@@ -50,18 +50,32 @@ export function leaderLine(
   const top = scored[0].points as number;
   const leaders = scored.filter((r) => r.points === top);
   if (leaders.length > 1) {
-    return `${nameList(leaders.map((r) => r.player.name))} are level at the top on ${top}.${open}`;
+    // Level on points: the engine may still separate them on game wins.
+    const ahead = leaders.filter((r) => r.rank === leaders[0].rank);
+    const wins =
+      ahead.length < leaders.length
+        ? ` ${nameList(ahead.map((r) => r.player.name))} ${ahead.length > 1 ? "are" : "is"} ahead on game wins.`
+        : "";
+    return `${nameList(leaders.map((r) => r.player.name))} are level at the top on ${top}.${wins}${open}`;
   }
   const leader = scored[0];
   const second = scored[1];
   const where = scope === "today" ? " today" : "";
   if (!second) return `${leader.player.name} leads${where} alone.${open}`;
   const gap = top - (second.points as number);
+  if (rows.length === 2) return `${leader.player.name} leads ${second.player.name}${where} by ${gap}. It's a two-horse race.${open}`;
   const field = scored.length >= 10 ? `leads ${scored.length} players${where}` : `leads${where}`;
   const base = `${leader.player.name} ${field} by ${gap}.`;
   const need = gap < winValue ? "one more game win" : gap < winValue * 2 ? "two more game wins" : "";
   if (!need) return `${base}${open}`;
-  const lead = scored.length >= 10 ? `${second.player.name} is ${ordinalLower(second.rank)} and needs ${need}` : `${second.player.name} needs ${need}`;
+  // Several players level for 2nd all need it.
+  const chasers = scored.filter((r) => r.points === second.points && r !== leader);
+  const names = nameList(chasers.map((r) => r.player.name));
+  const verb = chasers.length > 1 ? "need" : "needs";
+  const lead =
+    scored.length >= 10 || chasers.length > 1
+      ? `${names} ${chasers.length > 1 ? "are joint" : "is"} ${ordinalLower(second.rank)} and ${verb} ${need}`
+      : `${names} ${verb} ${need}`;
   return `${base} ${lead}${gamesOpen > 0 ? `, with ${plural(gamesOpen, "game")} still open today` : ""}.`;
 }
 
@@ -200,13 +214,16 @@ function timelineOf(ctx: R2Context, core: ReturnType<typeof computeWeek>, todayR
   const me = ctx.meId ? todayRows.find((r) => r.player.id === ctx.meId) : undefined;
   let todayText: string;
   let todayShort: string;
-  if (games.counted === 0) todayText = todayShort = "No game counted yet";
+  if (games.counted === 0) {
+    todayText = "No game counted yet";
+    todayShort = "0 counted";
+  }
   else if (!me) todayText = todayShort = `${games.counted} counted today`;
   else if (me.points == null) {
     todayText = `${games.counted} counted · you haven't posted yet`;
     todayShort = `${games.counted} counted`;
   } else {
-    todayText = `${me.counted} of ${games.counted} counted · you're ${me.tied ? "level " : ""}${ordinalLower(me.rank)} today`;
+    todayText = `${me.counted} of ${games.counted} counted · you're ${me.tied ? "joint " : ""}${ordinalLower(me.rank)} today`;
     todayShort = `${me.counted}/${games.counted} · you ${ordinalLower(me.rank)}`;
   }
   return { days, todayText, todayShort };
@@ -216,16 +233,30 @@ export function buildLeague(ctx: R2Context): R2League {
   const monday = mondayOf(ctx.todayDate);
   const core = computeWeek(ctx, monday);
   const meId = ctx.meId;
-  const weekRows = standingRows(core.rows, { core, meId });
+  const prev = buildPrevious(ctx);
+  // Pending rows (nothing posted yet) follow last week's finish instead of the alphabet.
+  const lastFinish = new Map((ctx.leagues?.previous[0]?.standings ?? []).map((r) => [r.playerId, r.played ? r.rank : 999]));
+  const orderPending = (rows: R2StandingRow[]) => {
+    const played = rows.filter((r) => r.points != null);
+    const pending = rows.filter((r) => r.points == null);
+    pending.sort((a, b) => (lastFinish.get(a.player.id) ?? 998) - (lastFinish.get(b.player.id) ?? 998));
+    // Nobody to rank yet: number the pending rows in the order shown.
+    return [...played, ...pending.map((r, i) => ({ ...r, rank: played.length + i + 1, tied: false }))];
+  };
+  const weekRows = orderPending(standingRows(core.rows, { core, meId }));
 
-  const todayPeriod = resolveDatePeriod("today", ctx.todayDate);
-  const todayStanding = calculateLeagueStandings(todayPeriod, ctx.submissions, ctx.players, ctx.todayDate, ctx.scope);
-  const todayRows = standingRows(todayStanding, { meId });
-  const todayGames = calculateAllDailyStandings(ctx.todayDate, ctx.todayDate, ctx.submissions, ctx.players, ctx.todayDate, ctx.activeGames);
+  // The route already computed today's standings and games for v1: reuse them when handed over.
+  const todayStanding =
+    ctx.todayStandings ?? calculateLeagueStandings(resolveDatePeriod("today", ctx.todayDate), ctx.submissions, ctx.players, ctx.todayDate, ctx.scope);
+  const todayRows = orderPending(standingRows(todayStanding, { meId }));
+  const todayGames =
+    ctx.todayGames ?? calculateAllDailyStandings(ctx.todayDate, ctx.todayDate, ctx.submissions, ctx.players, ctx.todayDate, ctx.activeGames);
   const games = buildGames(ctx, todayGames);
   const gamesOpen = games.total - games.counted;
   const activeToday = todayGames[0]?.activePlayers ?? 0;
-  const winValue = Math.max(1, activeToday, ...todayGames.map((g) => g.submissionCount));
+  const scoredThisWeek = weekRows.filter((r) => r.points != null).length;
+  // What one game win is worth: roughly the number of players in a game. Never below 2, even before anyone has posted.
+  const winValue = Math.max(2, activeToday, scoredThisWeek, ...todayGames.map((g) => g.submissionCount));
 
   const dow = (new Date(`${ctx.todayDate}T12:00:00Z`).getUTCDay() + 6) % 7;
   const daysToPlay = 6 - dow;
@@ -233,7 +264,6 @@ export function buildLeague(ctx: R2Context): R2League {
   const empty = ctx.submissions.length === 0;
   const dayName = DAY_NAMES[dow];
   const tail = empty ? "new room" : daysToPlay === 0 ? "last day" : `${plural(daysToPlay, "day")} to play`;
-  const prev = buildPrevious(ctx);
   const myRow = meId ? weekRows.find((r) => r.player.id === meId) : undefined;
   const dateLabel = new Date(`${ctx.todayDate}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 

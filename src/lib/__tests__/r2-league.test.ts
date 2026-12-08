@@ -51,15 +51,15 @@ function game(date: string, slug: GameSlug, order: string[]): Submission[] {
   return order.map((id, i) => sub(id, slug, date, slug === "maptap" ? 1000 - i * 10 : 2 + i));
 }
 
-function ctxOf(players: Player[], submissions: Submission[], todayDate: string, meId?: string, week?: string): R2Context {
-  const scope = () => GAMES;
+function ctxOf(players: Player[], submissions: Submission[], todayDate: string, meId?: string, week?: string, games: GameSlug[] = GAMES): R2Context {
+  const scope = () => games;
   return {
     todayDate,
     players,
     submissions,
     period: resolveDatePeriod("week", todayDate),
     scope,
-    activeGames: GAMES,
+    activeGames: games,
     meId,
     week,
     room: { name: "Dads", code: "DADS" },
@@ -164,13 +164,14 @@ describe("league block", () => {
     expect(leaderLine([row("Chris", 62, 1), row("Alex", 59, 2), row("Dan", null, 3)], "week", 5, 6)).toBe(
       "Chris leads by 3. Alex needs one more game win, with 6 games still open today."
     );
-    expect(leaderLine([row("Chris", 62, 1), row("Alex", 50, 2)], "week", 5, 0)).toBe("Chris leads by 12.");
-    expect(leaderLine([row("Chris", 62, 1), row("Alex", 53, 2)], "week", 5, 2)).toBe(
+    expect(leaderLine([row("Chris", 62, 1), row("Alex", 50, 2), row("Maya", 20, 3)], "week", 5, 0)).toBe("Chris leads by 12.");
+    expect(leaderLine([row("Chris", 62, 1), row("Alex", 53, 2), row("Maya", 9, 3)], "week", 5, 2)).toBe(
       "Chris leads by 9. Alex needs two more game wins, with 2 games still open today."
     );
     expect(leaderLine([row("Chris", 62, 1), row("Alex", 62, 1), row("Maya", 10, 3)], "week", 5, 1)).toBe(
       "Chris and Alex are level at the top on 62. 1 game still open today."
     );
+    expect(leaderLine([row("Chris", 62, 1), row("Alex", 59, 2)], "week", 5, 0)).toBe("Chris leads Alex by 3. It's a two-horse race.");
     expect(leaderLine([row("Chris", null, 1)], "week", 5, 1)).toMatch(/No points yet this week/);
     expect(leaderLine([row("Chris", null, 1)], "today", 5, 1)).toMatch(/No points yet today/);
   });
@@ -397,7 +398,7 @@ describe("room sizes", () => {
     const l = buildLeague(ctxOf(pl, s, "2026-11-25", "p1"));
     expect(l.week.standings).toHaveLength(2);
     expect(l.week.standings[0].player.name).toBe("Alex");
-    expect(l.week.leaderLine).toMatch(/^Alex leads by 1\./);
+    expect(l.week.leaderLine).toBe("Alex leads Chris by 1. It's a two-horse race. 3 games still open today.");
   });
 
   it("14 players: pending rows, 'leads N players'", () => {
@@ -415,5 +416,143 @@ describe("room sizes", () => {
     expect(l.week.leaderLine).toMatch(/^\w+ leads 13 players by/);
     expect(l.games.tiles.length).toBeGreaterThan(0);
     expect(l.games.tiles[0].nonPlayers).toBe(1);
+  });
+});
+
+describe("review fixes", () => {
+  const row = (name: string, points: number | null, rank: number): R2StandingRow => ({
+    player: { id: name, name, initials: name[0], color: "#fff" },
+    rank,
+    tied: false,
+    points,
+    counted: 0,
+    wins: 0,
+    days: [],
+    daysWon: 0,
+    you: false,
+  });
+
+  it("no posts today: a gap of 1 still needs one game win, not two", () => {
+    const pl = mkPlayers(3);
+    const s = [...game("2026-11-23", "wordle", ["p1", "p2", "p3"]), ...game("2026-11-23", "maptap", ["p1", "p2", "p3"])];
+    // Tuesday, nobody has posted yet
+    const l = buildLeague(ctxOf(pl, s, "2026-11-24", "p1"));
+    const rows = l.week.standings;
+    const gap = (rows[0].points as number) - (rows[1].points as number);
+    expect(gap).toBeGreaterThan(0);
+    expect(l.week.leaderLine).not.toMatch(/two more game wins/);
+    expect(l.week.leaderLine).toMatch(/needs one more game win/);
+  });
+
+  it("two-horse race copy comes from the room size, pending rows included", () => {
+    expect(leaderLine([row("Chris", 40, 1), row("Alex", 37, 2)], "week", 2, 0)).toBe("Chris leads Alex by 3. It's a two-horse race.");
+    expect(leaderLine([row("Chris", 40, 1), row("Alex", 37, 2)], "today", 2, 1)).toBe("Chris leads Alex today by 3. It's a two-horse race. 1 game still open today.");
+  });
+
+  it("tie for 2nd names both chasers", () => {
+    const line = leaderLine([row("Chris", 62, 1), row("Duncan", 59, 2), row("Maksim", 59, 2), row("Dan", 20, 4)], "week", 5, 0);
+    expect(line).toBe("Chris leads by 3. Duncan and Maksim are joint 2nd and need one more game win.");
+  });
+
+  it("level on points but separated on game wins says who is ahead", () => {
+    expect(leaderLine([row("Chris", 62, 1), row("Alex", 62, 2), row("Maya", 10, 3)], "week", 5, 0)).toBe(
+      "Chris and Alex are level at the top on 62. Chris is ahead on game wins."
+    );
+  });
+
+  it("today pill: joint, and a short text before any game counts", () => {
+    const pl = mkPlayers(2);
+    const s = [...game("2026-11-24", "wordle", ["p1", "p2"])];
+    const l = buildLeague(ctxOf(pl, [...s, sub("p1", "maptap", "2026-11-24", 900)], "2026-11-24", "p1"));
+    expect(l.timeline.todayShort.length).toBeLessThanOrEqual(16);
+    const none = buildLeague(ctxOf(pl, game("2026-11-23", "wordle", ["p1", "p2"]), "2026-11-24", "p1"));
+    expect(none.timeline.todayText).toBe("No game counted yet");
+    expect(none.timeline.todayShort).toBe("0 counted");
+  });
+
+  it("pending rows follow last week's finish, not the alphabet", () => {
+    const pl = mkPlayers(4); // Chris, Alex, Maya, Sam
+    const s = [
+      // last week: Sam 1st, Maya 2nd, Alex 3rd, Chris 4th
+      ...game("2026-11-16", "wordle", ["p4", "p3", "p2", "p1"]),
+      ...game("2026-11-16", "maptap", ["p4", "p3", "p2", "p1"]),
+      ...game("2026-11-23", "wordle", ["p1", "p2"]),
+      ...game("2026-11-23", "maptap", ["p1", "p2"]),
+    ];
+    const l = buildLeague(ctxOf(pl, s, "2026-11-23", "p1"));
+    const names = l.week.standings.map((r) => r.player.name);
+    expect(names.slice(2)).toEqual(["Sam", "Maya"]);
+    expect(l.week.standings.map((r) => r.rank)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("mid-week joiner never appears in an old week's table", () => {
+    const pl = mkPlayers(3);
+    pl[2] = { ...pl[2], joinedAt: "2026-11-24" };
+    const s = [...game("2026-11-16", "wordle", ["p1", "p2"]), ...game("2026-11-17", "wordle", ["p2", "p1"])];
+    const w = buildWeek(ctxOf(pl, s, "2026-11-26", "p1"), "2026-W47")!;
+    expect(w.standings.map((r) => r.player.name).sort()).toEqual(["Alex", "Chris"]);
+    expect(w.grid.rows.map((r) => r.player.name).sort()).toEqual(["Alex", "Chris"]);
+  });
+
+  it("disabled games leave the board and the records", () => {
+    const pl = mkPlayers(3);
+    const s = [
+      ...game("2026-11-02", "wordle", ["p1", "p2", "p3"]),
+      ...game("2026-11-03", "wordle", ["p1", "p2", "p3"]),
+      ...game("2026-11-04", "wordle", ["p1", "p2", "p3"]),
+      sub("p2", "wordle", "2026-11-17", 1, { displayResult: "1/6" }),
+      sub("p1", "wordle", "2026-11-17", 3),
+      ...game("2026-11-24", "wordle", ["p1", "p2", "p3"]),
+      ...game("2026-11-24", "maptap", ["p1", "p2", "p3"]),
+    ];
+    const only = buildLeague(ctxOf(pl, s, "2026-11-24", "p1", undefined, ["maptap"]));
+    expect(only.games.total).toBe(1);
+    expect(only.games.tiles.map((t) => t.slug)).toEqual(["maptap"]);
+    expect(only.games.quiet).toEqual([]);
+    const w = buildWeek(ctxOf(pl, s, "2026-11-26", "p1", undefined, ["maptap"]), "2026-W47")!;
+    expect(w.records).toEqual([]);
+  });
+
+  it("a week with no counted games has no winners and doesn't crash", () => {
+    const pl = mkPlayers(3);
+    // three players, one different game each: 1 of 3 active players posted each, none reaches half
+    const s = [sub("p1", "wordle", "2026-11-17", 3), sub("p2", "maptap", "2026-11-17", 900), sub("p3", "krillion", "2026-11-17", 5)];
+    const w = buildWeek(ctxOf(pl, s, "2026-11-26", "p1"), "2026-W47")!;
+    expect(w.gameWinners.items).toEqual([]);
+    expect(w.gameWinners.sentence).toBe("");
+    expect(w.records).toEqual([]);
+    expect(w.standings.every((r) => (r.points ?? 0) === 0)).toBe(true);
+  });
+
+  it("gap weeks: prev and next skip weeks nobody played", () => {
+    const pl = mkPlayers(3);
+    // W45 (Nov 2) and W47 (Nov 16) have results, W46 is empty; today is in W48
+    const s = [...game("2026-11-03", "wordle", ["p1", "p2", "p3"]), ...game("2026-11-17", "wordle", ["p2", "p1", "p3"])];
+    const c = ctxOf(pl, s, "2026-11-26", "p1");
+    const w47 = buildWeek(c, "2026-W47")!;
+    expect(w47.prevId).toBe("2026-W45");
+    expect(w47.nextId).toBeNull();
+    expect(w47.nextIsCurrent).toBe(true);
+    const w45 = buildWeek(c, "2026-W45")!;
+    expect(w45.prevId).toBeNull();
+    expect(w45.nextId).toBe("2026-W47");
+    expect(w45.nextIsCurrent).toBe(false);
+  });
+
+  it("tie decided on game wins names the winner", () => {
+    const pl = mkPlayers(3);
+    const s = [...game("2026-11-16", "wordle", ["p1", "p2", "p3"]), ...game("2026-11-16", "maptap", ["p2", "p3", "p1"]), ...game("2026-11-17", "wordle", ["p1", "p2", "p3"])];
+    const w = buildWeek(ctxOf(pl, s, "2026-11-24"), "2026-W47")!;
+    expect(w.tie).toBe(true);
+    expect(w.champions.map((c) => c.name)).toEqual(["Chris"]);
+    expect(w.turningPoint).toBe("Chris and Alex were level at the top at the end. Chris won the tie-break on game wins.");
+  });
+
+  it("league block is only built for the league view", () => {
+    const { players: p, subs } = scenario();
+    expect(buildR2(ctxOf(p, subs, "2026-11-26")).league).toBeDefined();
+    expect(buildR2({ ...ctxOf(p, subs, "2026-11-26"), view: "league" }).league).toBeDefined();
+    expect(buildR2({ ...ctxOf(p, subs, "2026-11-26"), feed: {} }).league).toBeUndefined();
+    expect(buildR2(ctxOf(p, subs, "2026-11-26", "p2", "2026-W47")).league).toBeUndefined();
   });
 });

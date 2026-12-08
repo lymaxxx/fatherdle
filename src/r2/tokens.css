@@ -151,17 +151,23 @@ html:has([data-r2][data-mode="dark"]) body {
   [data-r2] { --r2-tl-d: 30px; --r2-tl-gap: 8px; --r2-tl-pad: 12px; --r2-tl-fs-day: 13px; --r2-tl-fs-text: 12px; }
 }
 
-/* standings: wider place column when a tie shows "=2" */
-[data-r2] .r2-place-wide { --r2-place-col: 62px; }
-@media (max-width: 767px) {
-  [data-r2] .r2-place-wide { --r2-place-col: 36px; }
-}
+/* full-bleed divider: the rule runs edge to edge, the content keeps the page margin */
+[data-r2] .r2-bleed { margin-left: calc(var(--r2-margin) * -1); margin-right: calc(var(--r2-margin) * -1); padding-left: var(--r2-margin); padding-right: var(--r2-margin); }
+
+/* empty room: "Paste first result" is lime text on a surface in dark, a lime fill with ink text in light */
+[data-r2] .r2-paste-first { background: var(--r2-surface); color: var(--r2-lime); }
+[data-r2][data-mode="light"] .r2-paste-first { background: var(--r2-lime); color: var(--r2-ink); }
 
 /* leader line pill: surface in dark, lime in light */
 [data-r2] .r2-leader-pill { background: var(--r2-surface); color: var(--r2-text); }
 [data-r2] .r2-leader-pill svg { color: var(--r2-lime); }
 [data-r2][data-mode="light"] .r2-leader-pill { background: var(--r2-lime); color: var(--r2-ink); }
 [data-r2][data-mode="light"] .r2-leader-pill svg { color: var(--r2-ink); }
+/* phone, light: a white pill with the lime bolt (desktop keeps the lime pill) */
+@media (max-width: 767px) {
+  [data-r2][data-mode="light"] .r2-leader-pill { background: var(--r2-surface); color: var(--r2-text); }
+  [data-r2][data-mode="light"] .r2-leader-pill svg { color: var(--r2-lime); }
+}
 
 /* small standings rows: two columns on desktop, one on phone */
 [data-r2] .r2-small-cols { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--r2-rows), 32px); grid-template-columns: 1fr 1fr; column-gap: 48px; row-gap: 8px; }
@@ -183,11 +189,11 @@ html:has([data-r2][data-mode="dark"]) body {
 /* week overview layout */
 [data-r2] { --r2-panel-pad: 24px; }
 @media (max-width: 767px) { [data-r2] { --r2-panel-pad: 18px; } }
-[data-r2] .r2-week-top { display: grid; grid-template-columns: minmax(0, 1fr); }
+[data-r2] .r2-week-top { display: grid; grid-template-columns: minmax(0, 1fr); --r2-bar-row-gap: 8px; }
 [data-r2] .r2-week-bottom { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 [data-r2] .r2-winners { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 @media (min-width: 768px) {
-  [data-r2] .r2-week-top { grid-template-columns: minmax(0, 1fr) 300px; column-gap: 32px; }
+  [data-r2] .r2-week-top { grid-template-columns: minmax(0, 1fr) 300px; column-gap: 32px; --r2-bar-h: 74px; }
   [data-r2] .r2-week-bottom { grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; align-items: start; }
   [data-r2] .r2-winners { grid-template-columns: 1fr 1fr; }
 }
@@ -213,3 +219,14 @@ html:has([data-r2][data-mode="dark"]) body {
 [data-r2][data-mode="light"] .r2-feed-lead-num { color: var(--r2-ink) !important; }
 [data-r2] .r2-hscroll { overflow-x: auto; scrollbar-width: none; }
 [data-r2] .r2-hscroll::-webkit-scrollbar { display: none; }
+
+/* previous leagues: phone trims the "you: 4th" text; the tab puts the list and my record side by side */
+@media (max-width: 767px) {
+  [data-r2] .r2-prev-you { font-size: 11px; }
+  [data-r2] .r2-prev-record { margin-top: 14px; }
+}
+@media (min-width: 768px) {
+  [data-r2] .r2-prev-you { font-size: 13px; }
+  [data-r2] .r2-prev-full { display: grid; grid-template-columns: minmax(0, 1fr) 420px; column-gap: 48px; align-items: start; }
+  [data-r2] .r2-prev-record { position: sticky; top: 100px; margin-top: 64px; }
+}

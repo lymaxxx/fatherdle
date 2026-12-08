@@ -28,8 +28,9 @@ function Loggers({ tile, size }: { tile: R2GameTile; size: number }) {
           title={l.player.name}
         />
       ))}
-      {extra > 0 ? <PlayerCircle more={extra} size={size} stroke={false} /> : null}
-      {tile.nonPlayers > 0 ? <PlayerCircle more={tile.nonPlayers} size={size} title={`${tile.nonPlayers} haven't posted`} /> : null}
+      {extra > 0 ? <PlayerCircle more={extra} size={size} stroke={false} title={`${extra} more posted`} /> : null}
+      {/* dashed "−N" = people who haven't posted (a solid "+N" would be more posters) */}
+      {tile.nonPlayers > 0 ? <PlayerCircle more={tile.nonPlayers} moreLabel={`−${tile.nonPlayers}`} size={size} title={`${tile.nonPlayers} haven't posted`} /> : null}
     </div>
   );
 }

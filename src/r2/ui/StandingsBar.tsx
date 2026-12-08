@@ -6,7 +6,7 @@ import { Chip } from "./Chip";
 import { useCountUp } from "@/r2/hooks/useCountUp";
 
 export interface StandingsBarProps {
-  place: number | string;
+  place: React.ReactNode;
   name: string;
   /** Player colour. */
   color: string;
@@ -19,6 +19,13 @@ export interface StandingsBarProps {
   days?: boolean[];
   size?: "big" | "small";
   state?: "default" | "you" | "pending";
+  /** This row is me (shows the YOU chip). Independent of `state`, so a pending row can still be mine. */
+  you?: boolean;
+  /**
+   * Small rows only: size the bar on the scale of a big-row list with this many points digits, so a small row
+   * (phone, one column under the big rows) draws the same px/pt as the rows above it.
+   */
+  matchBig?: number;
   /**
    * Fraction of the row track one point is worth (e.g. 1 / leaderPoints). Parents pass the same scale to
    * rows that must share one: the leader's bar + points then reach the right edge of the column.
@@ -50,6 +57,8 @@ export function StandingsBar({
   days,
   size = "big",
   state = "default",
+  you,
+  matchBig,
   scale,
   onPaper = false,
   index = 0,
@@ -65,9 +74,17 @@ export function StandingsBar({
   // bar end, so the leader's bar + points reach the right edge of the column.
   const reserve = big ? "calc(var(--r2-pw) + var(--r2-bar-gap))" : "calc(var(--r2-pw) + 10px)";
   const minBar = big ? "var(--r2-bar-min)" : "30%";
+  // Small row under big rows: the big rows' track is wider by (place col + 18) - (28 + 10) than this row's own.
+  const track = !big && matchBig
+    ? `(100% + 20px - var(--r2-place-col))`
+    : "100%";
+  const bigReserve = `(var(--r2-bar-points) * 0.47 * ${matchBig ?? 0} + var(--r2-bar-gap))`;
   const width = pending
     ? "max-content"
-    : `max(calc(${frac.toFixed(4)} * (100% - ${reserve}) + ${reserve}), calc(${minBar} + ${reserve}))`;
+    : !big && matchBig
+      ? `max(calc(${frac.toFixed(4)} * (${track} - ${bigReserve}) + ${reserve}), calc(${minBar} + ${reserve}))`
+      : `max(calc(${frac.toFixed(4)} * (${track} - ${reserve}) + ${reserve}), calc(${minBar} + ${reserve}))`;
+  const isYou = you ?? state === "you";
   const ink = "var(--r2-ink)";
   const textOnBar = pending || !big ? (onPaper ? ink : "var(--r2-text)") : ink;
   const nameColor = textOnBar;
@@ -121,7 +138,8 @@ export function StandingsBar({
               "--r2-w": width,
               "--r2-i": index,
               width,
-              minWidth: pending ? (big ? "var(--r2-pending-w)" : "30%") : 0,
+              // My own small row keeps its full name and chip (YOU never eats the name).
+              minWidth: pending ? (big ? "var(--r2-pending-w)" : "30%") : isYou && !big ? "max-content" : 0,
               maxWidth: "100%",
               height: "100%",
               display: "flex",
@@ -168,8 +186,8 @@ export function StandingsBar({
                 >
                   {name}
                 </span>
-                {state === "you" ? (
-                  <Chip tone="ink" display size="sm" style={{ height: big ? 18 : 14, fontSize: big ? 10 : 8 }}>
+                {isYou ? (
+                  <Chip tone={pending ? "lime" : "ink"} display size="sm" style={{ height: big ? 18 : 14, fontSize: big ? 10 : 8, flex: "none" }}>
                     YOU
                   </Chip>
                 ) : null}

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Plus, Share2, UserPlus } from "lucide-react";
+import { ClipboardPaste, Share, UserPlus } from "lucide-react";
 import { PageHeader } from "@/r2/ui/PageHeader";
 import { PeriodSelector } from "@/r2/ui/PeriodSelector";
 import { WeekTimeline } from "@/r2/ui/WeekTimeline";
@@ -14,8 +14,9 @@ import { Standings } from "@/r2/blocks/league/Standings";
 import { LeaderLine } from "@/r2/blocks/league/LeaderLine";
 import { GamesToday } from "@/r2/blocks/league/GamesToday";
 import { PreviousLeagues } from "@/r2/blocks/league/PreviousLeagues";
-import { MondayRecap } from "@/r2/blocks/league/MondayRecap";
+import { MondayRecap, recapDismissed } from "@/r2/blocks/league/MondayRecap";
 import { EmptyRoom } from "@/r2/blocks/league/EmptyRoom";
+import { SectionHeading } from "@/r2/ui/SectionHeading";
 import { ShareWeekModal } from "@/r2/blocks/ShareWeek";
 import type { R2League } from "@/lib/analytics/r2/types";
 
@@ -40,8 +41,8 @@ function QuickActions({ onInvite, onShare, copied }: { onInvite: () => void; onS
   return (
     <div className="md:hidden">
       <div style={{ display: "flex", margin: "20px 0 4px" }}>
-        {btn(<Plus size={24} aria-hidden />, "Paste", openPaste, true)}
-        {btn(<Share2 size={22} aria-hidden />, "Share", onShare)}
+        {btn(<ClipboardPaste size={24} aria-hidden />, "Paste", openPaste, true)}
+        {btn(<Share size={22} aria-hidden />, "Share", onShare)}
         {btn(<UserPlus size={22} aria-hidden />, copied ? "Copied" : "Invite", onInvite)}
       </div>
     </div>
@@ -62,10 +63,40 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
   const selector = <PeriodSelector options={OPTIONS} value={view} onChange={setView} ariaLabel="League view" />;
   const meId = (data.players as { id: string }[]).find((p) => p.id === (L.week.standings.find((r) => r.you)?.player.id))?.id ?? "";
   const lastWeek = L.previous[0];
+  const [recapOff, setRecapOff] = useState(() => (L.recap ? recapDismissed(L.recap.weekId) : true));
+  // Monday with last week's recap showing: hero, then "This week" next to Previous leagues (nothing else).
+  const monday = !!L.recap && !recapOff && !L.empty && view !== "leagues";
+  const shareModal = (
+    <ShareWeekModal
+      open={share}
+      onClose={() => setShare(false)}
+      week={view !== "leagues" && L.recap && lastWeek ? { startDate: lastWeek.startDate, endDate: lastWeek.endDate } : { startDate: L.startDate, endDate: L.endDate }}
+      final={!!(L.recap && lastWeek && view !== "leagues")}
+      period={data.period}
+      playerId={meId}
+    />
+  );
+
+  if (monday && L.recap) {
+    return (
+      <div data-testid="r2-league">
+        <MondayRecap recap={L.recap} onShare={() => setShare(true)} onDismiss={() => setRecapOff(true)} />
+        <div className="r2-league-lower" style={{ display: "grid", gap: "var(--r2-section-gap) 48px", marginTop: "var(--r2-section-gap)" }}>
+          <section>
+            <SectionHeading sentence={L.week.leaderLine}>This week</SectionHeading>
+            <div style={{ marginTop: 16 }}>
+              <Standings rows={L.week.standings} mode="week" countedTotal={L.games.counted} />
+            </div>
+          </section>
+          <PreviousLeagues weeks={L.previous} sentence={L.previousSentence} record={L.record} limit={4} />
+        </div>
+        {shareModal}
+      </div>
+    );
+  }
 
   return (
     <div data-testid="r2-league">
-      {L.recap && view !== "leagues" ? <MondayRecap recap={L.recap} onShare={() => setShare(true)} /> : null}
       <PageHeader title="League" subline={L.subline} right={L.empty ? undefined : <span className="max-md:hidden">{selector}</span>} />
 
       {L.empty ? (
@@ -86,7 +117,7 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
           </div>
 
           {view === "leagues" ? (
-            <div style={{ marginTop: "var(--r2-section-gap)", maxWidth: 760 }}>
+            <div style={{ marginTop: "var(--r2-section-gap)" }}>
               <PreviousLeagues weeks={L.previous} sentence={L.previousSentence} record={L.record} full />
             </div>
           ) : (
@@ -102,7 +133,7 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
               <div style={{ marginTop: 28 }}>
                 <LeaderLine>{view === "week" ? L.week.leaderLine : L.today.leaderLine}</LeaderLine>
               </div>
-              <div style={{ marginTop: "var(--r2-section-gap)", paddingTop: "var(--r2-section-gap)", borderTop: "1px solid var(--r2-line)" }}>
+              <div className="r2-bleed" style={{ marginTop: "var(--r2-section-gap)", paddingTop: "var(--r2-section-gap)", borderTop: "1px solid var(--r2-line)" }}>
                 <div className="r2-league-lower" style={{ display: "grid", gap: "var(--r2-section-gap) 48px" }}>
                   <GamesToday games={L.games} />
                   <PreviousLeagues weeks={L.previous} sentence={L.previousSentence} record={L.record} limit={4} />
@@ -112,14 +143,7 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
           )}
         </>
       )}
-      <ShareWeekModal
-        open={share}
-        onClose={() => setShare(false)}
-        week={view !== "leagues" && L.recap && lastWeek ? { startDate: lastWeek.startDate, endDate: lastWeek.endDate } : { startDate: L.startDate, endDate: L.endDate }}
-        final={!!(L.recap && lastWeek && view !== "leagues")}
-        period={data.period}
-        playerId={meId}
-      />
+      {shareModal}
     </div>
   );
 }

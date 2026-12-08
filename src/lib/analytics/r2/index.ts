@@ -7,11 +7,14 @@ export type { R2Context, R2Payload } from "./types";
 
 /**
  * Builds the extra blocks the v2 redesign needs. One module per page in this folder; only called when `?v=2`.
+ * `league` is only built for the league/default view without a week (it recomputes today's board).
  * `feed` is only built when the request is the feed view (`view=feed`).
  * `week` is only built when the request names a week (the week overview page).
  */
 export function buildR2(ctx: R2Context): R2Payload {
-  const out: R2Payload = { league: buildLeague(ctx) };
+  const out: R2Payload = {};
+  // League block: only for the League page (default view). Feed, week overview and the shell don't need it.
+  if (!ctx.feed && !ctx.week && (!ctx.view || ctx.view === "league")) out.league = buildLeague(ctx);
   if (ctx.week) {
     const week = buildWeek(ctx, ctx.week);
     if (week) out.week = week;

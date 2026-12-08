@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ChevronLeft, ChevronRight, Share2, Star } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Share, Star } from "lucide-react";
 import { PageHeader } from "@/r2/ui/PageHeader";
 import { SectionHeading } from "@/r2/ui/SectionHeading";
 import { PointsSticker } from "@/r2/ui/Sticker";
@@ -69,6 +69,7 @@ function DayGrid({ W }: { W: R2Week }) {
 
 function WeekView({ W, data }: { W: R2Week; data: Record<string, any> }) {
   const [share, setShare] = useState(false);
+  const [allWinners, setAllWinners] = useState(false);
   const champ = W.champions[0];
   const meId = W.standings.find((r) => r.you)?.player.id ?? "";
   return (
@@ -90,7 +91,7 @@ function WeekView({ W, data }: { W: R2Week; data: Record<string, any> }) {
               </RoundLink>
             </span>
             <button type="button" onClick={() => setShare(true)} aria-label="Share card" style={{ display: "inline-flex", alignItems: "center", gap: 8, height: 44, padding: "0 18px", borderRadius: 99, border: 0, background: "var(--r2-lime)", color: "var(--r2-ink)", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
-              <Share2 size={16} aria-hidden />
+              <Share size={16} aria-hidden />
               <span className="max-md:hidden">Share card</span>
             </button>
           </span>
@@ -114,7 +115,7 @@ function WeekView({ W, data }: { W: R2Week; data: Record<string, any> }) {
         </SectionHeading>
         <p className="md:hidden" style={{ margin: "8px 0 0", fontSize: 14, fontWeight: 600 }}>{W.headline}</p>
         <div className="r2-week-top" style={{ marginTop: 16 }}>
-          <Standings rows={W.standings} mode="final" />
+          <Standings rows={W.standings} mode="final" tieWeek={W.tie} />
           {champ ? (
             <div className="max-md:hidden" style={{ display: "flex", justifyContent: "center", paddingTop: 12 }}>
               <PointsSticker points={W.championPoints} size={220} stroke="var(--r2-bg)" strokeWidth={6} rotate={8} shape="star" lobes={12} amp={0.22} />
@@ -141,8 +142,8 @@ function WeekView({ W, data }: { W: R2Week; data: Record<string, any> }) {
             </div>
           ) : (
             <div className="r2-winners" style={{ marginTop: 16 }}>
-              {W.gameWinners.items.map((g) => (
-                <Link key={g.slug} href={`/test/games/${g.slug}`} style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 8px 8px 8px", borderRadius: 14, background: "var(--r2-surface2)", color: "var(--r2-text)", textDecoration: "none", minHeight: 48 }}>
+              {W.gameWinners.items.map((g, gi) => (
+                <Link key={g.slug} className={!allWinners && gi >= 4 ? "max-md:hidden" : undefined} href={`/test/games/${g.slug}`} style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 8px 8px 8px", borderRadius: 14, background: "var(--r2-surface2)", color: "var(--r2-text)", textDecoration: "none", minHeight: 48 }}>
                   <GameIcon slug={g.slug} size={32} />
                   <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.name}</span>
                   {g.winner ? (
@@ -155,6 +156,19 @@ function WeekView({ W, data }: { W: R2Week; data: Record<string, any> }) {
               ))}
             </div>
           )}
+          {W.gameWinners.items.length > 4 ? (
+            <div className="md:hidden">
+            <button
+              type="button"
+              onClick={() => setAllWinners((v) => !v)}
+              aria-expanded={allWinners}
+              style={{ marginTop: 14, alignItems: "center", gap: 8, height: 40, padding: "0 18px", borderRadius: 99, border: "2px solid var(--r2-text)", background: "transparent", color: "var(--r2-text)", fontWeight: 700, fontSize: 14, cursor: "pointer", display: "inline-flex" }}
+            >
+              {allWinners ? "Show fewer" : `Show all ${W.gameWinners.items.length}`}
+              {allWinners ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
+            </button>
+            </div>
+          ) : null}
         </Panel>
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           {W.turningPoint ? (

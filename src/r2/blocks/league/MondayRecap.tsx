@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, Share2, X } from "lucide-react";
+import { ArrowRight, Share, X } from "lucide-react";
 import { PlayerCircle } from "@/r2/ui/PlayerCircle";
 import { PointsSticker } from "@/r2/ui/Sticker";
 import { playerColorOf } from "@/r2/tokens";
@@ -20,10 +20,15 @@ export function recapDismissed(weekId: string): boolean {
 }
 
 /** Monday only: last week's champion on a lime hero (the one oversized corner of the page). Dismissible per week. */
-export function MondayRecap({ recap, onShare }: { recap: R2Recap; onShare?: () => void }) {
-  const [hidden, setHidden] = React.useState(true);
-  React.useEffect(() => setHidden(recapDismissed(recap.weekId)), [recap.weekId]);
-  if (hidden) return null;
+export function dismissRecap(weekId: string) {
+  try {
+    window.localStorage.setItem(KEY, weekId);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function MondayRecap({ recap, onShare, onDismiss }: { recap: R2Recap; onShare?: () => void; onDismiss: () => void }) {
   const champ = recap.champions[0];
   const colour = playerColorOf({ color: champ.color, slug: champ.name.toLowerCase() });
   const names = nameList(recap.champions.map((c) => c.name));
@@ -32,12 +37,8 @@ export function MondayRecap({ recap, onShare }: { recap: R2Recap; onShare?: () =
       ? `shared the title on ${recap.points} · took ${plural(recap.daysWon, "day")}`
       : `${recap.margin > 0 ? `won by ${recap.margin} · ` : ""}took ${recap.daysWon} of 7 days`;
   const dismiss = () => {
-    try {
-      window.localStorage.setItem(KEY, recap.weekId);
-    } catch {
-      /* ignore */
-    }
-    setHidden(true);
+    dismissRecap(recap.weekId);
+    onDismiss();
   };
   return (
     <section
@@ -78,7 +79,7 @@ export function MondayRecap({ recap, onShare }: { recap: R2Recap; onShare?: () =
         </Link>
         {onShare ? (
           <button type="button" onClick={onShare} style={{ display: "inline-flex", alignItems: "center", gap: 8, height: 48, padding: "0 22px", borderRadius: 99, background: "transparent", border: "2px solid var(--r2-ink)", color: "var(--r2-ink)", fontWeight: 700, fontSize: 15, cursor: "pointer" }}>
-            Share card <Share2 size={16} aria-hidden />
+            Share card <Share size={16} aria-hidden />
           </button>
         ) : null}
       </div>

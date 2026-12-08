@@ -65,7 +65,13 @@ function gameWinners(core: WeekCore, ctx: R2Context, rankOf: Map<string, number>
 function records(core: WeekCore, ctx: R2Context): R2WeekRecord[] {
   const byId = new Map(ctx.players.map((p) => [p.id, p]));
   const out: R2WeekRecord[] = [];
-  const slugs = new Set(ctx.submissions.filter((s) => s.leagueDate >= core.monday && s.leagueDate <= core.end).map((s) => s.gameSlug));
+  // Disabled games and custom results don't make records.
+  const live = new Set(ctx.scope(core.end));
+  const slugs = new Set(
+    ctx.submissions
+      .filter((s) => s.leagueDate >= core.monday && s.leagueDate <= core.end && s.gameSlug !== "custom" && live.has(s.gameSlug))
+      .map((s) => s.gameSlug)
+  );
   for (const slug of slugs) {
     const prior = ctx.submissions.filter((s) => s.gameSlug === slug && s.leagueDate < core.monday);
     if (prior.length < 3) continue; // not enough history to call anything a record
@@ -170,11 +176,10 @@ export function buildWeek(ctx: R2Context, idOrDate: string): R2Week | null {
   }
 
   // Neighbouring weeks (only weeks that have results)
+  // Nearest finished week before / after this one, skipping weeks nobody played.
   const finished = ctx.leagues?.previous ?? [];
-  const prevMonday = addDays(monday, -7);
-  const nextMonday = addDays(monday, 7);
-  const prev = finished.find((w) => w.startDate === prevMonday);
-  const next = finished.find((w) => w.startDate === nextMonday);
+  const prev = finished.filter((w) => w.startDate < monday).sort((a, b) => (a.startDate < b.startDate ? 1 : -1))[0];
+  const next = finished.filter((w) => w.startDate > monday).sort((a, b) => (a.startDate < b.startDate ? -1 : 1))[0];
   const currentMonday = mondayOf(ctx.todayDate);
 
   return {
@@ -186,7 +191,7 @@ export function buildWeek(ctx: R2Context, idOrDate: string): R2Week | null {
     final: core.final,
     prevId: prev ? weekIdOf(prev.startDate) : null,
     nextId: next ? weekIdOf(next.startDate) : null,
-    nextIsCurrent: nextMonday === currentMonday,
+    nextIsCurrent: !next && monday < currentMonday,
     standings: rows,
     champions,
     championPoints: top?.points ?? 0,
@@ -194,7 +199,14 @@ export function buildWeek(ctx: R2Context, idOrDate: string): R2Week | null {
     headline,
     grid,
     gameWinners: gw,
-    turningPoint: top && !tie ? turningPoint(core, top.player.id, names) : top ? `${nameList(levelRows.map((r) => r.player.name))} were level at the top at the end.` : "",
+    turningPoint:
+      top && !tie
+        ? turningPoint(core, top.player.id, names)
+        : top
+          ? champions.length > 1
+            ? `${nameList(levelRows.map((r) => r.player.name))} were level at the top at the end.`
+            : `${nameList(levelRows.map((r) => r.player.name))} were level at the top at the end. ${top.player.name} won the tie-break on game wins.`
+          : "",
     records: records(core, ctx),
     mine,
   };

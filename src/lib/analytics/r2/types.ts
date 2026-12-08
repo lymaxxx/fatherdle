@@ -1,4 +1,4 @@
-import type { DatePeriod, GameSlug, Player, Submission } from "@/lib/types";
+import type { DailyGameStanding, DatePeriod, GameSlug, Player, PlayerStandingRow, Submission } from "@/lib/types";
 import type { LeaguesPayload } from "../feed";
 import type { ResultModule } from "../cards";
 
@@ -24,6 +24,11 @@ export interface R2Context {
   gameSlug?: GameSlug;
   /** Feed request (`view=feed`): the day to show (default today) and an optional cap on items. */
   feed?: { date?: string; limit?: number };
+  /** The view being asked for (`league` or none = the League page, `feed`). Gates which blocks are built. */
+  view?: string;
+  /** Today's standings / per-game standings when the route already computed them (saves a recompute). */
+  todayStandings?: PlayerStandingRow[];
+  todayGames?: DailyGameStanding[];
   /** Weekly leagues as the route already built them (previous = finished weeks, newest first). */
   leagues?: LeaguesPayload;
 }

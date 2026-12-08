@@ -42,7 +42,8 @@ export function PlaceColumns({ columns, width = 36, maxHeight = 64, className }:
                   height: h(c.place),
                   borderRadius: "10px 10px 4px 4px",
                   background: c.live ? "transparent" : FILL[Math.min(c.place, 4) - 1],
-                  border: c.live ? `1.5px dashed ${FILL[Math.min(c.place, 4) - 1]}` : "none",
+                  // 4th+ is surface-on-surface when filled: a live column then needs a visible outline
+                  border: c.live ? `1.5px dashed ${c.place >= 4 ? "var(--r2-muted)" : FILL[Math.min(c.place, 4) - 1]}` : "none",
                   color: c.live ? "var(--r2-text)" : c.place >= 4 ? "var(--r2-text)" : "var(--r2-ink)",
                   display: "flex",
                   alignItems: "flex-start",

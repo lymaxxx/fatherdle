@@ -11,6 +11,8 @@ export interface PlayerCircleProps {
   ring?: "none" | "lime" | "ink";
   /** Dashed "+N" circle (people who haven't posted). Overrides initials/color. */
   more?: number;
+  /** Text for the dashed circle instead of "+N" (e.g. "−4" for people who haven't posted). */
+  moreLabel?: string;
   /** Colour of the gap between the circle and its lime ring (the surface it sits on). Default: page background. */
   ringGap?: string;
   /** Stroke of the circle itself (2px ink in the design). */
@@ -27,6 +29,7 @@ export function PlayerCircle({
   size = 36,
   ring = "none",
   more,
+  moreLabel,
   ringGap = "var(--r2-bg)",
   stroke = true,
   className,
@@ -67,7 +70,7 @@ export function PlayerCircle({
         ...style,
       }}
     >
-      {isMore ? `+${more}` : initials}
+      {isMore ? moreLabel ?? `+${more}` : initials}
     </span>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Plus, UserPlus } from "lucide-react";
+import { ClipboardPaste, UserPlus } from "lucide-react";
 import { PlayerCircle } from "@/r2/ui/PlayerCircle";
 import { SectionHeading } from "@/r2/ui/SectionHeading";
 import { playerColorOf } from "@/r2/tokens";
@@ -24,7 +24,7 @@ export function EmptyRoom({ league, onInvite, onPaste, copied }: { league: R2Lea
       </p>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 24 }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 14, height: 64, padding: "0 24px", borderRadius: 99, background: "var(--r2-surface)" }}>
-          <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", color: "var(--r2-lime)" }}>ROOM</span>
+          <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", color: "var(--r2-muted)" }}>ROOM</span>
           <span className="r2-display" style={{ fontSize: 40, lineHeight: 1, letterSpacing: "0.04em" }}>
             {league.room.code}
           </span>
@@ -32,12 +32,12 @@ export function EmptyRoom({ league, onInvite, onPaste, copied }: { league: R2Lea
         <button type="button" onClick={onInvite} style={{ display: "inline-flex", alignItems: "center", gap: 8, height: 58, alignSelf: "center", padding: "0 24px", borderRadius: 99, border: "2px solid var(--r2-text)", background: "transparent", color: "var(--r2-text)", fontWeight: 700, fontSize: 16, cursor: "pointer" }}>
           <UserPlus size={18} aria-hidden /> {copied ? "Link copied" : "Copy invite link"}
         </button>
-        <button type="button" onClick={onPaste} style={{ display: "inline-flex", alignItems: "center", gap: 8, height: 58, alignSelf: "center", padding: "0 24px", borderRadius: 99, border: 0, background: "var(--r2-surface)", color: "var(--r2-lime)", fontWeight: 700, fontSize: 16, cursor: "pointer" }}>
-          <Plus size={18} aria-hidden /> Paste first result
+        <button type="button" onClick={onPaste} className="r2-paste-first" style={{ display: "inline-flex", alignItems: "center", gap: 8, height: 58, alignSelf: "center", padding: "0 24px", borderRadius: 99, border: 0, fontWeight: 700, fontSize: 16, cursor: "pointer" }}>
+          <ClipboardPaste size={18} aria-hidden /> Paste first result
         </button>
       </div>
       {league.players.length > 0 ? (
-        <section style={{ marginTop: "var(--r2-section-gap)", paddingTop: "var(--r2-section-gap)", borderTop: "1px solid var(--r2-line)" }}>
+        <section className="r2-bleed" style={{ marginTop: "var(--r2-section-gap)", paddingTop: "var(--r2-section-gap)", borderTop: "1px solid var(--r2-line)" }}>
           <SectionHeading sentence={`${league.players.length} ${league.players.length === 1 ? "player" : "players"} joined · ${league.room.gameCount} games tracked`}>In this room</SectionHeading>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 16 }}>
             {league.players.map((p) => (

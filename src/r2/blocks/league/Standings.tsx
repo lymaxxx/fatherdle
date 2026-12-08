@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import Link from "next/link";
 import { StandingsBar } from "@/r2/ui/StandingsBar";
 import { playerColorOf } from "@/r2/tokens";
@@ -16,27 +17,43 @@ export interface StandingsProps {
   maxSmall?: number;
   /** Bars link to the player page. */
   link?: boolean;
-  /** Reserve this fraction of the right edge for something else (the week overview sticker). */
   className?: string;
+  /** Phone: how many small rows show before "Show all N" (default 5, so ranks 6-10). */
+  phoneSmall?: number;
+  /** Tie week: final sublines also show game wins ("7 counted · 3 wins · 2 days won"). */
+  tieWeek?: boolean;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-function subline(r: R2StandingRow, mode: StandingsProps["mode"], countedTotal?: number): string | undefined {
+function subline(r: R2StandingRow, mode: StandingsProps["mode"], countedTotal?: number, tieWeek?: boolean): string | undefined {
   if (r.points == null) return undefined;
-  if (mode === "final") return `${r.counted} counted${r.daysWon ? ` · ${plural(r.daysWon, "day")} won` : ""}`;
+  if (mode === "final") {
+    const wins = tieWeek && r.wins > 0 ? ` · ${plural(r.wins, "win")}` : "";
+    return `${r.counted} counted${wins}${r.daysWon ? ` · ${plural(r.daysWon, "day")} won` : ""}`;
+  }
   const counted = mode === "today" && countedTotal != null ? `${r.counted} of ${countedTotal} counted` : `${r.counted} counted`;
   return r.wins > 0 ? `${counted} · ${plural(r.wins, "win")}` : counted;
 }
 
-const placeOf = (r: R2StandingRow) => (r.tied ? `=${r.rank}` : r.rank);
+/** Level rows keep the standard place column: a small "=" tucked in front of the number. */
+const placeOf = (r: R2StandingRow): React.ReactNode =>
+  r.tied ? (
+    <>
+      <span style={{ fontSize: "0.5em", marginRight: 1, verticalAlign: "0.35em" }}>=</span>
+      {r.rank}
+    </>
+  ) : (
+    r.rank
+  );
 
 /**
  * League table (handover §6). Up to 9 players are all big pill rows; from 10, the top five are big and the rest
  * small rows: two columns on desktop (own shared scale), one column on phone (the big rows' scale).
  * One scale per group: the leader's bar plus points reach the right edge. No card behind it.
  */
-export function Standings({ rows, mode, countedTotal, maxSmall = 12, link = true, className }: StandingsProps) {
+export function Standings({ rows, mode, countedTotal, maxSmall = 12, link = true, className, phoneSmall = 5, tieWeek }: StandingsProps) {
+  const [expanded, setExpanded] = useState(false);
   const many = rows.length >= 10;
   const big = many ? rows.slice(0, 5) : rows;
   let small = many ? rows.slice(5) : [];
@@ -52,7 +69,6 @@ export function Standings({ rows, mode, countedTotal, maxSmall = 12, link = true
   const smallMax = Math.max(0, ...small.map((r) => r.points ?? 0));
   const smallScale = smallMax > 0 ? 1 / smallMax : 1;
   const smallDigits = Math.max(1, String(smallMax).length);
-  const anyTie = rows.some((r) => r.tied);
 
   const wrap = (r: R2StandingRow, node: React.ReactNode) =>
     link ? (
@@ -63,7 +79,12 @@ export function Standings({ rows, mode, countedTotal, maxSmall = 12, link = true
       <div key={r.player.id}>{node}</div>
     );
 
-  const bar = (r: R2StandingRow, i: number, size: "big" | "small", sc: number, dg: number) =>
+  // Phone: ranks 6-10 first, "Show all N" for the rest; my row stays pinned when it would be hidden.
+  const phoneList = expanded ? small : small.slice(0, phoneSmall);
+  const phoneHidden = small.length - phoneList.length;
+  const phonePinned = !expanded && pinned == null ? small.slice(phoneSmall).find((r) => r.you) ?? null : pinned;
+
+  const bar = (r: R2StandingRow, i: number, size: "big" | "small", sc: number, dg: number, match?: number) =>
     wrap(
       r,
       <StandingsBar
@@ -72,10 +93,12 @@ export function Standings({ rows, mode, countedTotal, maxSmall = 12, link = true
         color={playerColorOf({ color: r.player.color, slug: r.player.name.toLowerCase() })}
         initials={r.player.initials}
         points={r.points}
-        subline={size === "big" ? subline(r, mode, countedTotal) : undefined}
-        days={mode === "week" && r.days.length ? r.days : undefined}
+        subline={size === "big" ? subline(r, mode, countedTotal, tieWeek) : undefined}
+        days={(mode === "week" || mode === "final") && r.days.length ? r.days : undefined}
         size={size}
         state={r.points == null ? "pending" : r.you ? "you" : "default"}
+        you={r.you}
+        matchBig={match}
         scale={sc}
         digits={dg}
         index={i}
@@ -83,34 +106,53 @@ export function Standings({ rows, mode, countedTotal, maxSmall = 12, link = true
     );
 
   return (
-    <div className={[anyTie ? "r2-place-wide" : "", className].filter(Boolean).join(" ")} data-testid="r2-standings">
+    <div className={className} data-testid="r2-standings">
       <div style={{ display: "flex", flexDirection: "column", gap: "var(--r2-bar-row-gap, 16px)" }}>
         {big.map((r, i) => bar(r, i, "big", scale, digits))}
       </div>
       {small.length > 0 ? (
         <div style={{ marginTop: 32 }}>
-          <div className="r2-display" style={{ fontSize: 12, letterSpacing: "0.08em", color: "var(--r2-muted)", marginBottom: 14, lineHeight: 1, textTransform: "uppercase" }}>
-            Ranks {small[0].rank}–{small[small.length - 1].rank}
-          </div>
           {/* desktop: two columns, shared small scale */}
-          <div
-            className="r2-small-cols max-md:hidden"
-            style={{ ["--r2-rows" as string]: Math.ceil(small.length / 2) } as React.CSSProperties}
-          >
-            {small.map((r, i) => bar(r, i, "small", smallScale, smallDigits))}
+          <div className="max-md:hidden">
+            <div className="r2-display" style={{ fontSize: 12, letterSpacing: "0.08em", color: "var(--r2-muted)", marginBottom: 14, lineHeight: 1, textTransform: "uppercase" }}>
+              Ranks {small[0].rank}–{small[small.length - 1].rank}
+            </div>
+            <div className="r2-small-cols" style={{ ["--r2-rows" as string]: Math.ceil(small.length / 2) } as React.CSSProperties}>
+              {small.map((r, i) => bar(r, i, "small", smallScale, smallDigits))}
+            </div>
+            {pinned ? (
+              <div style={{ marginTop: 12 }}>
+                <div style={{ color: "var(--r2-muted)", fontSize: 12, marginBottom: 6 }}>…</div>
+                {bar(pinned, 0, "small", smallScale, smallDigits)}
+              </div>
+            ) : null}
           </div>
-          {/* phone: single column on the big rows' scale */}
+          {/* phone: one column on the big rows' scale, first five, then "Show all" */}
           <div className="md:hidden">
+            <div className="r2-display" style={{ fontSize: 12, letterSpacing: "0.08em", color: "var(--r2-muted)", marginBottom: 14, lineHeight: 1, textTransform: "uppercase" }}>
+              Ranks {small[0].rank}–{phoneList[phoneList.length - 1].rank}
+            </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {small.map((r, i) => bar(r, i, "small", scale, digits))}
+              {phoneList.map((r, i) => bar(r, i, "small", scale, digits, digits))}
             </div>
+            {phonePinned ? (
+              <div style={{ marginTop: 10 }}>
+                <div style={{ color: "var(--r2-muted)", fontSize: 12, margin: "0 0 6px 28px" }}>…</div>
+                {bar(phonePinned, 0, "small", scale, digits, digits)}
+              </div>
+            ) : null}
+            {small.length > phoneSmall ? (
+              <button
+                type="button"
+                onClick={() => setExpanded((v) => !v)}
+                aria-expanded={expanded}
+                style={{ marginTop: 16, display: "inline-flex", alignItems: "center", gap: 8, height: 44, padding: "0 20px", borderRadius: 99, border: "2px solid var(--r2-text)", background: "transparent", color: "var(--r2-text)", fontWeight: 700, fontSize: 15, cursor: "pointer" }}
+              >
+                {expanded ? "Show fewer" : `Show all ${rows.length}`}
+                {expanded ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
+              </button>
+            ) : null}
           </div>
-          {pinned ? (
-            <div style={{ marginTop: 12 }}>
-              <div style={{ color: "var(--r2-muted)", fontSize: 12, marginBottom: 6 }}>…</div>
-              {bar(pinned, 0, "small", scale, digits)}
-            </div>
-          ) : null}
         </div>
       ) : null}
     </div>
