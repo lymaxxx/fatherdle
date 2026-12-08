@@ -27,7 +27,7 @@ export function DistributionColumns({ bins, height = 120, color = "var(--r2-ink)
         const h = b.count === 0 ? 3 : Math.max(8, (b.count / max) * height);
         return (
           <div key={i} style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", gap: 4 }}>
-            <span className="r2-display r2-num" style={{ fontSize: 14, lineHeight: 1, color: textColor, opacity: b.count === 0 ? 0.4 : 1 }}>
+            <span className="r2-display r2-num" style={{ fontSize: 14, lineHeight: 1, color: textColor, opacity: b.count === 0 ? 0.65 : 1 }}>
               {b.count}
             </span>
             <span

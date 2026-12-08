@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
     );
 
     // v2 views (feed, stats, game): the page reads only its own r2 slice plus the shell basics. Skips the (large) v1 payload.
-    const leanR2 = (view: "feed" | "stats" | "game", ctxExtra: Partial<Parameters<typeof buildR2>[0]> = {}) => {
+    const leanR2 = (view: "feed" | "stats" | "game" | "player", ctxExtra: Partial<Parameters<typeof buildR2>[0]> = {}) => {
       const me = players.find((p) => p.id === searchParams.get("me"))?.id;
       const r2 = buildR2({
         todayDate,
@@ -98,6 +98,14 @@ export async function GET(req: NextRequest) {
     if (searchParams.get("v") === "2" && searchParams.get("view") === "game") {
       return leanR2("game", {
         gameSlug: (searchParams.get("game") || searchParams.get("gameSlug") || "") as GameSlug,
+      });
+    }
+
+    // v2 player view: the page reads only r2.player (plus the shell basics). `player` (or the v1 `playerId`) names the player.
+    if (searchParams.get("v") === "2" && searchParams.get("view") === "player") {
+      return leanR2("player", {
+        period: resolveDatePeriod("month", todayDate),
+        playerId: searchParams.get("player") || activePlayerId,
       });
     }
 

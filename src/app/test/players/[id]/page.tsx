@@ -1,6 +1,7 @@
-import { PlayerPlaceholder } from "@/r2/pages/Placeholder";
+import { PlayerPage } from "@/r2/pages/Player";
 
-export default async function PlayerPage({ params }: { params: Promise<{ id: string }> }) {
+/** Any id renders: the server decides between the full page, the new-player state and "not found". */
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <PlayerPlaceholder id={id} />;
+  return <PlayerPage id={decodeURIComponent(id)} />;
 }
