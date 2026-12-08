@@ -64,14 +64,13 @@ function Popover(props: RoomSwitcherProps) {
 
 const action: React.CSSProperties = { display: "flex", alignItems: "center", gap: 12, width: "100%", minHeight: 48, padding: "0 12px", borderRadius: 14, border: 0, background: "transparent", color: "var(--r2-text)", fontFamily: "var(--r2-font-body)", fontSize: 15, fontWeight: 600, textAlign: "left", cursor: "pointer" };
 
-function SwitcherBody({ onClose, onCopyInvite, copied, sheet }: RoomSwitcherProps & { sheet?: boolean }) {
+function SwitcherBody({ onClose, onCopyInvite, copied }: RoomSwitcherProps & { sheet?: boolean }) {
   const rooms = useRooms()!;
   const { memberships, active } = rooms;
   const current = memberships.find((m) => m.code === active);
   const [leaving, setLeaving] = useState(false);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-      {sheet ? null : <div className="r2-label" style={{ margin: "2px 4px 8px" }}>Your rooms</div>}
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {memberships.map((m) => {
           const on = m.code === active;

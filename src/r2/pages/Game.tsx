@@ -6,6 +6,9 @@ import { Skeleton } from "@/r2/ui/Skeleton";
 import { ErrorState } from "@/r2/ui/ErrorState";
 import { EmptyState } from "@/r2/ui/EmptyState";
 import { useLeague } from "@/r2/hooks/useLeague";
+import { useShellData } from "@/r2/hooks/useShellData";
+import { ShareButton } from "@/r2/blocks/ShareButton";
+import type { GameSlug } from "@/lib/types";
 import { GameRail, GameStrip } from "@/r2/blocks/game/Rail";
 import { GameHero, OffBanner } from "@/r2/blocks/game/Hero";
 import { TodayBlock } from "@/r2/blocks/game/Today";
@@ -26,7 +29,7 @@ function LowBox({ text }: { text: string }) {
   );
 }
 
-function Body({ game, today, loading }: { game: R2GamePage; today: string; loading: boolean }) {
+function Body({ game, today, loading, meId }: { game: R2GamePage; today: string; loading: boolean; meId: string }) {
   // Records sit beside today and the averages when there is no history strip to pair them with.
   const recordsUp = !game.history && !!game.records;
   const firstRow = !!game.today || !!game.average || recordsUp;
@@ -70,6 +73,7 @@ function Body({ game, today, loading }: { game: R2GamePage; today: string; loadi
       ) : (
         rest
       )}
+      <ShareButton mode="game" playerId={meId} gameSlug={game.slug as GameSlug} todayDate={today} />
     </div>
   );
 }
@@ -90,6 +94,7 @@ function MainSkeleton() {
 /** The Games page: rail (phone: icon strip), hero in the game colour, then today, averages, out-of-max, history, records and the game-specific block. */
 export function GamePage({ slug }: { slug: string }) {
   const { data, error, loading, reload } = useLeague({ view: "game", game: slug });
+  const shell = useShellData();
   const game = data?.r2?.game as R2GamePage | undefined;
   // Keep the rail on screen while the next game loads.
   const lastRail = useRef<R2GamePage["rail"] | null>(null);
@@ -118,7 +123,7 @@ export function GamePage({ slug }: { slug: string }) {
           <EmptyState title="No such game" body="That game isn't one Puzzleague knows. Pick one from the list." />
         </div>
       ) : (
-        <Body game={game} today={today} loading={loading} />
+        <Body game={game} today={today} loading={loading} meId={shell.me?.id ?? ""} />
       )}
     </div>
   );

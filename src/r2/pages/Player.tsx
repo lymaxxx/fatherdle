@@ -5,6 +5,7 @@ import { Skeleton } from "@/r2/ui/Skeleton";
 import { ErrorState } from "@/r2/ui/ErrorState";
 import { EmptyState } from "@/r2/ui/EmptyState";
 import { useLeague } from "@/r2/hooks/useLeague";
+import { ShareButton } from "@/r2/blocks/ShareButton";
 import { pcolor } from "@/r2/blocks/game/shared";
 import { PlayerRail, PlayerStrip } from "@/r2/blocks/player/Rail";
 import { PlayerHeroBlock } from "@/r2/blocks/player/Hero";
@@ -13,7 +14,7 @@ import type { R2PlayerPage } from "@/lib/analytics/r2/player-types";
 import "@/r2/blocks/game/game.css";
 import "@/r2/blocks/player/player.css";
 
-function Body({ page, loading }: { page: R2PlayerPage; loading: boolean }) {
+function Body({ page, loading, todayDate }: { page: R2PlayerPage; loading: boolean; todayDate: string }) {
   const hero = page.hero!;
   const color = pcolor(hero.player);
   return (
@@ -27,6 +28,7 @@ function Body({ page, loading }: { page: R2PlayerPage; loading: boolean }) {
         </div>
       ) : null}
       {page.games ? <GamesBlock games={page.games} /> : null}
+      {page.state === "ok" ? <ShareButton mode="player" playerId={hero.player.id} todayDate={todayDate} /> : null}
     </div>
   );
 }
@@ -74,7 +76,7 @@ export function PlayerPage({ id }: { id: string }) {
           <EmptyState title="Player not found" body="That player isn't in this room. Pick someone from the list." />
         </div>
       ) : (
-        <Body page={page} loading={loading} />
+        <Body page={page} loading={loading} todayDate={data?.todayDate ?? ""} />
       )}
     </div>
   );
