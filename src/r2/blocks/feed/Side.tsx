@@ -15,7 +15,7 @@ export function LeaderCard({ leader }: { leader: R2FeedDayLeader }) {
   return (
     <div data-testid="r2-feed-leader" style={{ background: "var(--r2-surface)", borderRadius: 20, padding: "14px 20px 14px 16px", display: "flex", alignItems: "center", gap: 12 }}>
       <PlayerCircle initials={leader.player.initials} color={leader.player.color} size={40} />
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div className="r2-feed-lead-text" style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 17, fontWeight: 700, lineHeight: 1.2 }}>{leader.title}</div>
         {leader.sub ? <div style={{ fontSize: 12, fontWeight: 500, color: "var(--r2-muted)", lineHeight: 1.3, marginTop: 2 }}>{leader.sub}</div> : null}
       </div>

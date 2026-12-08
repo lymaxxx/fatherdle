@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Ellipsis, Trash2 } from "lucide-react";
 
 export interface ResultMenuProps {
@@ -9,6 +9,8 @@ export interface ResultMenuProps {
   otherRooms: string[];
   /** Resolves true when the delete in this room went through. */
   onDelete: (everywhere: boolean) => Promise<void>;
+  /** Lets the card lift itself above its neighbours while the popover is open. */
+  onOpenChange?: (open: boolean) => void;
 }
 
 const item: React.CSSProperties = {
@@ -29,11 +31,26 @@ const item: React.CSSProperties = {
 };
 
 /** ⋯ menu of a result card: delete own result, with the "also remove from N other rooms" choice. */
-export function ResultMenu({ gameName, otherRooms, onDelete }: ResultMenuProps) {
+export function ResultMenu({ gameName, otherRooms, onDelete, onOpenChange }: ResultMenuProps) {
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [up, setUp] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [open, onOpenChange]);
+
+  // Open upwards when the popover would run off the bottom of the viewport (the last card on the page).
+  useLayoutEffect(() => {
+    if (!open || !popRef.current || !ref.current) return;
+    const h = popRef.current.offsetHeight + 40;
+    const r = ref.current.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom;
+    setUp(below < h && r.top > below);
+  }, [open, confirm]);
 
   useEffect(() => {
     if (!open) return;
@@ -80,8 +97,9 @@ export function ResultMenu({ gameName, otherRooms, onDelete }: ResultMenuProps) 
       {open ? (
         <div
           role="menu"
+          ref={popRef}
           className="r2-popover"
-          style={{ position: "absolute", right: 0, top: 32, zIndex: 40, width: 260, padding: 8, borderRadius: 16, background: "var(--r2-surface)", border: "1px solid var(--r2-line)", boxShadow: "0 12px 40px rgba(0,0,0,0.35)" }}
+          style={{ position: "absolute", right: 0, ...(up ? { bottom: 32 } : { top: 32 }), zIndex: 40, width: 260, padding: 8, borderRadius: 16, background: "var(--r2-surface)", border: "1px solid var(--r2-line)", boxShadow: "0 12px 40px rgba(0,0,0,0.35)" }}
         >
           {!confirm ? (
             <button type="button" role="menuitem" style={{ ...item, color: "var(--r2-hot)" }} onClick={() => setConfirm(true)}>
@@ -91,12 +109,12 @@ export function ResultMenu({ gameName, otherRooms, onDelete }: ResultMenuProps) 
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
               <div style={{ padding: "6px 12px 8px", fontSize: 13, fontWeight: 600, color: "var(--r2-muted)", lineHeight: 1.35 }}>Delete this {gameName} result?</div>
               <button type="button" role="menuitem" disabled={busy} style={{ ...item, color: "var(--r2-hot)" }} onClick={() => void run(false)}>
-                <Trash2 size={16} aria-hidden /> {n > 0 ? "Delete from this room" : "Delete"}
+                <Trash2 size={16} aria-hidden /> {n > 0 ? "Delete here only" : "Delete"}
               </button>
               {n > 0 ? (
                 <button type="button" role="menuitem" disabled={busy} style={{ ...item, color: "var(--r2-hot)", alignItems: "flex-start", flexDirection: "column", gap: 2 }} onClick={() => void run(true)}>
-                  <span>Also remove from {n} other {n === 1 ? "room" : "rooms"}</span>
-                  <span style={{ fontSize: 12, fontWeight: 500, color: "var(--r2-muted)" }}>{otherRooms.join(", ")}</span>
+                  <span>{n === 1 ? `Delete here and in ${otherRooms[0]}` : `Delete here and in ${n} other rooms`}</span>
+                  {n > 1 ? <span style={{ fontSize: 12, fontWeight: 500, color: "var(--r2-muted)" }}>{otherRooms.join(", ")}</span> : null}
                 </button>
               ) : null}
               <button type="button" role="menuitem" disabled={busy} style={{ ...item, color: "var(--r2-muted)" }} onClick={() => setConfirm(false)}>

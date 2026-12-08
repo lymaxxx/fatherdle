@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { PageHeader } from "@/r2/ui/PageHeader";
 import { Skeleton } from "@/r2/ui/Skeleton";
 import { ErrorState } from "@/r2/ui/ErrorState";
@@ -9,7 +10,7 @@ import { useRooms } from "@/components/rooms-context";
 import { apiFetch } from "@/lib/client/rooms";
 import { DayRail, DayStrip, feedHref } from "@/r2/blocks/feed/DayRail";
 import { FeedFilters, type FeedFilter } from "@/r2/blocks/feed/Filters";
-import { LeaderCard, MiniStandings, PasteNudge, openPaste } from "@/r2/blocks/feed/Side";
+import { LeaderCard, MiniStandings, PasteNudge } from "@/r2/blocks/feed/Side";
 import { LeadStrip, ResultCard } from "@/r2/blocks/feed/ResultCard";
 import type { R2Feed, R2FeedItem, R2FeedResult } from "@/lib/analytics/r2/types";
 
@@ -43,15 +44,33 @@ function EmptyDay({ feed }: { feed: R2Feed }) {
       <p style={{ margin: "10px 0 0", maxWidth: 480, fontSize: 16, fontWeight: 500, lineHeight: 1.4, color: "var(--r2-muted)" }}>
         {feed.today
           ? "The first result takes the lead. Paste a share text and it lands here for everyone."
-          : "The day doesn't count towards the league. Posts for a missed day can still be added from the paste screen."}
+          : "Nobody posted a result, so the day doesn't count towards the league."}
       </p>
-      {!feed.today ? (
-        <button type="button" onClick={openPaste} style={{ marginTop: 16, height: 40, padding: "0 18px", borderRadius: 99, border: "1.5px solid var(--r2-line)", background: "transparent", color: "var(--r2-text)", fontFamily: "var(--r2-font-body)", fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
-          Add a result
-        </button>
-      ) : null}
     </div>
   );
+}
+
+/** Removes the same result from the player's other rooms and says how it went, room by room. */
+async function deleteElsewhere(syncId: string, rooms: Array<{ code: string; roomName: string; playerId?: string | null }>): Promise<string> {
+  const names = new Map(rooms.map((m) => [m.code, m.roomName]));
+  try {
+    const res = await apiFetch("/api/submit-multi", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete-sync", syncId, targets: rooms.map((m) => ({ room: m.code, playerId: m.playerId })) }),
+    });
+    const json = (await res.json().catch(() => ({}))) as { error?: string; results?: Array<{ room: string; roomName?: string; status: string }> };
+    if (!res.ok || !json.results) return `Deleted here. Couldn't reach the other ${rooms.length === 1 ? "room" : "rooms"}${json.error ? `: ${json.error}` : "."}`;
+    const nameOf = (r: { room: string; roomName?: string }) => r.roomName ?? names.get(r.room) ?? r.room;
+    const done = json.results.filter((r) => r.status === "deleted").map(nameOf);
+    const missed = json.results.filter((r) => r.status !== "deleted").map(nameOf);
+    const list = (xs: string[]) => xs.join(", ");
+    if (!missed.length) return `Deleted here and in ${list(done)}.`;
+    if (!done.length) return `Deleted here. Not found in ${list(missed)}.`;
+    return `Deleted here and in ${list(done)}. Not found in ${list(missed)}.`;
+  } catch {
+    return `Deleted here. Couldn't reach the other ${rooms.length === 1 ? "room" : "rooms"}.`;
+  }
 }
 
 function FeedBody({ feed, roomCode, meId, loading }: { feed: R2Feed; roomCode: string; meId: string; loading: boolean }) {
@@ -59,12 +78,20 @@ function FeedBody({ feed, roomCode, meId, loading }: { feed: R2Feed; roomCode: s
   const [filter, setFilter] = useState<FeedFilter>({ game: null, player: null });
   const [limit, setLimit] = useState(feed.pageSize);
   const [now, setNow] = useState(() => Date.now());
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ text: string; tone: "error" | "info" } | null>(null);
   const date = feed.date;
+
+  // Messages clear on their own, and as soon as the day or the filters change.
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => setMessage(null), message.tone === "error" ? 8000 : 5000);
+    return () => clearTimeout(t);
+  }, [message]);
 
   useEffect(() => {
     setFilter({ game: null, player: null });
     setLimit(feed.pageSize);
+    setMessage(null);
   }, [date, feed.pageSize]);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30000);
@@ -88,16 +115,14 @@ function FeedBody({ feed, roomCode, meId, loading }: { feed: R2Feed; roomCode: s
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || `Request failed (${res.status})`);
       // Only touch the other rooms once the delete in this room really went through.
+      let info = "Result deleted.";
       if (everywhere && item.syncId && otherRooms.length) {
-        await apiFetch("/api/submit-multi", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "delete-sync", syncId: item.syncId, targets: otherRooms.map((m) => ({ room: m.code, playerId: m.playerId })) }),
-        }).catch(() => undefined);
+        info = await deleteElsewhere(item.syncId, otherRooms);
       }
+      setMessage({ text: info, tone: "info" });
       invalidateLeague();
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Something went wrong.");
+      setMessage({ text: e instanceof Error ? e.message : "Something went wrong.", tone: "error" });
     }
   };
 
@@ -122,8 +147,11 @@ function FeedBody({ feed, roomCode, meId, loading }: { feed: R2Feed; roomCode: s
           </h2>
           {feed.leader && !filtering ? <LeaderCard leader={feed.leader} /> : null}
           {message ? (
-            <div role="alert" style={{ border: "1.5px solid var(--r2-hot)", borderRadius: 14, padding: "10px 14px", fontSize: 14, fontWeight: 600 }}>
-              {message}
+            <div
+              role={message.tone === "error" ? "alert" : "status"}
+              style={{ border: `1.5px solid ${message.tone === "error" ? "var(--r2-hot)" : "var(--r2-line)"}`, borderRadius: 14, padding: "10px 14px", fontSize: 14, fontWeight: 600 }}
+            >
+              {message.text}
             </div>
           ) : null}
           {feed.total === 0 ? <EmptyDay feed={feed} /> : null}
@@ -137,9 +165,11 @@ function FeedBody({ feed, roomCode, meId, loading }: { feed: R2Feed; roomCode: s
               <LeadStrip key={it.id} item={it} now={now} sameDay={feed.today} />
             )
           )}
-          {restGames.length > 0 && !filtering && feed.total > feed.pageSize && remaining === 0 ? (
+          {restGames.length > 0 && !filtering && remaining > 0 ? (
             <div style={{ background: "var(--r2-surface)", borderRadius: 16, padding: "12px 18px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <span style={{ fontSize: 14, fontWeight: 700 }}>+{restGames.length} more games</span>
+              <span style={{ fontSize: 14, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4 }}>
+                +{restGames.length} more games <ChevronDown size={14} aria-hidden />
+              </span>
               {restGames.map((g) => (
                 <button key={g.slug} type="button" onClick={() => setFilter({ game: g.slug, player: null })} style={{ height: 24, padding: "0 10px", borderRadius: 99, border: 0, background: "var(--r2-surface2)", color: "var(--r2-text)", fontFamily: "var(--r2-font-body)", fontSize: 11, fontWeight: 700, cursor: "pointer" }}>
                   {g.name}
@@ -158,7 +188,7 @@ function FeedBody({ feed, roomCode, meId, loading }: { feed: R2Feed; roomCode: s
           ) : null}
         </section>
         <aside className="r2-feed-side max-md:hidden" style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0, alignSelf: "start" }}>
-          {feed.today || feed.total > 0 ? <MiniStandings title={feed.standingsTitle} rows={feed.standings} /> : null}
+          <MiniStandings title={feed.standingsTitle} rows={feed.standings} />
           <PasteNudge />
         </aside>
       </div>

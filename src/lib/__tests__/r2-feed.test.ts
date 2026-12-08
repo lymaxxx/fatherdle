@@ -3,6 +3,8 @@ import type { GameSlug, Player, Submission } from "../types";
 import { resolveDatePeriod } from "../analytics/dates";
 import { buildR2 } from "../analytics/r2";
 import { buildFeed, scoreFor } from "../analytics/r2/feed";
+import { panelColorOf } from "../analytics/r2/colors";
+import { parseSingleGameText } from "../parsers";
 import type { R2Context, R2FeedResult } from "../analytics/r2/types";
 
 const COLORS = ["#E6EB5E", "#FF8A3D", "#E3CDBE", "#6FA8DC"];
@@ -85,7 +87,10 @@ describe("r2 feed", () => {
     expect(alex.score).toBe("900");
     expect(alex.place).toBe("1st of 2 so far");
     expect(alex.bar).toEqual({ fill: 0.9, label: "of 1,000" });
-    expect(alex.syncId).toMatch(/^[0-9a-f]{64}$/);
+    // Only your own results carry the cross-room id
+    expect(alex.syncId).toBeUndefined();
+    expect(results[0].syncId).toMatch(/^[0-9a-f]{64}$/);
+    expect(results[1].syncId).toBeUndefined();
     expect(results[0].bar?.label).toBe("out of 6 guesses");
     expect(results[0].module.data.kind).toBe("wordle");
   });
@@ -150,5 +155,99 @@ describe("r2 feed", () => {
     expect(scoreFor(mk("connections", 1, { mistakes: 1 }))).toMatchObject({ score: "1", unit: "mistake", bar: null });
     expect(scoreFor(mk("connections", 0, { mistakes: 0 }))).toMatchObject({ score: "0", unit: "mistakes" });
     expect(scoreFor(mk("krillion", 12, {}, { displayResult: "12" })).bar).toBeNull();
+  });
+
+  it("gives every day from the oldest result to today a rail entry, empty ones with count 0", () => {
+    const gap = [sub("p2", "maptap", "2026-11-20", 900, "09:00"), sub("p1", "maptap", T, 700, "08:00")];
+    const f = buildFeed(ctxOf(gap, T, {}));
+    expect(f.days.map((d) => d.date)).toEqual(["2026-11-26", "2026-11-25", "2026-11-24", "2026-11-23", "2026-11-22", "2026-11-21", "2026-11-20"]);
+    expect(f.days.map((d) => d.count)).toEqual([1, 0, 0, 0, 0, 0, 1]);
+    expect(f.days[2].leader).toBeNull();
+    expect(f.days[2].tied).toBeUndefined();
+  });
+
+  it("marks a day with level leaders as tied", () => {
+    const tie = [sub("p1", "maptap", T, 800, "08:00"), sub("p2", "maptap", T, 800, "09:00")];
+    const f = buildFeed(ctxOf(tie, T, {}));
+    expect(f.days[0].tied?.map((p) => p.name).sort()).toEqual(["Alex", "Chris"]);
+  });
+
+  it("keeps the panel colours in a shared module", () => {
+    expect(panelColorOf("wordle")).toBe("#E6EB5E");
+    expect(panelColorOf("unknown-game")).toBe("#E3CDBE");
+  });
+
+  const moduleOf = (s: Submission) => {
+    const f = buildFeed(ctxOf([s], T, {}));
+    return (f.items.find((i): i is R2FeedResult => i.kind === "result") as R2FeedResult).module.data;
+  };
+
+  it("keeps every Connections guess row, mixed colours included", () => {
+    const raw = "Connections\nPuzzle #1248\n🟩🟩🟩🟩\n🟪🟨🟨🟨\n🟨🟨🟨🟨\n🟪🟪🟦🟪\n🟪🟪🟦🟦\n🟪🟪🟦🟦";
+    const d = moduleOf(sub("p1", "connections", T, 2, "08:00", { rawText: raw, failed: true, metadataJson: '{"mistakes":4}' }));
+    expect(d.kind).toBe("connections");
+    if (d.kind !== "connections") return;
+    expect(d.rows).toHaveLength(6);
+    expect(d.rows?.[1]).toEqual(["purple", "yellow", "yellow", "yellow"]);
+    expect(d.solveOrder).toEqual(["green", "yellow"]);
+  });
+
+  it("estimates GeoGuessr rounds from the bars when the share has no per-round points", () => {
+    const raw = "GeoGuessr Daily · 17/11/2026 · 18,624 🥈\n🟪🟪🟪🟪🟪🟪🟪🟪🟪⬛\n🟪🟪🟪🟪🟪🟪🟪🟪🟪⬛\n🟪🟪🟪🟪🟪🟪🟪🟪⬛⬛\n⬛⬛⬛⬛⬛⬛⬛⬛⬛⬛\n🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨 🎯\n──────────\nNow it's your turn! 👇";
+    const d = moduleOf(sub("p1", "geoguessr", T, 18624, "08:00", { rawText: raw, metadataJson: '{"rounds":[]}' }));
+    expect(d.kind).toBe("rounds");
+    if (d.kind !== "rounds") return;
+    expect(d.rounds).toEqual([]);
+    expect(d.estimatedRounds).toEqual([4500, 4500, 4000, 0, 5000]);
+    // exact rounds win when the result has them
+    const exact = moduleOf(sub("p2", "geoguessr", T, 100, "09:00", { rawText: raw, metadataJson: '{"rounds":[{"points":4441}]}' }));
+    expect(exact.kind === "rounds" && exact.estimatedRounds).toBeFalsy();
+  });
+
+  it("reads Whenography rounds from the parsed share and from the raw text", () => {
+    const text = `Whenography
+Nov 23, 2026
+Score: 2317 / 5000
+🟧 19 yrs off · 🟩 spot on · ⬜ 38 yrs off · 🟧 17 yrs off · 🟨 12 yrs off
+
+Can you beat 2,317?
+https://guessdash.com/whenography?c=ui0cxt`;
+    const parsed = parseSingleGameText(text)!;
+    const base = { rawText: text, primaryValue: parsed.primaryValue, displayResult: parsed.displayResult };
+    const withMeta = moduleOf(sub("p1", "whenography", T, 2317, "08:00", { ...base, metadataJson: JSON.stringify(parsed.metadata) }));
+    expect(withMeta.kind === "yearsOff" && withMeta.yearsOff).toEqual([19, 0, 38, 17, 12]);
+    const legacy = moduleOf(sub("p2", "whenography", T, 2317, "09:00", { ...base, metadataJson: "{}" }));
+    expect(legacy.kind === "yearsOff" && legacy.yearsOff).toEqual([]);
+    expect(legacy.kind === "yearsOff" && legacy.rawYearsOff).toEqual([19, 0, 38, 17, 12]);
+  });
+
+  it("keeps not-found Flagcognito flags, the Poople grid and the Catfishing order", () => {
+    const flag = moduleOf(
+      sub("p1", "flagcognito", T, 1693, "08:00", {
+        rawText: "Flagcognito · Nov 16, 2026\n🇩🇿 Algeria: not found, 779 km off\n🇴🇲 Oman: 3 taps\n🇸🇮 Slovenia: 4 taps\n1,693 / 3,000",
+        metadataJson: '{"flags":[{"taps":3},{"taps":4}],"outOf":3000}',
+      })
+    );
+    expect(flag.kind === "flagcognito" && flag.flags).toEqual([{ taps: null }, { taps: 3 }, { taps: 4 }]);
+    const poople = moduleOf(sub("p2", "poople", T, 5, "09:00", { rawText: "Poople #464 5/5\n⬜⬜⬜⬜\n⬜🟫⬜⬜\n⬜🟫🟫⬜\n🟫🟫🟫🟫\n\nhttps://poople.io/" }));
+    expect(poople.kind === "poople" && poople.grid).toEqual(["xxxx", "xgxx", "xggx", "gggg"]);
+    const cat = moduleOf(sub("p3", "catfishing", T, 7, "10:00", { metadataJson: '{"maxScore":10,"questionResults":[0,1,0,1,1,0,0,0,0,0]}' }));
+    expect(cat.kind === "catfishing" && cat.results?.slice(0, 5)).toEqual([true, false, true, false, false]);
+  });
+
+  it("compares open-ended games with the day's best", () => {
+    const k = (id: string, v: number, at: string) => sub(id, "krillion", T, v, at, { displayResult: String(v) });
+    const wide = (subs: Submission[]): R2Context => ({ ...ctxOf(subs, T, {}), scope: () => ["krillion", "huedle"] });
+    const f = buildFeed(wide([k("p1", 400, "08:00"), k("p2", 200, "09:00")]));
+    const bars = f.items.filter((i): i is R2FeedResult => i.kind === "result").map((r) => [r.player.name, r.bar]);
+    expect(bars).toEqual([
+      ["Alex", { fill: 0.5, label: "vs today's best 400" }],
+      ["Chris", { fill: 1, label: "Today's best" }],
+    ]);
+    // lower is better for Huedle
+    const h = (id: string, v: number, at: string) => sub(id, "huedle", T, v, at, { displayResult: `${v} moves` });
+    const hf = buildFeed(wide([h("p1", 10, "08:00"), h("p2", 20, "09:00")]));
+    const alex = hf.items.find((i): i is R2FeedResult => i.kind === "result" && i.player.name === "Alex")!;
+    expect(alex.bar).toEqual({ fill: 0.5, label: "vs today's best 10 moves" });
   });
 });

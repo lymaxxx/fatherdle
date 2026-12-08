@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { Zap } from "lucide-react";
 import { PlayerCircle } from "@/r2/ui/PlayerCircle";
@@ -23,13 +23,27 @@ export interface ResultCardProps {
 /** One result: head (avatar, "Alex played Wordle", time, menu) over a panel in the game colour. */
 export function ResultCard({ item, now, sameDay, index = 0, otherRooms, onDelete }: ResultCardProps) {
   const { player, game } = item;
-  const caption = [item.unit, item.place].filter(Boolean).join(" · ");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const placeShort = item.place.replace(/ so far$/, "");
+  const caption = (
+    <>
+      {item.unit ? `${item.unit}${item.place ? " · " : ""}` : ""}
+      {item.place ? (
+        <>
+          <span className="max-md:hidden">{item.place}</span>
+          <span className="md:hidden">{placeShort}</span>
+        </>
+      ) : null}
+    </>
+  );
+  const hasCaption = !!(item.unit || item.place);
   return (
     <article
       className="r2-fade-up"
       data-testid="r2-feed-result"
       data-game={game.slug}
-      style={{ "--r2-i": Math.min(index, 8), background: "var(--r2-surface)", borderRadius: 20, padding: 16, display: "flex", flexDirection: "column", gap: 12 } as React.CSSProperties}
+      // The fade-up animation makes every card its own stacking context: lift the card whose menu is open above its neighbours.
+      style={{ "--r2-i": Math.min(index, 8), position: "relative", zIndex: menuOpen ? 50 : undefined, background: "var(--r2-surface)", borderRadius: 20, padding: 16, display: "flex", flexDirection: "column", gap: 12 } as React.CSSProperties}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
         <PlayerCircle initials={player.initials} color={player.color} size={32} />
@@ -43,7 +57,7 @@ export function ResultCard({ item, now, sameDay, index = 0, otherRooms, onDelete
           </Link>
         </div>
         <span style={{ fontSize: 13, fontWeight: 600, color: "var(--r2-muted)", whiteSpace: "nowrap" }}>{shortAgo(item.at, now, sameDay)}</span>
-        {item.mine ? <ResultMenu gameName={game.name} otherRooms={otherRooms} onDelete={(all) => onDelete(item, all)} /> : <span style={{ width: 0 }} />}
+        {item.mine ? <ResultMenu gameName={game.name} otherRooms={otherRooms} onDelete={(all) => onDelete(item, all)} onOpenChange={setMenuOpen} /> : <span style={{ width: 0 }} />}
       </div>
       <div
         style={{
@@ -71,7 +85,7 @@ export function ResultCard({ item, now, sameDay, index = 0, otherRooms, onDelete
           <span className="r2-display r2-num" style={{ fontSize: item.score.length > 8 ? "calc(var(--r2-feed-score) * 0.5)" : item.score.length > 6 ? "calc(var(--r2-feed-score) * 0.7)" : "var(--r2-feed-score)", lineHeight: 0.95, whiteSpace: "nowrap" }}>
             {item.score}
           </span>
-          {caption ? <span style={{ fontSize: "var(--r2-fs-caption)", fontWeight: 700, lineHeight: 1.2 }}>{caption}</span> : null}
+          {hasCaption ? <span style={{ fontSize: "var(--r2-fs-caption)", fontWeight: 700, lineHeight: 1.2 }}>{caption}</span> : null}
         </div>
       </div>
     </article>

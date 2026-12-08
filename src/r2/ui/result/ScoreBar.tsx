@@ -18,7 +18,11 @@ export function ScoreBar({ fill, label, index = 0 }: ScoreBarProps) {
           style={{ "--r2-i": index, display: "block", height: "100%", width: `${Math.max(0, Math.min(1, fill)) * 100}%`, borderRadius: 99, background: "var(--r2-ink)" } as React.CSSProperties}
         />
       </span>
-      <span style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.1, color: "var(--r2-ink)" }}>{label}</span>
+      <span style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.1, color: "var(--r2-ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        {/* "out of 6 guesses" is "out of 6" on the phone */}
+        <span className="max-md:hidden">{label}</span>
+        <span className="md:hidden">{label.replace(/ guesses$/, "")}</span>
+      </span>
     </div>
   );
 }

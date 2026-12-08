@@ -216,6 +216,8 @@ export interface R2FeedDay {
   count: number;
   /** Who scored most that day (null when nobody scored). */
   leader: R2PlayerRef | null;
+  /** All players level on top, when two or more are (the rail draws a split dot). */
+  tied?: R2PlayerRef[];
   today: boolean;
 }
 
@@ -235,8 +237,8 @@ export interface R2FeedBar {
 export interface R2FeedResult {
   kind: "result";
   id: string;
-  /** Identifies the same pasted result across rooms (for "also remove from other rooms"). */
-  syncId: string;
+  /** Identifies the same pasted result across rooms (for "also remove from other rooms"). Only on your own results. */
+  syncId?: string;
   at: string;
   player: R2PlayerRef;
   /** True when the result belongs to the signed-in player (`me`). */

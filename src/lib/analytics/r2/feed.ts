@@ -2,8 +2,9 @@ import { gameOf } from "@/lib/constants";
 import type { DailyGameStanding, GameSlug, Submission } from "@/lib/types";
 import { syncIdOf } from "@/lib/sync";
 import { calculateAllDailyStandings, calculateLeagueStandings } from "../engine";
-import { resolveDatePeriod } from "../dates";
+import { addDays, resolveDatePeriod } from "../dates";
 import { resultModuleFor } from "../cards";
+import { panelColorOf } from "./colors";
 import { DAY_NAMES, DOW, nameList, ordinalLower, plural, refOf } from "./common";
 import type {
   R2Context,
@@ -19,33 +20,11 @@ import type {
 
 export const FEED_PAGE_SIZE = 20;
 
+export { panelColorOf } from "./colors";
+
 const MONTHS = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-/** Panel colours of the feed cards (design: Wordle lime, MapTap orange, GeoGuessr periwinkle, Connections pink). */
-const PANEL: Partial<Record<GameSlug, string>> = {
-  wordle: "#E6EB5E",
-  maptap: "#FF8A3D",
-  geoguessr: "#6F8FE0",
-  connections: "#F2A7C3",
-  strands: "#5CC8B0",
-  catfishing: "#5CC8B0",
-  krillion: "#E3CDBE",
-  noillirk: "#8A8C45",
-  huedle: "#6FA8DC",
-  flagle: "#F2A7C3",
-  metrodle: "#6FA8DC",
-  poople: "#E3A77A",
-  flagments: "#FF8A3D",
-  flagcognito: "#B79CF5",
-  wordishingrilliontapdle: "#FFD93D",
-  whenography: "#EEF0F3",
-};
-
-export function panelColorOf(slug: string): string {
-  return PANEL[slug as GameSlug] ?? "#E3CDBE";
-}
 
 const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
 
@@ -59,8 +38,19 @@ function safeMeta(s: Submission): Record<string, unknown> {
 }
 const asNum = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
 
+/**
+ * Open-ended games have no fixed maximum: the bar compares the result with the day's best
+ * (flipped for lower-is-better games). Null when the day's best is not known.
+ */
+function vsBest(s: Submission, best: Submission | null | undefined, show: (n: number) => string): R2FeedBar | null {
+  if (!best || !(best.primaryValue > 0) || !(s.primaryValue > 0)) return null;
+  const lower = gameOf(s.gameSlug).rankingDirection === "lower";
+  const fill = s.failed ? 0 : Math.max(0, Math.min(1, lower ? best.primaryValue / s.primaryValue : s.primaryValue / best.primaryValue));
+  return { fill, label: fill >= 1 ? "Today's best" : `vs today's best ${show(best.primaryValue)}` };
+}
+
 /** Big number, small unit and the bar against the game's fixed maximum (null when the game has none). */
-export function scoreFor(s: Submission): { score: string; unit: string; bar: R2FeedBar | null } {
+export function scoreFor(s: Submission, best?: Submission | null): { score: string; unit: string; bar: R2FeedBar | null } {
   const meta = safeMeta(s);
   const v = s.primaryValue;
   const points = (max: number): { score: string; unit: string; bar: R2FeedBar } => ({
@@ -97,12 +87,18 @@ export function scoreFor(s: Submission): { score: string; unit: string; bar: R2F
       const hints = typeof meta.hints === "number" ? meta.hints : v;
       return { score: String(hints), unit: hints === 1 ? "hint" : "hints", bar: null };
     }
+    case "flagments":
+      return points(1000);
     case "huedle":
-      return { score: String(v), unit: v === 1 ? "move" : "moves", bar: null };
+      return { score: String(v), unit: v === 1 ? "move" : "moves", bar: vsBest(s, best, (n) => `${n} ${n === 1 ? "move" : "moves"}`) };
     case "wordishingrilliontapdle":
-      return { score: fmt(v), unit: "", bar: null };
+      return { score: fmt(v), unit: "", bar: vsBest(s, best, fmt) };
+    case "krillion":
+      return { score: s.displayResult.replace(/\*$/, ""), unit: "", bar: vsBest(s, best, fmt) };
+    case "noillirk":
+      return { score: s.displayResult.replace(/\*$/, ""), unit: "", bar: vsBest(s, best, (n) => `${fmt(n)} m`) };
     default:
-      return { score: s.displayResult.replace(/\*$/, ""), unit: "", bar: null };
+      return { score: s.displayResult.replace(/\*$/, ""), unit: "", bar: vsBest(s, best, fmt) };
   }
 }
 
@@ -130,8 +126,11 @@ export function buildFeed(ctx: R2Context): R2Feed {
   // ---- day rail
   const counts = new Map<string, number>();
   for (const s of subs) counts.set(s.leagueDate, (counts.get(s.leagueDate) ?? 0) + 1);
-  const dateSet = new Set<string>([...counts.keys(), today, date]);
-  const dates = [...dateSet].sort().reverse().slice(0, 120);
+  // Every day from today back to the oldest result (or the selected day): days nobody played show as empty days.
+  let earliest = date;
+  for (const k of counts.keys()) if (k < earliest) earliest = k;
+  const dates: string[] = [];
+  for (let d = today; d >= earliest && dates.length < 120; d = addDays(d, -1)) dates.push(d);
   if (!dates.includes(date)) dates.push(date);
   const first = dates[dates.length - 1];
   const dayPoints = new Map<string, Map<string, number>>();
@@ -143,6 +142,7 @@ export function buildFeed(ctx: R2Context): R2Feed {
   const days: R2FeedDay[] = dates.map((d) => {
     let best: [string, number] | null = null;
     for (const e of dayPoints.get(d) ?? []) if (e[1] > 0 && (!best || e[1] > best[1])) best = e;
+    const tiedIds = best ? [...(dayPoints.get(d) ?? [])].filter((e) => e[1] === best![1] && byId.has(e[0])).map((e) => e[0]) : [];
     const dt = new Date(`${d}T12:00:00Z`);
     return {
       date: d,
@@ -151,6 +151,7 @@ export function buildFeed(ctx: R2Context): R2Feed {
       month: MONTHS[dt.getUTCMonth()],
       count: counts.get(d) ?? 0,
       leader: best && byId.get(best[0]) ? refOf(byId.get(best[0])!) : null,
+      ...(tiedIds.length > 1 ? { tied: tiedIds.map((id) => refOf(byId.get(id)!)) } : {}),
       today: d === today,
     };
   });
@@ -189,15 +190,17 @@ export function buildFeed(ctx: R2Context): R2Feed {
     } as unknown as DailyGameStanding;
     const module = resultModuleFor({ byPlayerGame }, fallback, { ...s, placement: placement ?? 0 });
     const g = gameOf(s.gameSlug);
-    const sc = scoreFor(s);
+    const sc = scoreFor(s, st?.rankings[0]);
+    const mine = !!ctx.meId && s.playerId === ctx.meId;
     const game: R2FeedGameRef = { slug: s.gameSlug, name: g.name, color: panelColorOf(s.gameSlug) };
     results.set(s.id, {
       kind: "result",
       id: s.id,
-      syncId: syncIdOf(s),
+      // Only your own results can be removed from other rooms, so only those carry the cross-room id.
+      ...(mine ? { syncId: syncIdOf(s) } : {}),
       at: s.submittedAt,
       player: refOf(byId.get(s.playerId)!),
-      mine: !!ctx.meId && s.playerId === ctx.meId,
+      mine,
       game,
       score: sc.score,
       unit: sc.unit,

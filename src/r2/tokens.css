@@ -214,6 +214,16 @@ html:has([data-r2][data-mode="dark"]) body {
   [data-r2] .r2-feed-grid { grid-template-columns: 240px minmax(0, 640px) minmax(0, 384px); gap: 24px 40px; }
   [data-r2] .r2-feed-side { grid-column: 3; grid-row: 1; }
 }
+/* tablet: the side column would land under the results, so it is left out between 768 and 1179 */
+@media (min-width: 768px) and (max-width: 1179px) {
+  [data-r2] .r2-feed-side { display: none !important; }
+}
+/* desktop: the leader's points follow the text instead of sitting at the far edge */
+@media (min-width: 768px) {
+  [data-r2] .r2-feed-lead-text { flex: 0 1 auto !important; }
+  [data-r2] .r2-feed-lead-num { margin-left: 8px; }
+}
+[data-r2][data-mode="light"] .r2-feed-dot { box-shadow: inset 0 0 0 1.5px var(--r2-ink); }
 [data-r2] .r2-feed-game { color: var(--c); }
 [data-r2][data-mode="light"] .r2-feed-game { color: color-mix(in srgb, var(--c) 68%, #121212); }
 [data-r2][data-mode="light"] .r2-feed-lead-num { color: var(--r2-ink) !important; }

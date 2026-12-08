@@ -34,19 +34,23 @@ function Frame({ children, style }: { children: React.ReactNode; style?: React.C
 const label: React.CSSProperties = { fontFamily: "var(--r2-font-body)", fontSize: 10, fontWeight: 700, lineHeight: 1, color: INK };
 
 /** Round columns: value above, height = value / max, R1..Rn below. */
-function Columns({ values, max, fmt = String, sub }: { values: number[]; max: number; fmt?: (n: number) => string; sub?: (i: number) => string }) {
+function Columns({ values, max, fmt = String, sub, estimated }: { values: Array<number | null>; max: number; fmt?: (n: number) => string; sub?: (i: number) => string; estimated?: boolean }) {
   const H = 46;
   return (
     <Frame>
       <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: H + 28 }}>
         {values.map((v, i) => {
-          const h = Math.max(8, Math.round(H * Math.min(1, Math.max(0, v) / max)));
+          const none = v === null;
+          const h = none ? 14 : Math.max(8, Math.round(H * Math.min(1, Math.max(0, v) / max)));
           return (
             <div key={i} style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-              <span className="r2-display r2-num" style={{ fontSize: 13, lineHeight: 1, color: INK, whiteSpace: "nowrap" }}>
-                {fmt(v)}
+              <span className="r2-display r2-num" style={{ fontSize: 13, lineHeight: 1, color: INK, whiteSpace: "nowrap", minHeight: 13 }}>
+                {none ? "✕" : estimated ? "" : fmt(v)}
               </span>
-              <span className="r2-grow-y" style={{ "--r2-i": i, display: "block", width: "100%", height: h, borderRadius: 8, background: INK } as React.CSSProperties} />
+              <span
+                className="r2-grow-y"
+                style={{ "--r2-i": i, display: "block", width: "100%", height: h, borderRadius: 8, background: none ? "transparent" : INK, border: none ? `1.5px dashed ${INK}` : undefined, boxSizing: "border-box" } as React.CSSProperties}
+              />
               <span style={label}>{sub ? sub(i) : `R${i + 1}`}</span>
             </div>
           );
@@ -56,8 +60,9 @@ function Columns({ values, max, fmt = String, sub }: { values: number[]; max: nu
   );
 }
 
-function Tiles({ rows }: { rows: string[] }) {
-  const cols = Math.max(5, ...rows.map((r) => r.length));
+function Tiles({ rows, minCols = 5, cell }: { rows: string[]; minCols?: number; cell?: number }) {
+  const cols = Math.max(minCols, ...rows.map((r) => r.length));
+  const size = cell ?? (rows.length > 4 ? 17 : 20);
   return (
     <Frame style={{ width: "auto" }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -70,8 +75,8 @@ function Tiles({ rows }: { rows: string[] }) {
                   key={x}
                  
                   style={{
-                    width: rows.length > 4 ? 17 : 20,
-                    height: rows.length > 4 ? 17 : 20,
+                    width: size,
+                    height: size,
                     borderRadius: 4,
                     background: c === "g" ? INK : c === "y" ? MID : FAINT,
                     display: c ? "block" : "none",
@@ -86,22 +91,22 @@ function Tiles({ rows }: { rows: string[] }) {
   );
 }
 
-function Dots({ items, size = 14 }: { items: Array<"fill" | "ring" | "faint" | "gold">; size?: number }) {
+function Dots({ items, size = 14, oneRow }: { items: Array<"fill" | "ring" | "faint" | "gold">; size?: number; oneRow?: boolean }) {
   return (
     <Frame>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+      <div style={{ display: "flex", flexWrap: oneRow ? "nowrap" : "wrap", gap: oneRow ? 4 : 5 }}>
         {items.map((t, i) => (
           <span
             key={i}
             className="r2-dot-pop"
             style={{
               "--r2-i": i,
-              width: size,
-              height: size,
+              ...(oneRow ? { flex: "1 1 0", maxWidth: size, aspectRatio: "1 / 1", minWidth: 0 } : { width: size, height: size }),
               borderRadius: 99,
               background: t === "fill" ? INK : t === "faint" ? FAINT : t === "gold" ? "#E6EB5E" : "transparent",
+              boxSizing: "border-box",
               border: t === "ring" ? `2px solid ${INK}` : t === "gold" ? `2px solid ${INK}` : "none",
-            } as React.CSSProperties}
+            } as unknown as React.CSSProperties}
           />
         ))}
       </div>
@@ -139,36 +144,41 @@ export function ResultGraphic({ module, className }: ResultGraphicProps) {
     }
     case "maptap": {
       const max = Math.max(100, ...d.rounds);
-      return d.rounds.length ? wrap(<Columns values={d.rounds} max={max} />) : wrap(<Chips items={["MapTap"]} />);
+      return d.rounds.length ? wrap(<Columns values={d.rounds} max={max} />) : null;
     }
     case "rounds":
-      return d.rounds.length ? wrap(<Columns values={d.rounds} max={d.roundMax} fmt={k} />) : wrap(<Chips items={["GeoGuessr"]} />);
+      if (d.rounds.length) return wrap(<Columns values={d.rounds} max={d.roundMax} fmt={k} />);
+      // Older shares: columns estimated from the coloured bars, no exact numbers.
+      return d.estimatedRounds?.length ? wrap(<Columns values={d.estimatedRounds} max={d.roundMax} estimated />) : null;
     case "yearsOff": {
-      if (!d.yearsOff.length) return wrap(<Chips items={["Whenography"]} />);
-      const max = Math.max(10, ...d.yearsOff);
+      const years = d.yearsOff.length ? d.yearsOff : d.rawYearsOff ?? [];
+      if (!years.length) return null;
+      const max = Math.max(10, ...years);
       // Smaller is better: a short column = far off. Height = closeness.
-      const near = d.yearsOff.map((y) => Math.max(0, max - y));
-      return wrap(
-        <Columns values={near} max={max} fmt={() => ""} sub={(i) => `${d.yearsOff[i]}y`} />
-      );
+      const near = years.map((y) => Math.max(0, max - y));
+      return wrap(<Columns values={near} max={max} fmt={() => ""} sub={(i) => `${years[i]}y`} />);
     }
     case "connections": {
-      const rows: Array<ConnectionsColour | null> = Array.from({ length: 4 }, (_, i) => d.solveOrder[i] ?? null);
+      // Every guess row as played; mixed colours show a mistake. Up to 8 rows (4 groups + 4 mistakes), smaller cells past 4.
+      const played: Array<Array<ConnectionsColour | null>> = (d.rows ?? d.solveOrder.map((c) => [c, c, c, c] as ConnectionsColour[])).slice(0, 8);
+      const rows: Array<Array<ConnectionsColour | null>> = played.length ? played : Array.from({ length: 4 }, () => [null, null, null, null]);
+      while (rows.length < 4) rows.push([null, null, null, null]);
+      const small = rows.length > 4;
       return wrap(
         <Frame style={{ width: "auto" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            {rows.map((c, y) => (
-              <div key={y} style={{ display: "flex", gap: 4 }}>
-                {[0, 1, 2, 3].map((x) => (
+          <div style={{ display: "flex", flexDirection: "column", gap: small ? 3 : 4 }}>
+            {rows.map((r, y) => (
+              <div key={y} style={{ display: "flex", gap: small ? 3 : 4 }}>
+                {r.map((c, x) => (
                   <span
                     key={x}
-                   
                     style={{
-                      width: 32,
-                      height: 14,
+                      width: small ? 30 : 32,
+                      height: small ? 10 : 14,
                       borderRadius: 7,
                       background: c ? CONN[c] : "transparent",
                       border: c ? `1.5px solid ${INK}` : `1.5px dashed ${MID}`,
+                      boxSizing: "border-box",
                     }}
                   />
                 ))}
@@ -181,32 +191,58 @@ export function ResultGraphic({ module, className }: ResultGraphicProps) {
     case "strands":
       return wrap(<Dots items={d.dots.map((t) => (t === "word" ? "fill" : t === "spangram" ? "gold" : "ring"))} />);
     case "catfishing":
-      return wrap(<Dots items={Array.from({ length: d.of }, (_, i) => (i < d.correct ? "fill" : "ring"))} size={16} />);
+      // One row, questions in the order they were asked.
+      return wrap(<Dots oneRow size={14} items={Array.from({ length: d.of }, (_, i) => ((d.results ? d.results[i] : i < d.correct) ? "fill" : "ring"))} />);
     case "flagments":
       return wrap(<Chips items={[...(d.solved ? [] : ["Not solved"]), plural(d.peeks, "peek")]} />);
-    case "flagcognito":
-      return d.taps.length
-        ? wrap(<Columns values={d.taps.map((t) => Math.max(1, 6 - t))} max={6} fmt={() => ""} sub={(i) => plural(d.taps[i], "tap")} />)
-        : wrap(<Chips items={["Flagcognito"]} />);
-    case "huedle":
-      return wrap(<Chips items={[plural(d.moves, "move")]} />);
-    case "openEnded":
-      return wrap(<Chips items={[d.isBest ? "Day best" : `Best ${d.dayBest.toLocaleString("en-US")} ${d.unit}`]} />);
-    case "poople":
+    case "flagcognito": {
+      // One column per flag: height = fewer taps; a flag that was not found is a dashed stub with a cross.
+      const flags = d.flags?.length ? d.flags : d.taps.map((t) => ({ taps: t }));
+      if (!flags.length) return null;
       return wrap(
-        <Frame>
-          <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-            {d.top3.map((t, i) => (
-              <span key={i} style={{ fontSize: 12, fontWeight: 700, color: INK }}>
-                {i + 1}. {t.name} {t.value}
-              </span>
-            ))}
-          </div>
-        </Frame>
+        <Columns
+          values={flags.map((f) => (f.taps === null ? null : Math.max(1, 9 - f.taps)))}
+          max={8}
+          fmt={() => ""}
+          sub={(i) => (flags[i].taps === null ? "not found" : plural(flags[i].taps as number, "tap"))}
+        />
       );
+    }
+    case "huedle": {
+      // Star score and time (the moves are the big number on the card).
+      const items = [
+        ...(d.starScore ? [`${d.starScore.toLocaleString("en-US")} / ${(d.maxScore ?? 1000).toLocaleString("en-US")}`] : []),
+        ...(d.time ? [d.time] : []),
+      ];
+      return items.length ? wrap(<Chips items={items} />) : null;
+    }
+    case "openEnded":
+      // The card's score bar compares with the day's best.
+      return null;
+    case "poople": {
+      const grid = d.grid ?? [];
+      if (grid.length && grid.length <= 8) return wrap(<Tiles rows={grid} minCols={4} cell={grid.length > 6 ? 14 : 16} />);
+      if (d.par && d.guesses) {
+        const over = d.guesses - d.par;
+        return wrap(
+          <Frame>
+            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <span style={{ display: "block", height: 8, borderRadius: 99, background: FAINT, overflow: "hidden" }}>
+                <span style={{ display: "block", height: "100%", width: `${Math.min(1, d.par / d.guesses) * 100}%`, background: INK, borderRadius: 99 }} />
+              </span>
+              <span style={{ fontSize: 11, fontWeight: 700, color: INK }}>
+                {over > 0 ? `${over} over par ${d.par}` : over === 0 ? `Par ${d.par}` : `${-over} under par ${d.par}`}
+              </span>
+            </div>
+          </Frame>
+        );
+      }
+      return null;
+    }
     case "composite":
       return wrap(<Chips items={d.parts.map((p) => `${p.label} ${p.value.toLocaleString("en-US")}`)} />);
     default:
-      return wrap(<Chips items={[module.short]} />);
+      // Nothing to draw: never fall back to the game name (the card already says it).
+      return null;
   }
 }

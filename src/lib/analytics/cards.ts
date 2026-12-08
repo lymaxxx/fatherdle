@@ -56,16 +56,55 @@ export type ResultModuleData =
   | { kind: "wordle"; rows: string[]; solved: boolean; guesses: number | null }
   | { kind: "attempts"; guesses: number | null; solved: boolean; max: number }
   | { kind: "maptap"; rounds: number[]; total: number }
-  | { kind: "rounds"; rounds: number[]; roundMax: number; total: number; maxTotal: number }
-  | { kind: "yearsOff"; yearsOff: number[]; total: number; maxTotal: number; avgYearsOff: number | null }
-  | { kind: "connections"; solveOrder: ConnectionsColour[]; mistakes: number; groups: number; purpleFirst: boolean }
+  | {
+      kind: "rounds";
+      rounds: number[];
+      roundMax: number;
+      total: number;
+      maxTotal: number;
+      /** Older shares carry no per-round points: rounds estimated from the coloured bars (cells x 500). */
+      estimatedRounds?: number[];
+    }
+  | {
+      kind: "yearsOff";
+      yearsOff: number[];
+      total: number;
+      maxTotal: number;
+      avgYearsOff: number | null;
+      /** Rounds read from the share text when the result was saved without round metadata. */
+      rawYearsOff?: number[];
+    }
+  | {
+      kind: "connections";
+      solveOrder: ConnectionsColour[];
+      /** Every guess row of the share, solved or not (mixed colours = a mistake). */
+      rows?: ConnectionsColour[][];
+      mistakes: number;
+      groups: number;
+      purpleFirst: boolean;
+    }
   | { kind: "strands"; dots: Array<"word" | "spangram" | "hint">; hints: number; spangramAt: number | null }
-  | { kind: "catfishing"; correct: number; of: number }
+  | { kind: "catfishing"; correct: number; of: number; /** Per question in order: true = right. */ results?: boolean[] }
   | { kind: "flagments"; points: number; peeks: number; solved: boolean }
-  | { kind: "flagcognito"; points: number; outOf: number; taps: number[] }
-  | { kind: "huedle"; moves: number; par: number | null }
+  | {
+      kind: "flagcognito";
+      points: number;
+      outOf: number;
+      taps: number[];
+      /** Every flag of the share in order; taps null = not found. */
+      flags?: Array<{ taps: number | null }>;
+    }
+  | { kind: "huedle"; moves: number; par: number | null; starScore?: number | null; maxScore?: number | null; time?: string | null }
   | { kind: "openEnded"; value: number; unit: string; dayBest: number; place: number; isBest: boolean }
-  | { kind: "poople"; guesses: number; par: number | null; place: number; top3: Array<{ name: string; value: string }> }
+  | {
+      kind: "poople";
+      guesses: number;
+      par: number | null;
+      place: number;
+      top3: Array<{ name: string; value: string }>;
+      /** The player's own grid, one string per guess: "x" empty cell, "g" filled cell. */
+      grid?: string[];
+    }
   | { kind: "composite"; points: number; parts: Array<{ label: string; value: number }> }
   | { kind: "plain" };
 
@@ -607,6 +646,43 @@ function connectionsRows(raw: string): ConnectionsColour[][] {
     .map((l) => Array.from(l).map((c) => map[c]));
 }
 
+/** GeoGuessr bar rows (10 cells, a coloured cell is worth 500 points) when the share has no per-round points. */
+function geoguessrBarRounds(raw: string): number[] {
+  const out: number[] = [];
+  for (const l of lines(raw)) {
+    const cells = Array.from(l).slice(0, 10);
+    if (cells.length < 10 || !cells.every((c) => /[🟨🟩🟦🟪🟧🟥⬛⬜]/u.test(c))) continue;
+    out.push(cells.filter((c) => c !== "⬛" && c !== "⬜").length * 500);
+  }
+  return out.slice(0, 5);
+}
+
+/** Whenography rounds from the share text ("19 yrs off", "spot on") for results saved without round metadata. */
+function whenographyRawYears(raw: string): number[] {
+  const out: number[] = [];
+  const re = /(\d+)\s*yrs?\s*off|spot on/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(raw))) out.push(m[1] ? Number(m[1]) : 0);
+  return out;
+}
+
+/** Flagcognito flags in order from the share text: "Oman: 3 taps" or "Algeria: not found, 779 km off". */
+function flagcognitoRawFlags(raw: string): Array<{ taps: number | null }> {
+  const out: Array<{ taps: number | null }> = [];
+  for (const l of lines(raw)) {
+    const m = /:\s*(?:(\d+)\s*taps?|not found)/i.exec(l);
+    if (m) out.push({ taps: m[1] ? Number(m[1]) : null });
+  }
+  return out;
+}
+
+/** Poople grid rows (4 cells per guess): "g" = brown (filled), "x" = white. */
+function poopleRawGrid(raw: string): string[] {
+  return lines(raw)
+    .filter((l) => /^[⬜🟫⬛🟨🟩]{3,6}$/u.test(l))
+    .map((l) => Array.from(l).map((c) => (c === "⬜" || c === "⬛" ? "x" : "g")).join(""));
+}
+
 /**
  * The module (graphic data + label + tag) for one result. Pure: needs only the player's earlier results per game
  * (`byPlayerGame`, keyed `playerId|gameSlug`, for the "NEW BEST" tag) and the day's standing for open-ended games.
@@ -654,7 +730,15 @@ function moduleFor(ctx: Pick<Ctx, "byPlayerGame">, standing: DailyGameStanding, 
         const rounds = Array.isArray(meta.rounds)
           ? (meta.rounds as Array<{ points?: unknown }>).map((r) => asNum(r.points) ?? 0)
           : [];
-        data = { kind: "rounds", rounds, roundMax: 5000, total: sub.primaryValue, maxTotal: 25000 };
+        const estimated = rounds.length ? [] : geoguessrBarRounds(sub.rawText);
+        data = {
+          kind: "rounds",
+          rounds,
+          roundMax: 5000,
+          total: sub.primaryValue,
+          maxTotal: 25000,
+          ...(estimated.length ? { estimatedRounds: estimated } : {}),
+        };
         key = `${num(sub.primaryValue)} / 25K`;
         break;
       }
@@ -662,6 +746,7 @@ function moduleFor(ctx: Pick<Ctx, "byPlayerGame">, standing: DailyGameStanding, 
         const rounds = Array.isArray(meta.rounds)
           ? (meta.rounds as Array<{ yearsOff?: unknown }>).map((r) => asNum(r.yearsOff) ?? 0)
           : [];
+        const rawYears = rounds.length ? [] : whenographyRawYears(sub.rawText);
         const maxTotal = asNum(meta.outOf) ?? 5000;
         data = {
           kind: "yearsOff",
@@ -669,6 +754,7 @@ function moduleFor(ctx: Pick<Ctx, "byPlayerGame">, standing: DailyGameStanding, 
           total: sub.primaryValue,
           maxTotal,
           avgYearsOff: rounds.length ? Math.round(rounds.reduce((a, b) => a + b, 0) / rounds.length) : null,
+          ...(rawYears.length ? { rawYearsOff: rawYears } : {}),
         };
         key = `${num(sub.primaryValue)} / ${Math.round(maxTotal / 1000)}K`;
         break;
@@ -678,7 +764,7 @@ function moduleFor(ctx: Pick<Ctx, "byPlayerGame">, standing: DailyGameStanding, 
         const solveOrder = rows.filter((r) => new Set(r).size === 1).map((r) => r[0]);
         const mistakes = asNum(meta.mistakes) ?? rows.length - solveOrder.length;
         const purpleFirst = solveOrder[0] === "purple";
-        data = { kind: "connections", solveOrder, mistakes, groups: solveOrder.length, purpleFirst };
+        data = { kind: "connections", solveOrder, rows, mistakes, groups: solveOrder.length, purpleFirst };
         key = sub.failed ? "FAILED" : plural(mistakes, "MISTAKE");
         if (!sub.failed && purpleFirst) tag = "PURPLE FIRST";
         break;
@@ -694,7 +780,11 @@ function moduleFor(ctx: Pick<Ctx, "byPlayerGame">, standing: DailyGameStanding, 
         break;
       }
       case "catfishing":
-        data = { kind: "catfishing", correct: sub.primaryValue, of: asNum(meta.maxScore) ?? 10 };
+        const of = asNum(meta.maxScore) ?? 10;
+        const qr = Array.isArray(meta.questionResults) ? (meta.questionResults as unknown[]) : [];
+        // questionResults: 0 = right (cat), 1 = wrong (fish)
+        const results = qr.length === of ? qr.map((v) => v === 0) : undefined;
+        data = { kind: "catfishing", correct: sub.primaryValue, of, ...(results ? { results } : {}) };
         key = `${sub.primaryValue}/${asNum(meta.maxScore) ?? 10}`;
         break;
       case "flagments": {
@@ -708,12 +798,26 @@ function moduleFor(ctx: Pick<Ctx, "byPlayerGame">, standing: DailyGameStanding, 
         const taps = Array.isArray(meta.flags)
           ? (meta.flags as Array<{ taps?: unknown }>).map((f) => asNum(f.taps) ?? 0)
           : [];
-        data = { kind: "flagcognito", points: sub.primaryValue, outOf: asNum(meta.outOf) ?? 3000, taps };
+        const flags = flagcognitoRawFlags(sub.rawText);
+        data = {
+          kind: "flagcognito",
+          points: sub.primaryValue,
+          outOf: asNum(meta.outOf) ?? 3000,
+          taps,
+          ...(flags.length ? { flags } : {}),
+        };
         key = num(sub.primaryValue);
         break;
       }
       case "huedle":
-        data = { kind: "huedle", moves: sub.primaryValue, par: null };
+        data = {
+          kind: "huedle",
+          moves: sub.primaryValue,
+          par: null,
+          starScore: asNum(meta.starScore),
+          maxScore: asNum(meta.maxScore),
+          time: typeof meta.timeFormatted === "string" ? meta.timeFormatted : null,
+        };
         key = `${sub.primaryValue} MOVES`;
         break;
       case "krillion":
@@ -737,6 +841,7 @@ function moduleFor(ctx: Pick<Ctx, "byPlayerGame">, standing: DailyGameStanding, 
           par: asNum(meta.par),
           place,
           top3: standing.rankings.slice(0, 3).map((r) => ({ name: r.playerName, value: r.displayResult })),
+          grid: poopleRawGrid(sub.rawText),
         };
         key = `#${place}`;
         break;

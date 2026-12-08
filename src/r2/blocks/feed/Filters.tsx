@@ -72,7 +72,16 @@ function useClose(open: boolean, close: () => void) {
   return ref;
 }
 
-const shortName = (n: string) => (n.length > 9 ? `${n.slice(0, 4)}.` : n);
+/** Phone pill labels: unambiguous short names for the long ones. */
+const SHORT: Record<string, string> = {
+  connections: "Conn.",
+  flagcognito: "Flagco",
+  wordishingrilliontapdle: "Wordish",
+  whenography: "When.",
+  catfishing: "Catfish",
+  flagments: "Flagm.",
+};
+const shortName = (slug: string, n: string) => SHORT[slug] ?? (n.length > 9 ? `${n.slice(0, 5)}.` : n);
 
 /** All games, the day's top games, "+N" for the rest, and an Everyone dropdown. */
 export function FeedFilters({ feed, value, onChange }: { feed: R2Feed; value: FeedFilter; onChange: (f: FeedFilter) => void }) {
@@ -94,7 +103,7 @@ export function FeedFilters({ feed, value, onChange }: { feed: R2Feed; value: Fe
       {(picked ? [...top.slice(0, TOP - 1), picked] : top).map((g) => (
         <FilterPill key={g.slug} active={value.game === g.slug} onClick={() => onChange({ ...value, game: value.game === g.slug ? null : g.slug })}>
           <span className="max-md:hidden">{g.name}</span>
-          <span className="md:hidden">{shortName(g.name)}</span>
+          <span className="md:hidden">{shortName(g.slug, g.name)}</span>
         </FilterPill>
       ))}
       {rest.length > (picked ? 1 : 0) ? (

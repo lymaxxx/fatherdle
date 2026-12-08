@@ -8,16 +8,21 @@ import type { R2FeedDay } from "@/lib/analytics/r2/types";
 const MORE = 14;
 const FIRST = 7;
 
+/** Leader dot: the leader's colour, split between everyone level when tied, dashed when nobody scored. */
 function Dot({ day, size }: { day: R2FeedDay; size: number }) {
+  const tied = day.tied && day.tied.length > 1 ? day.tied : null;
+  const split = tied ? `conic-gradient(${tied.map((p, i) => `${p.color} ${(i / tied.length) * 100}% ${((i + 1) / tied.length) * 100}%`).join(", ")})` : null;
   return (
     <span
-      title={day.leader ? `${day.leader.name} led` : "No leader"}
+      // A ring in light mode keeps pale colours (lime, cream) visible on the cream surface.
+      className={day.leader ? "r2-feed-dot" : undefined}
+      title={tied ? `${tied.map((p) => p.name).join(" and ")} level` : day.leader ? `${day.leader.name} led` : "No leader"}
       style={{
         width: size,
         height: size,
         borderRadius: 99,
         flex: "none",
-        background: day.leader ? day.leader.color : "transparent",
+        background: split ?? (day.leader ? day.leader.color : "transparent"),
         border: day.leader ? "none" : "1.5px dashed var(--r2-muted)",
       }}
     />

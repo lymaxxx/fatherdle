@@ -57,6 +57,34 @@ export async function GET(req: NextRequest) {
       isGameEnabled(settings, s.gameSlug, s.leagueDate)
     );
 
+    // v2 feed view: the page reads only r2.feed, the shell reads players, today and the room. Skip the (large) v1 payload.
+    if (searchParams.get("v") === "2" && searchParams.get("view") === "feed") {
+      return NextResponse.json({
+        r2: {
+          feed: buildR2({
+            todayDate,
+            players,
+            submissions: allSubmissions,
+            period: resolveDatePeriod("week", todayDate),
+            scope,
+            activeGames: todayGameList,
+            meId: players.find((p) => p.id === searchParams.get("me"))?.id,
+            view: "feed",
+            feed: { date: searchParams.get("feedDate") || undefined },
+            room: { name: settings.name, code: settings.code },
+          }).feed,
+        },
+        todayDate,
+        room: {
+          name: settings.name,
+          code: settings.code,
+          disabledGames: settings.disabledGames,
+          activeGames: todayGameList,
+        },
+        players,
+      });
+    }
+
     const earliestDate =
       allSubmissions.length > 0 ? allSubmissions[0].leagueDate : todayDate;
 
@@ -182,9 +210,7 @@ export async function GET(req: NextRequest) {
 
     const feedLimit = Math.min(200, Math.max(10, Number(searchParams.get("feedLimit")) || 20));
     const feedDate = searchParams.get("feedDate") || "";
-    // The v2 feed view builds its own day (r2.feed): keep the v1 feed small there.
-    const v2Feed = searchParams.get("v") === "2" && searchParams.get("view") === "feed";
-    const feedByDate = /^\d{4}-\d{2}-\d{2}$/.test(feedDate) && !v2Feed;
+    const feedByDate = /^\d{4}-\d{2}-\d{2}$/.test(feedDate);
     const feed = {
       ...buildFeed(
         todayDate,
@@ -215,7 +241,6 @@ export async function GET(req: NextRequest) {
               view: searchParams.get("view") || undefined,
               todayStandings,
               todayGames,
-              feed: searchParams.get("view") === "feed" ? { date: feedDate || undefined } : undefined,
               room: { name: settings.name, code: settings.code },
               leagues,
               gameSlug: validGameSlug,

@@ -73,3 +73,12 @@ Rows sharing a scale share the prop. Day dots show on desktop big rows only.
 - League (`/test`) and Week overview (`/test/league/2026-W46`) read `r2.league` / `r2.week` from `/api/league?v=2&me=<playerId>[&week=<id>]`. Week ids are ISO and year-safe (`src/lib/analytics/r2/weekid.ts`; Monday dates also accepted).
 - `useLeague` is an external store: `invalidateLeague()` marks entries stale and mounted hooks refetch. The shell reads `useRoomSnapshot()` so it never double-fetches.
 - `max-md:hidden` / `md:hidden` win over inline `display` (global `!important` rule in tokens.css).
+
+### Feed (`/test/feed`)
+
+- `view=feed` is a lean view: the route returns only `{ r2: { feed }, todayDate, room, players }` (the shell reads `players`, `room.name/activeGames`, `todayDate`). Later views (stats, game, player) should do the same instead of building the whole v1 payload.
+- Result graphics (`src/r2/ui/result`) come from `resultModuleFor` (`src/lib/analytics/cards.ts`); extra fields (`rows`, `estimatedRounds`, `rawYearsOff`, `flags`, `grid`, `results`) are additive so the share cards are unchanged. Games with no usable data draw no graphic (never the game name). Open-ended games use `ScoreBar` against the day's best.
+- Panel colours live in `src/lib/analytics/r2/colors.ts` (`panelColorOf`), shared by later steps.
+- Popovers inside animated cards: the card lifts itself (`position: relative; z-index: 50`) while its menu is open, and the menu opens upwards when it would run off the viewport.
+- Between 768 and 1179px the right column (mini standings, paste nudge) is hidden; the leader card above the results carries the summary.
+- Intentionally dropped from v1: the admin override and "reassign result". Players can delete their own results (here, or here and in their other rooms).
