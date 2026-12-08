@@ -1,14 +1,15 @@
 "use client";
 
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import { Lock } from "lucide-react";
 import { Skeleton } from "@/r2/ui/Skeleton";
 import { ErrorState } from "@/r2/ui/ErrorState";
 import { EmptyState } from "@/r2/ui/EmptyState";
 import { useLeague } from "@/r2/hooks/useLeague";
 import { useShellData } from "@/r2/hooks/useShellData";
-import { ShareButton } from "@/r2/blocks/ShareButton";
-import type { GameSlug } from "@/lib/types";
+import { ShareModal } from "@/r2/overlays/ShareModal";
+import { addDays } from "@/lib/analytics/dates";
+import type { DatePeriod, GameSlug } from "@/lib/types";
 import { GameRail, GameStrip } from "@/r2/blocks/game/Rail";
 import { GameHero, OffBanner } from "@/r2/blocks/game/Hero";
 import { TodayBlock } from "@/r2/blocks/game/Today";
@@ -31,6 +32,9 @@ function LowBox({ text }: { text: string }) {
 
 function Body({ game, today, loading, meId }: { game: R2GamePage; today: string; loading: boolean; meId: string }) {
   // Records sit beside today and the averages when there is no history strip to pair them with.
+  const [shareOpen, setShareOpen] = useState(false);
+  // The lean game view carries no period: share the last 7 days ending today.
+  const period: DatePeriod = { preset: "week", startDate: addDays(today, -6), endDate: today, label: "Last 7 days", prevStartDate: null, prevEndDate: null, prevLabel: null };
   const recordsUp = !game.history && !!game.records;
   const firstRow = !!game.today || !!game.average || recordsUp;
   const rest = (
@@ -55,7 +59,7 @@ function Body({ game, today, loading, meId }: { game: R2GamePage; today: string;
   return (
     <div className="r2-game-main" data-testid="r2-game" data-game={game.slug} data-state={game.state} style={{ opacity: loading ? 0.6 : 1, transition: "opacity var(--r2-t-base) var(--r2-ease-out)" }}>
       {game.banner ? <OffBanner title={game.banner.title} sub={game.banner.sub} /> : null}
-      <GameHero game={game} />
+      <GameHero game={game} onShare={today ? () => setShareOpen(true) : undefined} />
       {game.state === "low" ? (
         <>
           {game.today ? (
@@ -73,7 +77,7 @@ function Body({ game, today, loading, meId }: { game: R2GamePage; today: string;
       ) : (
         rest
       )}
-      <ShareButton mode="game" playerId={meId} gameSlug={game.slug as GameSlug} todayDate={today} />
+      <ShareModal isOpen={shareOpen} onClose={() => setShareOpen(false)} mode="game" playerId={meId} gameSlug={game.slug as GameSlug} period={period} />
     </div>
   );
 }

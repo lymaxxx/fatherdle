@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { Share2 } from "lucide-react";
 import { Card } from "@/r2/ui/Card";
 import { PlayerCircle } from "@/r2/ui/PlayerCircle";
 import { PlaceStrip } from "@/r2/ui/PlaceStrip";
@@ -25,7 +26,7 @@ function StreakSticker({ days, size, corner, color, overhang, top }: { days: num
 }
 
 /** Hero in the player's colour: avatar, auto-fit name, strengths, last 14 days, this week's finish, streak sticker. */
-export function PlayerHeroBlock({ hero, state }: { hero: R2PlayerHero; state: "ok" | "new" }) {
+export function PlayerHeroBlock({ hero, state, onShare }: { hero: R2PlayerHero; state: "ok" | "new"; onShare?: () => void }) {
   const color = pcolor(hero.player);
   const streak = state === "ok" && hero.streak >= STREAK_MIN ? hero.streak : 0;
   const isNew = state === "new";
@@ -38,6 +39,11 @@ export function PlayerHeroBlock({ hero, state }: { hero: R2PlayerHero; state: "o
         <div className={streak ? "area-head r2-pl-streak" : "area-head"}>
           <PlayerCircle initials={hero.player.initials} color={color} size="var(--r2-pl-av)" ringGap={color} title={hero.player.name} />
           <FitTitle name={hero.player.name} short={hero.player.name} upper={false} />
+          {onShare ? (
+            <button type="button" onClick={onShare} aria-label="Share player card" data-testid="r2-share-button" style={{ flex: "none", width: 44, height: 44, borderRadius: 99, border: 0, background: "var(--r2-ink)", color: "var(--r2-lime)", display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0 }}>
+              <Share2 size={18} aria-hidden />
+            </button>
+          ) : null}
         </div>
         {isNew ? (
           hero.week.place ? (

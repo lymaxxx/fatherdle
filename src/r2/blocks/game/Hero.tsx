@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Ban } from "lucide-react";
+import { ArrowUpRight, Ban, Play, Share2 } from "lucide-react";
+import { GAMES } from "@/lib/constants";
 import { Card } from "@/r2/ui/Card";
 import { GameIcon } from "@/r2/ui/GameIcon";
 import type { R2GamePage, R2GameRing } from "@/lib/analytics/r2/game-types";
@@ -150,8 +151,11 @@ export function OffBanner({ title, sub }: { title: string; sub: string }) {
  * Hero block in the game colour: icon + Anton name (fit to width), the sentence, today's status chip and the
  * win-share ring inside the block on the right (phone: next to the status).
  */
-export function GameHero({ game }: { game: R2GamePage }) {
+export function GameHero({ game, onShare }: { game: R2GamePage; onShare?: () => void }) {
   const off = game.state === "off";
+  const url = (GAMES as Record<string, { url?: string }>)[game.slug]?.url;
+  const pill: React.CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none", borderRadius: 99, background: "var(--r2-ink)", color: "var(--r2-lime)", fontFamily: "var(--r2-font-body)", fontWeight: 700, whiteSpace: "nowrap", textDecoration: "none", lineHeight: 1 };
+  const playLabel = game.name.length > 14 ? "" : ` ${game.name}`;
   const hasRing = !!game.hero.ring;
   return (
     <Card
@@ -169,6 +173,16 @@ export function GameHero({ game }: { game: R2GamePage }) {
             <GameIcon slug={game.slug} size={52} />
           </span>
           <FitTitle name={game.name} short={game.short} color={off ? "var(--r2-muted)" : undefined} />
+          {url && !off ? (
+            <>
+              <a href={url} target="_blank" rel="noreferrer" data-testid="r2-play" className="md:hidden" style={{ ...pill, gap: 6, height: 44, padding: "0 16px", fontSize: 14 }}>
+                <Play size={14} aria-hidden fill="currentColor" /> Play
+              </a>
+              <a href={url} target="_blank" rel="noreferrer" data-testid="r2-play-desktop" className="max-md:hidden" style={{ ...pill, gap: 10, height: 48, padding: "0 24px", fontSize: 15 }}>
+                <Play size={16} aria-hidden fill="currentColor" /> Play{playLabel} <ArrowUpRight size={16} aria-hidden />
+              </a>
+            </>
+          ) : null}
         </div>
         <p className="area-sentence" style={{ margin: 0, fontSize: "var(--r2-game-sentence)", fontWeight: 700, lineHeight: 1.2 }}>
           {game.hero.sentence}
@@ -176,6 +190,11 @@ export function GameHero({ game }: { game: R2GamePage }) {
         <div className="area-status" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
           <StatusChip status={game.hero.status} />
           <span style={{ fontSize: 13, fontWeight: 600, color: off ? "var(--r2-muted)" : "var(--r2-ink)" }}>{game.hero.meta}</span>
+          {onShare && !off ? (
+            <button type="button" onClick={onShare} aria-label="Share game card" data-testid="r2-share-button" style={{ ...pill, marginLeft: "auto", gap: 6, height: 44, padding: "0 16px", fontSize: 13, border: 0, cursor: "pointer" }}>
+              <Share2 size={14} aria-hidden /> Share
+            </button>
+          ) : null}
         </div>
         {hasRing ? (
           <div className="area-ring" style={{ justifySelf: "start", display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>

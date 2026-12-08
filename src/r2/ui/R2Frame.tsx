@@ -13,10 +13,8 @@ import { Dock } from "./Dock";
 import { activeNav } from "./nav";
 import { useShellData } from "@/r2/hooks/useShellData";
 import { invalidateLeague } from "@/r2/hooks/useLeague";
-import { WrappedForce, wrappedCountdown, wrappedForceFromSearch, wrappedVisibility } from "@/r2/wrapped";
+import { useWrapped } from "@/r2/hooks/useWrapped";
 import type { WrappedPillState } from "./WrappedPill";
-
-const SEEN_KEY = "puzzleague.wrappedSeen";
 
 /**
  * The /test app frame: header (desktop), phone bar + dock (phone), content column, and the overlays the
@@ -31,31 +29,12 @@ export function R2Frame({ children }: { children: React.ReactNode }) {
   const [pickDismissed, setPickDismissed] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
-  const [force, setForce] = useState<WrappedForce>(null);
-  const [seen, setSeen] = useState(false);
 
-  useEffect(() => {
-    setForce(wrappedForceFromSearch(window.location.search));
-    try {
-      setSeen(window.localStorage.getItem(SEEN_KEY) === "1");
-    } catch {
-      /* ignore */
-    }
-  }, [pathname]);
-
-  const onWrapped = pathname.startsWith("/test/wrapped");
-  useEffect(() => {
-    if (!onWrapped) return;
-    try {
-      window.localStorage.setItem(SEEN_KEY, "1");
-    } catch {
-      /* ignore */
-    }
-  }, [onWrapped]);
-
-  const vis = wrappedVisibility(shell.todayDate, force);
+  const w = useWrapped(shell.todayDate);
+  const { onWrapped, seen, force } = w;
+  const vis = w.visibility;
   let wrapped: { state: WrappedPillState; countdown?: string } | undefined;
-  if (vis === "locked") wrapped = { state: "locked", countdown: wrappedCountdown(shell.todayDate) };
+  if (vis === "locked") wrapped = { state: "locked", countdown: w.countdown };
   else if (vis === "open") wrapped = { state: onWrapped ? "active" : seen && !force ? "seen" : "open" };
 
   const active = activeNav(pathname);
@@ -100,7 +79,7 @@ export function R2Frame({ children }: { children: React.ReactNode }) {
         onPaste={openPaste}
       />
       <PhoneBar roomName={shell.roomName} meInitial={meInitial} meColor={shell.meColor} meName={shell.me?.name} onRoomClick={(el) => { setAnchor(el); setSwitcherOpen(true); }} />
-      <main style={{ maxWidth: 1440, margin: "0 auto", padding: "var(--r2-section-gap) var(--r2-margin) 120px" }}>{children}</main>
+      <main style={{ maxWidth: 1440, margin: "0 auto", padding: "var(--r2-section-gap) var(--r2-margin) var(--r2-page-bottom, 120px)" }}>{children}</main>
       <Dock active={active} firstGame={shell.firstGame} meId={meId} onPaste={openPaste} />
 
       <RoomSwitcher

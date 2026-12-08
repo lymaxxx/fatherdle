@@ -60,8 +60,12 @@
   -webkit-font-smoothing: antialiased;
 }
 
+[data-r2] { --r2-dock-h: 67px; --r2-page-bottom: 120px; }
+
 @media (max-width: 767px) {
   [data-r2] {
+    /* Clear the dock bar, the paste FAB (56 + 12 gap) and some air. */
+    --r2-page-bottom: calc(var(--r2-dock-h) + env(safe-area-inset-bottom, 0px) + 12px + 56px + 24px);
     --r2-margin: 20px;
     --r2-section-gap: 32px;
     --r2-fs-display: 56px;
