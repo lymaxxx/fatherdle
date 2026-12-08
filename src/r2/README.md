@@ -68,7 +68,9 @@ Rows sharing a scale share the prop. Day dots show on desktop big rows only.
 ## Notes
 
 - `R2RoomShell` is a twin of `src/components/RoomShell.tsx` (same storage keys, events and APIs) that renders `children`, so v1 stays untouched.
-- The header still opens v1's `RoomSwitcher` and `PasteResultModal` (restyled in step 7).
+- Overlays and room flows live in `src/r2/overlays/` (step 7): `Modal` (centred card on desktop, bottom sheet on phone; focus trap, Esc, backdrop, scroll lock; `useDialogBehavior` is reusable), `PasteModal`, `ShareModal`, `RoomSwitcher` (sheet on phone, popover hanging from the header room chip on desktop), `RoomGate` (`R2RoomGate` join/create/ready, `R2RoomNotFound`, `R2PickPlayer`). Admin is `src/r2/pages/Admin.tsx` (`/test/admin`). Button/field classes `r2-btn`, `r2-field`, `r2-label` are in tokens.css.
+- The logic is shared with v1 through hooks in `src/lib/client`: `usePasteResult` + `paste.ts`, `useShareCard` (+ `cardQuery`, `exportCard`), `useRoomGate` + `gate.ts`, `useAdmin` + `admin.ts`. Change behaviour there, not in the two skins. Tests: `src/lib/__tests__/client-flows.test.ts`.
+- Pick-player (`rooms.pendingPick`, or the admin removed your player) is drawn by `R2Frame`.
 
 - League (`/test`) and Week overview (`/test/league/2026-W46`) read `r2.league` / `r2.week` from `/api/league?v=2&me=<playerId>[&week=<id>]`. Week ids are ISO and year-safe (`src/lib/analytics/r2/weekid.ts`; Monday dates also accepted).
 - `useLeague` is an external store: `invalidateLeague()` marks entries stale and mounted hooks refetch. The shell reads `useRoomSnapshot()` so it never double-fetches.

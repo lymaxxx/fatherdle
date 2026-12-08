@@ -7,25 +7,15 @@ import { GameIcon } from "@/components/ui";
 import {
   Membership,
   ROOM_CODE_LENGTH,
-  RoomRequestError,
-  apiFetch,
   copyText,
   inviteLink,
   isCompleteCode,
-  joinRoomRequest,
   sanitizeCodeInput,
 } from "@/lib/client/rooms";
+import { MAX_PLAYERS, MIN_PLAYERS, typeIntoCode } from "@/lib/client/gate";
+import { GateMode as Mode, GateResult, useRoomGate } from "@/lib/client/useRoomGate";
 
-export interface GateResult {
-  code: string;
-  name: string;
-}
-
-type Mode = "join" | "create";
-type Step = "name" | "games" | "done";
-
-const MAX_PLAYERS = 12;
-const MIN_PLAYERS = 2;
+export type { GateResult };
 
 /** Four big boxes for the room code: uppercases, accepts a pasted code, ignores look-alike characters. */
 export function CodeInput({
@@ -54,15 +44,10 @@ export function CodeInput({
   }, []);
 
   const typed = (i: number, raw: string) => {
-    if (raw === "") {
-      onChange(value.slice(0, i) + value.slice(i + 1));
-      return;
-    }
-    const chars = sanitizeCodeInput(raw.length > 2 ? raw : raw.slice(-1));
-    if (!chars) return; // look-alike or invalid: ignore
-    const next = sanitizeCodeInput(value.slice(0, i) + chars + value.slice(i + 1));
-    onChange(next);
-    focusBox(Math.min(i + chars.length, ROOM_CODE_LENGTH - 1));
+    const r = typeIntoCode(value, i, raw);
+    if (!r) return; // look-alike or invalid: ignore
+    onChange(r.code);
+    if (raw !== "") focusBox(r.focus);
   };
 
   return (
@@ -154,75 +139,13 @@ export function RoomGate({
   /** Present when leaving the gate is possible (the user is already in a room). */
   onClose?: () => void;
 }) {
-  const [mode, setMode] = useState<Mode>(initialMode);
-  const [code, setCode] = useState(sanitizeCodeInput(initialCode));
-  const [error, setError] = useState(initialError);
-  const [busy, setBusy] = useState(false);
-
-  // create wizard
-  const [step, setStep] = useState<Step>("name");
-  const [roomName, setRoomName] = useState("");
-  const [names, setNames] = useState<string[]>(["", "", ""]);
-  const [enabled, setEnabled] = useState<Set<string>>(() => new Set(ACTIVE_GAME_SLUGS));
-  const [created, setCreated] = useState<{ code: string; pin: string; name: string } | null>(null);
-  const [pinSaved, setPinSaved] = useState(false);
-
-  const join = async (raw: string) => {
-    const c = sanitizeCodeInput(raw);
-    if (!isCompleteCode(c)) {
-      setError("Room codes have 4 characters.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      const r = await joinRoomRequest(c);
-      onJoined({ code: r.code, name: r.name });
-    } catch (e) {
-      setError(e instanceof RoomRequestError ? e.message : "Something went wrong. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const trimmed = names.map((n) => n.trim());
-  const filled = trimmed.filter(Boolean);
-  const dupe = new Set(filled.map((n) => n.toLowerCase())).size !== filled.length;
-  const nameStepError =
-    !roomName.trim() ? "Give the room a name." : filled.length < MIN_PLAYERS ? "Add at least 2 players." : dupe ? "Player names must be different." : "";
-
-  const create = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      const disabledGames = ACTIVE_GAME_SLUGS.filter((s) => !enabled.has(s));
-      const res = await apiFetch("/api/rooms", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "create", name: roomName.trim(), players: filled, disabledGames }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || "Couldn't create the room.");
-      setCreated({ code: json.code, pin: json.pin, name: roomName.trim() });
-      setStep("done");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't create the room.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const goMode = (m: Mode) => {
-    setMode(m);
-    setError("");
-    setStep("name");
-  };
+  const {
+    mode, goMode, code, setCode, error, setError, busy, step, roomName, setRoomName, names, setNames,
+    enabled, toggleGame, created, pinSaved, setPinSaved, join, create, filled, nextFromName, back: gateBack,
+  } = useRoomGate({ initialMode, initialCode, initialError, onJoined });
 
   const back = () => {
-    setError("");
-    if (mode === "create" && step === "games") setStep("name");
-    else if (mode === "create" && step === "name") goMode("join");
-    else onClose?.();
+    if (!gateBack()) onClose?.();
   };
 
   const canGoBack = mode === "create" ? step !== "done" : Boolean(onClose);
@@ -364,13 +287,7 @@ export function RoomGate({
             <button
               type="button"
               data-testid="wizard-next"
-              onClick={() => {
-                if (nameStepError) setError(nameStepError);
-                else {
-                  setError("");
-                  setStep("games");
-                }
-              }}
+              onClick={nextFromName}
               className="btn-primary w-full h-[60px] rounded-full bg-lime text-[#121212] text-[17px] font-bold"
             >
               Next
@@ -394,14 +311,7 @@ export function RoomGate({
                     type="button"
                     data-testid={`game-${slug}`}
                     aria-pressed={on}
-                    onClick={() =>
-                      setEnabled((s) => {
-                        const n = new Set(s);
-                        if (n.has(slug)) n.delete(slug);
-                        else n.add(slug);
-                        return n;
-                      })
-                    }
+                    onClick={() => toggleGame(slug)}
                     className={`tap flex items-center gap-3 px-3 py-2.5 rounded-2xl border-[1.5px] text-left transition-colors ${
                       on ? "bg-surface border-line" : "border-line/50 opacity-55"
                     }`}

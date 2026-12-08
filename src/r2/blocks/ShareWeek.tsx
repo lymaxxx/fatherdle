@@ -1,14 +1,11 @@
 "use client";
 
 import React from "react";
-import { ShareCardModal } from "@/components/ShareCardModal";
+import { ShareModal } from "@/r2/overlays/ShareModal";
 import type { DatePeriod } from "@/lib/types";
 import type { LeagueWeek } from "@/lib/analytics/feed";
 
-/**
- * Opens v1's share-card modal for a league week (kind=league). Stopgap until the r2 share modal (step 7):
- * wrapped in the same overlay layer as the other v1 overlays so it follows the theme.
- */
+/** Opens the r2 share modal for a league week (kind=league). */
 export function ShareWeekModal({
   open,
   onClose,
@@ -24,10 +21,5 @@ export function ShareWeekModal({
   period: DatePeriod;
   playerId: string;
 }) {
-  if (!open) return null;
-  return (
-    <div className="r2-v1-overlays">
-      <ShareCardModal isOpen onClose={onClose} mode={final ? "final" : "league"} playerId={playerId} period={period} week={week as LeagueWeek} />
-    </div>
-  );
+  return <ShareModal isOpen={open} onClose={onClose} mode={final ? "final" : "league"} playerId={playerId} period={period} week={week as LeagueWeek} />;
 }

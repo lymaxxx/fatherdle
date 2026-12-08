@@ -3,9 +3,10 @@
 import React, { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useRooms } from "@/components/rooms-context";
-import { RoomSwitcher } from "@/components/RoomSwitcher";
-import { PasteResultModal } from "@/components/PasteResultModal";
-import { copyText, inviteLink } from "@/lib/client/rooms";
+import { RoomSwitcher } from "@/r2/overlays/RoomSwitcher";
+import { PasteModal } from "@/r2/overlays/PasteModal";
+import { R2PickPlayer } from "@/r2/overlays/RoomGate";
+import { copyText, inviteLink, setMembershipPlayer } from "@/lib/client/rooms";
 import { Header } from "./Header";
 import { PhoneBar } from "./PhoneBar";
 import { Dock } from "./Dock";
@@ -19,13 +20,15 @@ const SEEN_KEY = "puzzleague.wrappedSeen";
 
 /**
  * The /test app frame: header (desktop), phone bar + dock (phone), content column, and the overlays the
- * shell owns. TODO(step 7): replace RoomSwitcher / PasteResultModal with r2-skinned versions.
+ * shell owns (room switcher, paste modal, pick-player).
  */
 export function R2Frame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "/test";
   const rooms = useRooms();
   const shell = useShellData();
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [pickDismissed, setPickDismissed] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [force, setForce] = useState<WrappedForce>(null);
@@ -66,6 +69,19 @@ export function R2Frame({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("r2:paste", open);
   }, []);
 
+  // Just joined a room (or the admin removed the player this device was using): ask who you are.
+  const code = rooms?.active ?? "";
+  const membership = rooms?.memberships.find((m) => m.code === code);
+  const playersLoaded = shell.players.length > 0;
+  const stale = Boolean(membership?.playerId) && playersLoaded && !shell.players.some((p) => p.id === membership?.playerId);
+  useEffect(() => {
+    if (stale && code) setMembershipPlayer(code, "", "");
+  }, [stale, code]);
+  useEffect(() => {
+    setPickDismissed(false);
+  }, [code]);
+  const needPick = Boolean(rooms) && playersLoaded && !shell.me && (rooms?.pendingPick || stale) && !pickDismissed;
+
   // The dev kit renders its own copies of the chrome.
   if (pathname.startsWith("/test/kit")) return <>{children}</>;
 
@@ -80,17 +96,17 @@ export function R2Frame({ children }: { children: React.ReactNode }) {
         meColor={shell.meColor}
         meName={shell.me?.name}
         wrapped={wrapped}
-        onRoomClick={() => setSwitcherOpen(true)}
+        onRoomClick={(el) => { setAnchor(el); setSwitcherOpen(true); }}
         onPaste={openPaste}
       />
-      <PhoneBar roomName={shell.roomName} meInitial={meInitial} meColor={shell.meColor} meName={shell.me?.name} onRoomClick={() => setSwitcherOpen(true)} />
+      <PhoneBar roomName={shell.roomName} meInitial={meInitial} meColor={shell.meColor} meName={shell.me?.name} onRoomClick={(el) => { setAnchor(el); setSwitcherOpen(true); }} />
       <main style={{ maxWidth: 1440, margin: "0 auto", padding: "var(--r2-section-gap) var(--r2-margin) 120px" }}>{children}</main>
       <Dock active={active} firstGame={shell.firstGame} meId={meId} onPaste={openPaste} />
 
-      <div className="r2-v1-overlays">
       <RoomSwitcher
         open={switcherOpen}
         onClose={() => setSwitcherOpen(false)}
+        anchor={anchor}
         onCopyInvite={async (code) => {
           if (await copyText(inviteLink(code, undefined, "/test/"))) {
             setInviteCopied(true);
@@ -99,7 +115,7 @@ export function R2Frame({ children }: { children: React.ReactNode }) {
         }}
         copied={inviteCopied}
       />
-      <PasteResultModal
+      <PasteModal
         isOpen={pasteOpen}
         onClose={() => setPasteOpen(false)}
         players={shell.players}
@@ -112,7 +128,25 @@ export function R2Frame({ children }: { children: React.ReactNode }) {
           void shell.reload();
         }}
       />
-      </div>
+      {needPick ? (
+        <div style={{ position: "fixed", inset: 0, zIndex: 70, overflowY: "auto", background: "var(--r2-bg)" }}>
+          <R2PickPlayer
+            roomName={`${shell.roomName} · ${code}`}
+            players={shell.players.map((p) => ({ id: p.id, name: p.name, color: p.color, avatarInitials: p.avatarInitials }))}
+            onPick={(id) => {
+              const who = shell.players.find((p) => p.id === id);
+              setMembershipPlayer(code, id, who?.name ?? "");
+              rooms?.clearPendingPick();
+              invalidateLeague();
+              void shell.reload();
+            }}
+            onClose={() => {
+              rooms?.clearPendingPick();
+              setPickDismissed(true);
+            }}
+          />
+        </div>
+      ) : null}
     </>
   );
 }

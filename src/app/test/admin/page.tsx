@@ -1,5 +1,5 @@
-import { Placeholder } from "@/r2/pages/Placeholder";
+import { Admin } from "@/r2/pages/Admin";
 
 export default function AdminPage() {
-  return <Placeholder title="Admin" subline="Admin arrives in step 7." />;
+  return <Admin />;
 }

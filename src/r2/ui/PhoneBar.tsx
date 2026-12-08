@@ -13,7 +13,8 @@ export interface PhoneBarProps {
   meInitial: string;
   meColor: string;
   meName?: string;
-  onRoomClick: () => void;
+  /** Receives the chip so the desktop switcher can hang from it. */
+  onRoomClick: (chip: HTMLElement) => void;
 }
 
 /** Phone top bar (< 768px): logo left, room chip + avatar right. */
@@ -27,7 +28,7 @@ export function PhoneBar({ alwaysVisible, roomName, meInitial, meColor, meName, 
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <button
             type="button"
-            onClick={onRoomClick}
+            onClick={(e) => onRoomClick(e.currentTarget)}
             data-testid="r2-room-chip"
             aria-label="Switch room"
             style={{ height: 36, display: "inline-flex", alignItems: "center", gap: 6, padding: "0 10px 0 14px", borderRadius: 99, border: 0, background: "var(--r2-surface)", color: "var(--r2-text)", fontWeight: 600, fontSize: 14, cursor: "pointer", maxWidth: 160 }}

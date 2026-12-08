@@ -1,51 +1,11 @@
-"use client";
-
-import { apiFetch, copyText, inviteLink } from "@/lib/client/rooms";
+import { copyText, inviteLink } from "@/lib/client/rooms";
 import { ACTIVE_GAME_SLUGS, GAMES } from "@/lib/constants";
 import { GameIcon } from "@/components/ui";
-import type { GameSlug } from "@/lib/types";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import { ChatImport } from "@/components/ChatImport";
 import { addDays } from "@/lib/analytics/dates";
-
-interface AdminPlayer {
-  id: string;
-  slug: string;
-  name: string;
-  color: string;
-  avatarInitials: string;
-  joinedAt: string;
-  submissions: number;
-}
-
-const COLORS = [
-  "#E6EB5E",
-  "#FF8A3D",
-  "#E3CDBE",
-  "#6FA8DC",
-  "#8A8C45",
-  "#F2A7C3",
-  "#5CC8B0",
-  "#B79CF5",
-  "#B8794F",
-];
-
-async function call(body: Record<string, unknown>) {
-  const res = await apiFetch("/api/admin", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error || `Request failed (${res.status})`);
-  return json;
-}
-
-interface AdminRoom {
-  code: string;
-  name: string;
-  disabledGames: { slug: GameSlug; from: string }[];
-}
+import { ADMIN_COLORS as COLORS } from "@/lib/client/admin";
+import { adminCall as call, useAdmin } from "@/lib/client/useAdmin";
 
 export function AdminPanel({
   onChanged,
@@ -60,77 +20,11 @@ export function AdminPanel({
   roomCode?: string;
   isLegacyRoom?: boolean;
 }) {
-  const [room, setRoom] = useState<AdminRoom | null>(null);
-  const [roomName, setRoomName] = useState("");
+  const { room, roomName, setRoomName, authed, players, names, setNames, password, setPassword, message, setMessage, busy, setBusy, apply, reload, run, login } = useAdmin({ onChanged, onAuthChange });
   const [newPin, setNewPin] = useState("");
   const [linkCopied, setLinkCopied] = useState(false);
-  const [authed, setAuthed] = useState<boolean | null>(null);
-  const [players, setPlayers] = useState<AdminPlayer[]>([]);
-  const [password, setPassword] = useState("");
   const [newName, setNewName] = useState("");
-  const [names, setNames] = useState<Record<string, string>>({});
   const [mergeTarget, setMergeTarget] = useState<Record<string, string>>({});
-  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const apply = useCallback(
-    (json: { authed?: boolean; players?: AdminPlayer[]; room?: AdminRoom }) => {
-      if (json.authed === false) {
-        setAuthed(false);
-        onAuthChange(false);
-        return;
-      }
-      if (json.room) {
-        setRoom(json.room);
-        setRoomName(json.room.name);
-      }
-      if (json.players) {
-        setAuthed(true);
-        onAuthChange(true);
-        setPlayers(json.players);
-        setNames(Object.fromEntries(json.players.map((p) => [p.id, p.name])));
-      }
-    },
-    [onAuthChange]
-  );
-
-  useEffect(() => {
-    apiFetch("/api/admin")
-      .then((r) => r.json())
-      .then(apply)
-      .catch(() => setAuthed(false));
-  }, [apply]);
-
-  const run = async (body: Record<string, unknown>, success: string | ((j: any) => string)) => {
-    setBusy(true);
-    setMessage(null);
-    try {
-      const json = await call(body);
-      apply(json);
-      setMessage({ kind: "ok", text: typeof success === "function" ? success(json) : success });
-      onChanged();
-      return true;
-    } catch (e) {
-      setMessage({ kind: "error", text: e instanceof Error ? e.message : "Something went wrong." });
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const login = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setMessage(null);
-    try {
-      apply(await call({ action: "login", pin: password }));
-      setPassword("");
-    } catch (err) {
-      setMessage({ kind: "error", text: err instanceof Error ? err.message : "Login failed." });
-    } finally {
-      setBusy(false);
-    }
-  };
 
   if (authed === null) {
     return <div className="text-muted text-sm py-10">Loading…</div>;
@@ -391,10 +285,7 @@ export function AdminPanel({
       <ChatImport
         players={players}
         onImported={() => {
-          apiFetch("/api/admin")
-            .then((r) => r.json())
-            .then(apply)
-            .catch(() => undefined);
+          void reload();
           onChanged();
         }}
       />

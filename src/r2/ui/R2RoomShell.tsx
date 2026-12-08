@@ -20,7 +20,8 @@ import {
   setActiveRoom,
   upsertMembership,
 } from "@/lib/client/rooms";
-import { RoomGate, GateResult } from "@/components/RoomGate";
+import type { GateResult } from "@/lib/client/useRoomGate";
+import { R2RoomGate, R2RoomNotFound } from "@/r2/overlays/RoomGate";
 
 const LEGACY_GONE = "Your league is now a room — ask your admin for the code";
 
@@ -33,7 +34,7 @@ interface GateState {
 /**
  * Puzzleague v2 twin of src/components/RoomShell.tsx: identical room gating and membership logic
  * (same storage keys, events and APIs), but renders `children` instead of FatherdleApp.
- * Kept separate so v1 stays untouched. TODO(step 7): restyle the gate screens.
+ * Kept separate so v1 stays untouched. The gate, "room not found" and pick-player screens are the r2 ones.
  */
 export function R2RoomShell({ children }: { children: React.ReactNode }) {
   const [booted, setBooted] = useState(false);
@@ -177,35 +178,12 @@ export function R2RoomShell({ children }: { children: React.ReactNode }) {
   }
 
   if (missing && !gate) {
-    const name = getMembership(missing)?.roomName;
-    return (
-      <div style={{ minHeight: "100vh", background: "var(--r2-bg)", color: "var(--r2-text)", display: "flex", alignItems: "center", justifyContent: "center", padding: "0 24px" }}>
-        <div className="max-w-sm w-full text-center space-y-4" role="alert">
-          <h1 className="text-xl font-bold">Couldn&apos;t find room {missing}</h1>
-          <p className="text-sm" style={{ color: "var(--r2-muted)" }}>
-            {name ? `${name} didn't answer as expected. ` : ""}It may be a temporary problem. Retry first; remove it only if
-            you know the room is gone.
-          </p>
-          <div className="flex gap-3 justify-center">
-            <button
-              onClick={retryMissing}
-              disabled={retrying}
-              className="px-5 py-2.5 rounded-xl bg-lime text-black font-bold text-sm disabled:opacity-60"
-            >
-              {retrying ? "Retrying..." : "Retry"}
-            </button>
-            <button onClick={removeMissing} className="px-5 py-2.5 rounded-xl bg-surface2 border-[1.5px] border-line text-sm font-semibold">
-              Remove
-            </button>
-          </div>
-        </div>
-      </div>
-    );
+    return <R2RoomNotFound code={missing} name={getMembership(missing)?.roomName} retrying={retrying} onRetry={retryMissing} onRemove={removeMissing} />;
   }
 
   if (gate || !active) {
     return (
-      <RoomGate
+      <R2RoomGate
         key={`${gate?.mode}-${gate?.prefill ?? ""}`}
         memberships={memberships}
         initialMode={gate?.mode ?? "join"}

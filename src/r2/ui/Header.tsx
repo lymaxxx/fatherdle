@@ -22,7 +22,8 @@ export interface HeaderProps {
   meName?: string;
   /** Hidden when undefined (outside the Wrapped window). */
   wrapped?: { state: WrappedPillState; countdown?: string };
-  onRoomClick: () => void;
+  /** Receives the chip so the desktop switcher can hang from it. */
+  onRoomClick: (chip: HTMLElement) => void;
   /** Opens the paste modal. */
   onPaste: () => void;
 }
@@ -41,7 +42,7 @@ export function Header({ alwaysVisible, roomName, active, firstGame, meId, meIni
         </Link>
         <button
           type="button"
-          onClick={onRoomClick}
+          onClick={(e) => onRoomClick(e.currentTarget)}
           data-testid="r2-room-chip"
           aria-label="Switch room"
           style={{ height: 36, display: "inline-flex", alignItems: "center", gap: 6, padding: "0 10px 0 14px", borderRadius: 99, border: 0, background: "var(--r2-surface)", color: "var(--r2-text)", fontWeight: 600, fontSize: 14, cursor: "pointer" }}
