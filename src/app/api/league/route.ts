@@ -85,6 +85,34 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    // v2 statistics view: only r2.stats plus what the shell reads. Skips the v1 payload and the league block.
+    if (searchParams.get("v") === "2" && searchParams.get("view") === "stats") {
+      const first = allSubmissions.length > 0 ? allSubmissions[0].leagueDate : todayDate;
+      return NextResponse.json({
+        r2: {
+          stats: buildR2({
+            todayDate,
+            players,
+            submissions: allSubmissions,
+            period: resolveDatePeriod(preset, todayDate, customStart, customEnd, first),
+            scope,
+            activeGames: todayGameList,
+            meId: players.find((p) => p.id === searchParams.get("me"))?.id,
+            view: "stats",
+            room: { name: settings.name, code: settings.code },
+          }).stats,
+        },
+        todayDate,
+        room: {
+          name: settings.name,
+          code: settings.code,
+          disabledGames: settings.disabledGames,
+          activeGames: todayGameList,
+        },
+        players,
+      });
+    }
+
     const earliestDate =
       allSubmissions.length > 0 ? allSubmissions[0].leagueDate : todayDate;
 

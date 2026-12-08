@@ -1,5 +1,6 @@
-import { Placeholder } from "@/r2/pages/Placeholder";
+import { StatsPage } from "@/r2/pages/Stats";
 
-export default function StatsPage() {
-  return <Placeholder title="Statistics" subline="Statistics blocks arrive in step 4." />;
+export default async function Page({ searchParams }: { searchParams: Promise<{ period?: string; start?: string; end?: string }> }) {
+  const { period, start, end } = await searchParams;
+  return <StatsPage period={period} start={start} end={end} />;
 }

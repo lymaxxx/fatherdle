@@ -2,6 +2,7 @@ import type { R2Context, R2Payload } from "./types";
 import { buildLeague } from "./league";
 import { buildWeek } from "./week";
 import { buildFeed } from "./feed";
+import { buildStats } from "./stats";
 
 export type { R2Context, R2Payload } from "./types";
 
@@ -21,5 +22,7 @@ export function buildR2(ctx: R2Context): R2Payload {
     if (week) out.week = week;
   }
   if (ctx.feed) out.feed = buildFeed(ctx);
+  // Statistics (step 4): lean view=stats only.
+  if (ctx.view === "stats") out.stats = buildStats(ctx);
   return out;
 }
