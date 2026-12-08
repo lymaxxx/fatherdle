@@ -54,7 +54,6 @@ function queryFor(me: string, p: LeagueParams): string {
   if (p.end) q.set("end", p.end);
   if (p.player) {
     q.set("playerId", p.player);
-    q.set("player", p.player);
   }
   if (p.game) q.set("gameSlug", p.game);
   if (p.gameDate) q.set("gameDate", p.gameDate);

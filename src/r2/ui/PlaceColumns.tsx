@@ -7,6 +7,8 @@ export interface PlaceColumn {
   place: number | null;
   /** In progress: dashed outline instead of a solid fill. */
   live?: boolean;
+  /** Shared place: the number reads "=1". */
+  tied?: boolean;
 }
 
 export interface PlaceColumnsProps {
@@ -15,7 +17,16 @@ export interface PlaceColumnsProps {
   width?: number;
   /** Height of the 1st-place column (px); others scale down. */
   maxHeight?: number;
+  /** Print "1ST" instead of "1". */
+  ordinal?: boolean;
   className?: string;
+}
+
+const SUFFIX = ["ST", "ND", "RD"];
+function placeText(place: number, tied: boolean | undefined, ordinal: boolean): string {
+  const v = place % 100;
+  const suffix = v >= 11 && v <= 13 ? "TH" : SUFFIX[(place % 10) - 1] ?? "TH";
+  return `${tied ? "=" : ""}${place}${ordinal ? suffix : ""}`;
 }
 
 const FILL = ["var(--r2-place-1)", "var(--r2-place-2)", "var(--r2-place-3)", "var(--r2-place-4)"];
@@ -24,7 +35,7 @@ const FILL = ["var(--r2-place-1)", "var(--r2-place-2)", "var(--r2-place-3)", "va
  * Finish by period: rounded-top columns, taller for a better place (1st lime, 2nd cream, 3rd sand, 4th+ surface2),
  * the place number on top inside the column, a small Anton label underneath. Reused by the player page.
  */
-export function PlaceColumns({ columns, width = 36, maxHeight = 64, className }: PlaceColumnsProps) {
+export function PlaceColumns({ columns, width = 36, maxHeight = 64, ordinal = false, className }: PlaceColumnsProps) {
   const h = (p: number) => Math.round(maxHeight * [1, 0.76, 0.56, 0.38][Math.min(Math.max(p, 1), 4) - 1]);
   return (
     <div className={className} style={{ display: "flex", alignItems: "flex-end", gap: 8 }}>
@@ -42,20 +53,20 @@ export function PlaceColumns({ columns, width = 36, maxHeight = 64, className }:
                   height: h(c.place),
                   borderRadius: "10px 10px 4px 4px",
                   background: c.live ? "transparent" : FILL[Math.min(c.place, 4) - 1],
-                  // 4th+ is surface-on-surface when filled: a live column then needs a visible outline
-                  border: c.live ? `1.5px dashed ${c.place >= 4 ? "var(--r2-muted)" : FILL[Math.min(c.place, 4) - 1]}` : "none",
+                  // the live outline is always muted: the place colours vanish on a light surface
+                  border: c.live ? `1.5px dashed var(--r2-muted)` : "none",
                   color: c.live ? "var(--r2-text)" : c.place >= 4 ? "var(--r2-text)" : "var(--r2-ink)",
                   display: "flex",
                   alignItems: "flex-start",
                   justifyContent: "center",
                   paddingTop: 6,
-                  fontSize: 16,
+                  fontSize: width < 44 && (ordinal || c.tied) ? 11 : width < 36 ? Math.max(11, Math.round(width * 0.42)) : 16,
                   lineHeight: 1,
                   transformOrigin: "bottom",
                 } as React.CSSProperties
               }
             >
-              {c.place}
+              {placeText(c.place, c.tied, ordinal)}
             </span>
           )}
           <span className="r2-display" style={{ fontSize: 10, letterSpacing: "0.05em", color: "var(--r2-muted)", lineHeight: 1, whiteSpace: "nowrap" }}>

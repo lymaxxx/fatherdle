@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { GameSlug, Player, Submission } from "../types";
 import { resolveDatePeriod } from "../analytics/dates";
 import { buildR2 } from "../analytics/r2";
-import { bestGames, buildPlayer, placeLabel, runsOf, streakOf } from "../analytics/r2/player";
+import { bestGames, buildPlayer, placeLabel, runsOf, specialistOf, streakOf } from "../analytics/r2/player";
 import type { R2Context } from "../analytics/r2/types";
 
 const COLORS = ["#E6EB5E", "#FF8A3D", "#E3CDBE", "#6FA8DC", "#8A8C45", "#B79CF5"];
@@ -79,16 +79,17 @@ describe("r2 player helpers", () => {
     expect(streakOf([], T)).toBe(0);
   });
 
-  it("bestGames orders by mean finish, then wins, then results, and ignores games without a metric", () => {
+  it("bestGames orders by wins, then mean finish, then results, and needs a win and a metric", () => {
     const rank = bestGames([
       { slug: "wordle", metric: 0.8, wins: 2, results: 10 },
       { slug: "maptap", metric: 0.9, wins: 1, results: 5 },
       { slug: "krillion", metric: null, wins: 9, results: 30 },
       { slug: "connections", metric: 0.8, wins: 4, results: 6 },
-      { slug: "strands", metric: 0.1, wins: 0, results: 5 },
+      { slug: "strands", metric: 0.99, wins: 0, results: 50 },
     ]);
-    expect(rank).toEqual(["maptap", "connections", "wordle"]);
+    expect(rank).toEqual(["connections", "wordle", "maptap"]);
     expect(bestGames([{ slug: "a", metric: null, wins: 1, results: 1 }])).toEqual([]);
+    expect(bestGames([{ slug: "a", metric: 0.9, wins: 0, results: 9 }])).toEqual([]);
   });
 
   it("placeLabel marks shared places with =", () => {
@@ -133,6 +134,7 @@ describe("buildPlayer", () => {
     expect(p.hero!.days).toHaveLength(14);
     expect(p.hero!.places.every((x) => x === 1)).toBe(true);
     expect(p.hero!.week.place).toBe("1ST");
+    expect(p.hero!.tied.every((x) => !x)).toBe(true);
     expect(p.hero!.strengths).toContain("Never misses a day");
     const cards = p.games!.cards;
     expect(cards.map((c) => c.slug).sort()).toEqual(["maptap", "wordle"]);
@@ -162,6 +164,52 @@ describe("buildPlayer", () => {
     }
     const p = buildPlayer(ctxOf(subs, "p1"));
     expect(p.hero!.week.place).toBe("=1ST");
+    expect(p.hero!.tied.slice(-5).every(Boolean)).toBe(true);
+    expect(p.hero!.tied.slice(0, 5).every((x) => !x)).toBe(true);
+  });
+
+  it("the streak is a win streak on Qualified days, not a posting streak", () => {
+    // p2 posts every day but finishes 2nd; p1 wins every day.
+    expect(buildPlayer(ctxOf(room(), "p2")).hero!.streak).toBe(0);
+    // p3 wins days 17-19 (the others only post other games), so the streak is 3.
+    const subs = room().filter((s) => !(["p1", "p2"].includes(s.playerId) && s.leagueDate >= day(17)));
+    const p = buildPlayer(ctxOf(subs, "p3"));
+    expect(p.hero!.streak).toBe(3);
+  });
+
+  it("a specialist is the room's leader in that game's wins (needs 3), a tie between two shares it", () => {
+    const p1 = buildPlayer(ctxOf(room(), "p1"));
+    expect(p1.hero!.strengths).toContain("MapTap specialist");
+    expect(buildPlayer(ctxOf(room(), "p2")).hero!.strengths.some((x) => /specialist/.test(x))).toBe(false);
+    const fakeStanding = (slug: string, date: string, order: string[]) =>
+      ({ gameSlug: slug, leagueDate: date, status: "Qualified", rankings: order.map((id, i) => ({ playerId: id, placement: i === 1 && order.length === 4 ? 1 : i + 1, leaguePoints: 1 })) }) as never;
+    const st = [1, 2, 3].flatMap((d) => [fakeStanding("wordle", day(d), ["a", "b", "c"]), fakeStanding("wordle", day(d + 3), ["c", "a", "b"])]);
+    // a and c each won 3 days: both lead (a tie of two), b has none.
+    expect(specialistOf(st, "a")).toBe("wordle");
+    expect(specialistOf(st, "c")).toBe("wordle");
+    expect(specialistOf(st, "b")).toBeNull();
+    // Three leaders: nobody.
+    expect(specialistOf([...st, ...[1, 2, 3].map((d) => fakeStanding("wordle", day(d + 6), ["b", "a", "c"]))], "a")).toBeNull();
+  });
+
+  it("a player who never wins is not 'best at' anything", () => {
+    const p = buildPlayer(ctxOf(room(), "p4"));
+    expect(p.games!.cards.some((c) => c.best)).toBe(false);
+    expect(p.games!.sentence).not.toMatch(/best at/);
+  });
+
+  it("finish by week needs two finished weeks and always has a sentence", () => {
+    const p = buildPlayer(ctxOf(room(), "p1"));
+    // Weeks of 26 Oct, 2 Nov, 9 Nov are finished (the player started on 1 Nov), 16 Nov is live.
+    expect(p.finish).not.toBeNull();
+    expect(p.finish!.sentence).toBeTruthy();
+    expect(p.finish!.columns.at(-1)!.live).toBe(true);
+    expect(p.finish!.columns.every((c) => typeof c.tied === "boolean")).toBe(true);
+    // One finished week plus the live one: no block.
+    const few = [...Array(5)].flatMap((_, i) => ["p1", "p2", "p3"].map((id) => sub(id, "maptap", day(12 + i), 800 - (id === "p2" ? 50 : 0))));
+    const q = buildPlayer(ctxOf(few, "p1"));
+    expect(q.state).toBe("ok");
+    expect(q.finish).toBeNull();
   });
 
   it("new player: friendly low-data state with one tile per game, no averages", () => {

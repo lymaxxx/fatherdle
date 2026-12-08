@@ -10,12 +10,15 @@ import { pcolor } from "@/r2/blocks/game/shared";
 import { STREAK_MIN } from "@/lib/analytics/r2/player";
 import type { R2PlayerHero } from "@/lib/analytics/r2/player-types";
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const shortDate = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
+
 function StreakSticker({ days, size, corner, color, overhang, top }: { days: number; size: number; corner: "br" | "tr"; color: string; overhang: number; top?: number }) {
   return (
-    <Sticker size={size} shape="burst" color={color} stroke="var(--r2-bg)" strokeWidth={5} rotate={-10} corner={corner} overhang={overhang} style={top !== undefined ? { top } : undefined} sway title={`${days}-day streak`}>
+    <Sticker size={size} shape="burst" color={color} stroke="var(--r2-bg)" strokeWidth={5} rotate={-10} corner={corner} overhang={overhang} style={top !== undefined ? { top } : undefined} sway title={`${days} wins in a row`}>
       <span className="r2-display" style={{ display: "flex", flexDirection: "column", alignItems: "center", fontSize: size * 0.17, lineHeight: 0.95, letterSpacing: "0.02em" }}>
-        <span>{days}-DAY</span>
-        <span>STREAK</span>
+        <span>{days} WINS</span>
+        <span>IN A ROW</span>
       </span>
     </Sticker>
   );
@@ -26,6 +29,7 @@ export function PlayerHeroBlock({ hero, state }: { hero: R2PlayerHero; state: "o
   const color = pcolor(hero.player);
   const streak = state === "ok" && hero.streak >= STREAK_MIN ? hero.streak : 0;
   const isNew = state === "new";
+  const titles = hero.days.map((d, i) => `${shortDate(d)}${hero.places[i] ? ` · ${hero.tied[i] ? "=" : ""}${hero.places[i]}` : hero.dim[i] ? " · didn't count" : " · no result"}`);
   // The sticker must read against the hero: lime on everything but a lime hero.
   const stickerColor = color.toLowerCase() === "#e6eb5e" ? "var(--r2-pink)" : "var(--r2-lime)";
   return (
@@ -36,14 +40,21 @@ export function PlayerHeroBlock({ hero, state }: { hero: R2PlayerHero; state: "o
           <FitTitle name={hero.player.name} short={hero.player.name} upper={false} />
         </div>
         {isNew ? (
-          <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end", alignItems: "baseline", gap: 10 }}>
-            <span style={{ fontSize: 14, fontWeight: 700 }}>
+          hero.week.place ? (
+            <div style={{ gridColumn: "1 / -1", display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 14, fontWeight: 700 }}>this week</span>
+              <span className="r2-display" style={{ fontSize: "var(--r2-pl-place)", lineHeight: 0.9 }}>
+                {hero.week.place}
+              </span>
+              <span className="r2-display r2-num" style={{ fontSize: 32, lineHeight: 1 }}>
+                {hero.week.points} PTS
+              </span>
+            </div>
+          ) : hero.results > 0 ? (
+            <div style={{ gridColumn: "1 / -1", fontSize: 14, fontWeight: 700 }}>
               {hero.results} {hero.results === 1 ? "result" : "results"}
-            </span>
-            <span className="r2-display r2-num" style={{ fontSize: 40, lineHeight: 1 }}>
-              {hero.points30} PTS
-            </span>
-          </div>
+            </div>
+          ) : null
         ) : (
           <>
             <div className="area-left">
@@ -60,10 +71,10 @@ export function PlayerHeroBlock({ hero, state }: { hero: R2PlayerHero; state: "o
               <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                 <span className="r2-display r2-pl-label">LAST 14 DAYS</span>
                 <span className="max-md:hidden">
-                  <PlaceStrip rows={[{ id: "me", places: hero.places, dim: hero.dim }]} cell={32} gap={4} onColour />
+                  <PlaceStrip rows={[{ id: "me", places: hero.places, dim: hero.dim, tied: hero.tied, titles }]} cell={32} gap={4} onColour />
                 </span>
                 <span className="md:hidden">
-                  <PlaceStrip rows={[{ id: "me", places: hero.places, dim: hero.dim }]} cell={19} gap={3} onColour />
+                  <PlaceStrip rows={[{ id: "me", places: hero.places, dim: hero.dim, tied: hero.tied, titles }]} cell={19} gap={3} onColour />
                 </span>
               </div>
             </div>

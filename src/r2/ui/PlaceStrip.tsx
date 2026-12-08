@@ -8,6 +8,10 @@ export interface PlaceStripRow {
   places: Array<number | null>;
   /** Posted that day but nothing counted: a greyed-out empty cell (35%), no number. */
   dim?: boolean[];
+  /** Shared place per column: the cell reads "=1". */
+  tied?: boolean[];
+  /** Hover / screen-reader text per column (e.g. the date). */
+  titles?: string[];
 }
 
 export interface PlaceStripProps {
@@ -41,10 +45,11 @@ export function PlaceStrip({ rows, columns, cell = 32, cellWidth, gap = 4, label
         <div key={r.id} style={{ display: "flex", alignItems: "center", gap }}>
           {labelWidth ? <span style={{ width: labelWidth, flex: "none", fontSize: 13, fontWeight: 600, color: "var(--r2-text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.label}</span> : null}
           {r.places.map((p, ci) => r.dim?.[ci] ? (
-            <span key={ci} aria-label="Didn't count" style={{ width: cellWidth ?? cell, height: cell, borderRadius: Math.round(cell * 0.28), flex: "none", opacity: 0.35, background: onColour ? "transparent" : "var(--r2-surface2)", border: `1.5px solid ${onColour ? "var(--r2-ink)" : "var(--r2-line)"}` }} />
+            <span key={ci} aria-label="Didn't count" title={r.titles?.[ci]} style={{ width: cellWidth ?? cell, height: cell, borderRadius: Math.round(cell * 0.28), flex: "none", opacity: 0.35, background: onColour ? "transparent" : "var(--r2-surface2)", border: `1.5px solid ${onColour ? "var(--r2-ink)" : "var(--r2-line)"}` }} />
           ) : (
             <span
               key={ci}
+              title={r.titles?.[ci]}
               className="r2-fade-up r2-display"
               style={
                 {
@@ -55,7 +60,7 @@ export function PlaceStrip({ rows, columns, cell = 32, cellWidth, gap = 4, label
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  fontSize: Math.round(cell * 0.5),
+                  fontSize: Math.round(cell * (r.tied?.[ci] ? 0.42 : 0.5)),
                   lineHeight: 1,
                   background: p == null || p <= 0 ? "transparent" : onColour && p >= 4 ? "transparent" : R2_PLACE_VARS[Math.min(Math.max(p, 1), 4) - 1],
                   border:
@@ -68,7 +73,7 @@ export function PlaceStrip({ rows, columns, cell = 32, cellWidth, gap = 4, label
                 } as React.CSSProperties
               }
             >
-              {p != null && p > 0 ? p : ""}
+              {p != null && p > 0 ? `${r.tied?.[ci] ? "=" : ""}${p}` : ""}
             </span>
           ))}
         </div>

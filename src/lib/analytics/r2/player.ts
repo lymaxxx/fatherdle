@@ -3,7 +3,7 @@ import type { DailyGameStanding, GameSlug, Player, Submission } from "@/lib/type
 import { calculateAllDailyStandings, compareGameSubmissions } from "../engine";
 import { addDays, listDatesInRange, mondayOf } from "../dates";
 import { panelColorOf } from "./colors";
-import { computeWeek, nameList, ordinalLower, plural, refOf, type WeekCore } from "./common";
+import { computeWeek, nameList, ordinalLower, plural, refOf, type DayCell, type WeekCore } from "./common";
 import { scoreFor } from "./feed";
 import { connectionsSolved, fixedOf, safeMeta, valueOf } from "./game";
 import type {
@@ -24,16 +24,20 @@ import { isoWeekParts } from "./weekid";
 export const PLAYER_WINDOW = 30;
 /** Results a player needs before the page shows more than the low-data state. */
 export const PLAYER_MIN_RESULTS = 5;
-/** A streak sticker needs this many days in a row. */
+/** A streak sticker needs this many won days in a row. */
 export const STREAK_MIN = 3;
 /** "Top N", "best at" and "won" only mean something when enough people played that day. */
 const MIN_FIELD_TOP2 = 4;
 const MIN_FIELD_RANK = 3;
+/** Wins in one game before the "specialist" chip is possible. */
+const SPECIALIST_MIN = 3;
 
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const shortDate = (date: string) => `${Number(date.slice(8, 10))} ${MONTHS_SHORT[Number(date.slice(5, 7)) - 1]}`;
 const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
 const fmt1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
+/** One decimal, but whole numbers print whole ("35", not "35.0"). */
+const trim1 = (n: number) => (Number.isInteger(Math.round(n * 10) / 10) ? String(Math.round(n)) : fmt1(n));
 const compactK = (n: number) => (n >= 10000 ? `${Math.round(n / 100) / 10}k`.replace(/\.0k$/, "k") : fmt(n));
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 const sdOf = (xs: number[]) => {
@@ -41,14 +45,19 @@ const sdOf = (xs: number[]) => {
   return Math.sqrt(mean(xs.map((x) => (x - m) ** 2)));
 };
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
-const signed = (n: number) => (Math.round(n * 10) / 10 > 0 ? `+${fmt1(n)}` : fmt1(n));
+/** Poople relative to par, golf style: "E" at par, "+15" / "-1" for whole numbers, one decimal otherwise. */
+const signed = (n: number) => {
+  const r = Math.round(n * 10) / 10;
+  if (r === 0) return "E";
+  return `${r > 0 ? "+" : "-"}${trim1(Math.abs(r))}`;
+};
 
 /** "2ND", or "=1ST" when the place is shared. */
 export function placeLabel(rank: number, tied: boolean): string {
   return `${tied ? "=" : ""}${ordinalLower(rank).toUpperCase()}`;
 }
 
-/** Days in a row with a result, ending today, or yesterday while today is still open. */
+/** Days in a row in the set (days won), ending today, or yesterday while today is still open. */
 export function streakOf(dates: Iterable<string>, today: string): number {
   const set = new Set(dates);
   let d = set.has(today) ? today : addDays(today, -1);
@@ -68,11 +77,11 @@ export interface GameRank {
   results: number;
 }
 
-/** Best games first: higher mean finish, then more wins, then more results, then name. Games without a metric are never "best". */
+/** Best games first: most wins, then higher mean finish, then more results, then name. Only games with a win and a metric qualify. */
 export function bestGames(games: GameRank[], limit = 3): string[] {
   return games
-    .filter((g) => g.metric !== null)
-    .sort((a, b) => b.metric! - a.metric! || b.wins - a.wins || b.results - a.results || a.slug.localeCompare(b.slug))
+    .filter((g) => g.metric !== null && g.wins >= 1)
+    .sort((a, b) => b.wins - a.wins || b.metric! - a.metric! || b.results - a.results || a.slug.localeCompare(b.slug))
     .slice(0, limit)
     .map((g) => g.slug);
 }
@@ -98,27 +107,18 @@ function rangeLabel(a: string, b: string): string {
 interface DayInfo {
   /** Player's place among everyone who posted that day (counted games only). null = didn't post. */
   place: number | null;
+  /** The place is shared with someone else. */
+  tied: boolean;
   /** Posted, but none of the games they posted counted that day. */
   dim: boolean;
 }
 
-function dayInfo(date: string, id: string, subs: Submission[], standings: DailyGameStanding[]): DayInfo {
-  const played = new Set(subs.filter((s) => s.leagueDate === date).map((s) => s.playerId));
-  if (!played.has(id)) return { place: null, dim: false };
-  const points = new Map<string, number>();
-  let counted = 0;
-  for (const st of standings) {
-    if (st.leagueDate !== date || st.status !== "Qualified") continue;
-    for (const r of st.rankings) {
-      points.set(r.playerId, (points.get(r.playerId) ?? 0) + r.leaguePoints);
-      if (r.playerId === id) counted++;
-    }
-  }
-  if (!counted) return { place: null, dim: true };
-  const mine = points.get(id) ?? 0;
-  let place = 1;
-  for (const pid of played) if (pid !== id && (points.get(pid) ?? 0) > mine) place++;
-  return { place, dim: false };
+/** The day place comes from the week cores (`computeWeek`), so it matches the week overview. */
+function dayInfo(cell: DayCell | undefined, id: string): DayInfo {
+  if (!cell || !cell.played.includes(id)) return { place: null, tied: false, dim: false };
+  if (!cell.counted[id]) return { place: null, tied: false, dim: true };
+  const place = cell.places[id];
+  return { place, tied: cell.played.some((o) => o !== id && cell.places[o] === place), dim: false };
 }
 
 interface GameStat {
@@ -181,18 +181,32 @@ function bigOf(slug: GameSlug, win: Submission[]): { avg: number; big: string; u
     const avg = mean(rel);
     return { avg, big: signed(avg), unit: "avg vs par" };
   }
-  const avg = mean(win.map(valueOf));
+  // Connections: the same clamped values as the bins (4 = failed), so the number matches the picture.
+  const avg = mean(win.map((s) => (slug === "connections" ? (s.failed ? 4 : Math.min(3, Math.max(0, valueOf(s)))) : valueOf(s))));
   const fixed = fixedOf(slug, win);
-  if (slug === "wordle" || slug === "flagle" || slug === "metrodle") return { avg, big: fmt1(avg), unit: "avg guesses" };
-  if (slug === "connections") return { avg, big: fmt1(avg), unit: "avg mistakes" };
-  if (slug === "strands") return { avg, big: fmt1(avg), unit: "avg hints" };
-  if (slug === "huedle") return { avg, big: fmt1(avg), unit: "avg moves" };
-  if (slug === "catfishing") return { avg, big: fmt1(avg), unit: "avg of 10" };
+  if (slug === "wordle" || slug === "flagle" || slug === "metrodle") return { avg, big: trim1(avg), unit: "avg guesses" };
+  if (slug === "connections") return { avg, big: trim1(avg), unit: "avg mistakes" };
+  if (slug === "strands") return { avg, big: trim1(avg), unit: "avg hints" };
+  if (slug === "huedle") return { avg, big: trim1(avg), unit: "avg moves" };
+  if (slug === "catfishing") return { avg, big: trim1(avg), unit: "avg of 10" };
   if (fixed?.maxLabel) return { avg, big: compactK(avg), unit: `avg of ${fixed.maxLabel}` };
   return { avg, big: compactK(avg), unit: "avg score" };
 }
 
+/** Fewer than 3 results: an average says nothing, so show the best result and how many there are. */
+function fewOf(slug: GameSlug, win: Submission[]): { big: string; unit: string } | null {
+  let best: Submission | null = null;
+  for (const s of win) if (!s.failed && (!best || compareGameSubmissions(s, best) < 0)) best = s;
+  const n = win.length;
+  const tail = n === 1 ? "1 result" : `best of ${n}`;
+  if (!best) return n ? { big: "X", unit: ["failed", tail].join(" · ") } : null;
+  if (slug === "poople" && best.secondaryValue != null) return { big: signed(-best.secondaryValue), unit: ["vs par", tail].join(" · ") };
+  const sc = scoreFor(best, best);
+  return { big: sc.score, unit: [sc.unit, tail].filter(Boolean).join(" · ") };
+}
+
 function noteOf(slug: GameSlug, win: Submission[], stat: GameStat): string {
+  if (win.length < 3) return "";
   if (stat.eligible >= 5 && stat.top2 * 2 >= stat.eligible) return `Top 2 on ${stat.top2} of ${stat.eligible} days`;
   const n = win.length;
   switch (slug) {
@@ -201,7 +215,7 @@ function noteOf(slug: GameSlug, win: Submission[], stat: GameStat): string {
     case "metrodle": {
       if (n < 5) break;
       const fails = win.filter((s) => s.failed).length;
-      return fails === 0 ? `Never failed in the last ${PLAYER_WINDOW} days` : plural(fails, "fail");
+      return fails === 0 ? "Never failed" : plural(fails, "fail");
     }
     case "connections": {
       if (n < 5) break;
@@ -239,6 +253,7 @@ function noteOf(slug: GameSlug, win: Submission[], stat: GameStat): string {
   let best: Submission | null = null;
   for (const s of win) if (!s.failed && (!best || compareGameSubmissions(s, best) < 0)) best = s;
   if (!best) return "";
+  if (slug === "poople" && best.secondaryValue != null) return `Best: ${signed(-best.secondaryValue)} (${best.displayResult.replace(/\*$/, "")}) on ${shortDate(best.leagueDate)}`;
   const sc = scoreFor(best, best);
   return `Best: ${sc.score}${sc.unit ? ` ${sc.unit}` : ""} on ${shortDate(best.leagueDate)}`;
 }
@@ -279,21 +294,24 @@ function gamesBlock(ctx: R2Context, player: Player, mine: Submission[], standing
   });
   const cards: R2PlayerGameCard[] = [];
   for (const st of order) {
-    const big = bigOf(st.slug, st.win);
-    if (!big) continue;
+    const few = st.win.length < 3 ? fewOf(st.slug, st.win) : null;
+    const big = few ? null : bigOf(st.slug, st.win);
+    if (!few && !big) continue;
     cards.push({
       slug: st.slug,
       name: gameOf(st.slug).name,
       color: panelColorOf(st.slug),
       best: best.includes(st.slug),
       wins: st.wins,
-      big: big.big,
-      unit: big.unit,
-      visual: visualOf(st.slug, st.win, big.avg, big.big),
+      big: (few ?? big)!.big,
+      unit: (few ?? big)!.unit,
+      visual: big ? visualOf(st.slug, st.win, big.avg, big.big) : null,
       note: noteOf(st.slug, st.win, st),
     });
   }
   if (!cards.length) return null;
+  // Cards with a picture first; the rest become compact tiles under them.
+  cards.sort((a, b) => Number(!!b.visual) - Number(!!a.visual));
   const names = best.map((s) => gameOf(s).name);
   const played = new Set(stats.map((s) => s.slug));
   const never = ctx.activeGames.filter((s) => s !== "custom" && !played.has(s)).map((s) => gameOf(s).name);
@@ -334,24 +352,52 @@ function finishBlock(cores: WeekCore[], id: string, firstDate: string): { block:
       const row = c.rows.find((r) => r.player.id === id);
       const placed = !!row && row.gamesPlayed > 0;
       const field = c.rows.filter((r) => r.gamesPlayed > 0).length;
-      return { monday: c.monday, final: c.final, place: placed ? row!.rank : null, field };
+      const tied = placed && c.rows.some((o) => o !== row && o.gamesPlayed > 0 && o.rank === row!.rank);
+      return { monday: c.monday, final: c.final, place: placed ? row!.rank : null, tied, field };
     });
-  const placed = cols.filter((c) => c.place !== null);
-  const finished = placed.filter((c) => c.final);
+  const finished = cols.filter((c) => c.final && c.place !== null);
   const bigWeeks = finished.filter((c) => c.field >= MIN_FIELD_TOP2);
   const podiums = bigWeeks.filter((c) => c.place! <= 3).length;
-  let sentence: string | null = null;
+  // The block needs two finished weeks the player placed in; with fewer there is nothing to compare.
+  if (finished.length < 2) return { block: null, podiums, judged: bigWeeks.length };
+  const won = finished.filter((c) => c.place === 1 && c.field >= 2).length;
+  let sentence: string;
   if (bigWeeks.length >= 2 && podiums > 0) sentence = `On the podium in ${podiums} of the last ${bigWeeks.length} weeks.`;
-  else if (finished.length >= 2) {
-    const won = finished.filter((c) => c.place === 1 && c.field >= 2).length;
-    if (won > 0) sentence = `Won ${won} of the last ${finished.length} weeks.`;
+  else if (won > 0) sentence = `Won ${won} of the last ${finished.length} weeks.`;
+  else {
+    const best = [...finished].sort((a, b) => a.place! - b.place! || Number(a.tied) - Number(b.tied) || b.monday.localeCompare(a.monday))[0];
+    sentence = `Best finish: ${best.tied ? "=" : ""}${ordinalLower(best.place!)} in week ${isoWeekParts(best.monday).week}.`;
   }
-  if (cols.length < 2 || placed.length < 2) return { block: null, podiums, judged: bigWeeks.length };
   return {
-    block: { sentence, columns: cols.map((c) => ({ label: `WK ${isoWeekParts(c.monday).week}`, place: c.place, live: !c.final })) },
+    block: { sentence, columns: cols.map((c) => ({ label: `WK ${isoWeekParts(c.monday).week}`, place: c.place, tied: c.tied, live: !c.final })) },
     podiums,
     judged: bigWeeks.length,
   };
+}
+
+/** Qualified wins per game and player over the standings (same rule as the game cards: a real field, placed 1st). */
+function winsByGame(standings: DailyGameStanding[]): Map<string, Map<string, number>> {
+  const out = new Map<string, Map<string, number>>();
+  for (const st of standings) {
+    if (st.status !== "Qualified" || st.gameSlug === "custom" || st.rankings.length < MIN_FIELD_RANK) continue;
+    const m = out.get(st.gameSlug) ?? new Map<string, number>();
+    for (const r of st.rankings) if (r.placement === 1) m.set(r.playerId, (m.get(r.playerId) ?? 0) + 1);
+    out.set(st.gameSlug, m);
+  }
+  return out;
+}
+
+/** The game this player is the room's specialist in: at least 3 wins and the most wins in the room (a tie between two shares it, three or more give it to nobody). */
+export function specialistOf(standings: DailyGameStanding[], id: string): string | null {
+  let pick: { slug: string; wins: number } | null = null;
+  for (const [slug, m] of winsByGame(standings)) {
+    const mine = m.get(id) ?? 0;
+    if (mine < SPECIALIST_MIN) continue;
+    const leaders = [...m.values()].filter((w) => w === Math.max(...m.values())).length;
+    if (mine < Math.max(...m.values()) || leaders > 2) continue;
+    if (!pick || mine > pick.wins || (mine === pick.wins && slug.localeCompare(pick.slug) < 0)) pick = { slug, wins: mine };
+  }
+  return pick?.slug ?? null;
 }
 
 /** `?view=player&player=<id>`: one player's page. */
@@ -385,22 +431,24 @@ export function buildPlayer(ctx: R2Context): R2PlayerPage {
   const standings = calculateAllDailyStandings(start30, today, subs, ctx.players, today, ctx.scope);
 
   const days = listDatesInRange(addDays(today, -13), today);
-  const info = days.map((d) => dayInfo(d, player.id, subs, standings));
+  const cells = new Map(weeks.flatMap((w) => w.days).map((c) => [c.date, c]));
+  const info = days.map((d) => dayInfo(cells.get(d), player.id));
+  // Win streak: days in a row finished 1st on a Qualified day.
+  const wonDays = weeks.flatMap((w) => w.days).filter((c) => c.date <= today && c.winners.includes(player.id)).map((c) => c.date);
   const row = core.rows.find((r) => r.player.id === player.id);
   const playedWeek = !!row && row.gamesPlayed > 0;
   const tied = playedWeek && core.rows.some((o) => o !== row && o.gamesPlayed > 0 && o.rank === row!.rank);
   const dates = new Set(mine.map((s) => s.leagueDate));
-  const points30 = standings.reduce((a, st) => a + (st.rankings.find((r) => r.playerId === player.id)?.leaguePoints ?? 0), 0);
 
   const heroBase = {
     player: refOf(player),
     days,
     places: info.map((i) => i.place),
+    tied: info.map((i) => i.tied),
     dim: info.map((i) => i.dim),
     week: { place: playedWeek ? placeLabel(row!.rank, tied) : null, points: playedWeek ? row!.totalPoints : null },
-    streak: streakOf(dates, today),
+    streak: streakOf(wonDays, today),
     results,
-    points30,
   };
 
   if (results < PLAYER_MIN_RESULTS) {
@@ -431,9 +479,8 @@ export function buildPlayer(ctx: R2Context): R2PlayerPage {
 
   // Strengths: each one has to clear its own gate.
   const strengths: string[] = [];
-  const gs = gameStats(player, mine, standings, start30, today);
-  const topWins = [...gs].sort((a, b) => b.wins - a.wins || b.win.length - a.win.length || a.slug.localeCompare(b.slug))[0];
-  if (topWins && topWins.wins >= 3) strengths.push(`${gameOf(topWins.slug).name} specialist`);
+  const spec = specialistOf(standings, player.id);
+  if (spec) strengths.push(`${gameOf(spec).name} specialist`);
   const first = mine[0].leagueDate;
   const lastDays = days.filter((d) => d < today || dates.has(d));
   if (first <= days[0] && lastDays.length >= 13 && lastDays.every((d) => dates.has(d))) strengths.push("Never misses a day");

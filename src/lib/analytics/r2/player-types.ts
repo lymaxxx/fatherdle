@@ -21,21 +21,21 @@ export interface R2PlayerHero {
   /** Last 14 days (dates, oldest first) with the day place per day. null = no result that day. */
   days: string[];
   places: (number | null)[];
+  /** The day place is shared with someone else ("=1"). */
+  tied: boolean[];
   /** Posted that day but nothing counted: drawn greyed out and without a number. */
   dim: boolean[];
   /** This week's finish. place = "2ND" / "=1ST" (tied); null when nothing posted yet this week. */
   week: { place: string | null; points: number | null };
-  /** Days in a row with a result, ending today (or yesterday while today is still open). */
+  /** Days in a row finished 1st on a Qualified day, ending today (or yesterday while today is still open). */
   streak: number;
-  /** Results ever posted (new-player state shows "2 results 12 PTS"). */
+  /** Results ever posted (new-player state). */
   results: number;
-  /** Points over the last 30 days (new-player state). */
-  points30: number;
 }
 
 export interface R2PlayerFinish {
   sentence: string | null;
-  columns: { label: string; place: number | null; live: boolean }[];
+  columns: { label: string; place: number | null; tied: boolean; live: boolean }[];
 }
 
 export interface R2PlayerShowing {

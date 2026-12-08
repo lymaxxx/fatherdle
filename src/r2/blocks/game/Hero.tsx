@@ -1,57 +1,80 @@
 "use client";
 
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Ban } from "lucide-react";
 import { Card } from "@/r2/ui/Card";
 import { GameIcon } from "@/r2/ui/GameIcon";
 import type { R2GamePage, R2GameRing } from "@/lib/analytics/r2/game-types";
 
-/** Anton title that shrinks to fit its box, and falls back to the short name when even that is too small. */
+/**
+ * Anton title that shrinks to fit its box, and falls back to the short name when even that is too small.
+ * Both names are measured in hidden full-size clones, so the measurement never depends on the scale applied to the
+ * visible title; the fit re-runs only when the box width really changes, and again once the fonts have loaded.
+ */
 export function FitTitle({ name, short, color, upper = true }: { name: string; short: string; color?: string; upper?: boolean }) {
   const boxRef = useRef<HTMLDivElement>(null);
-  const textRef = useRef<HTMLSpanElement>(null);
+  const nameRef = useRef<HTMLSpanElement>(null);
+  const shortRef = useRef<HTMLSpanElement>(null);
+  const lastWidth = useRef(-1);
   const [fit, setFit] = useState<{ useShort: boolean; scale: number }>({ useShort: false, scale: 1 });
-  const [tick, setTick] = useState(0);
+  const hasShort = !!short && short.toLowerCase() !== name.toLowerCase();
+
+  const recompute = useCallback(() => {
+    const box = boxRef.current;
+    const nameEl = nameRef.current;
+    if (!box || !nameEl) return;
+    const avail = box.clientWidth;
+    if (avail <= 0) return;
+    lastWidth.current = avail;
+    const wName = nameEl.offsetWidth;
+    const scaleOf = (w: number) => (w > avail && w > 0 ? avail / w : 1);
+    let next = { useShort: false, scale: scaleOf(wName) };
+    const shortEl = shortRef.current;
+    if (next.scale < 0.58 && hasShort && shortEl) next = { useShort: true, scale: scaleOf(shortEl.offsetWidth) };
+    setFit((f) => (f.useShort === next.useShort && Math.abs(f.scale - next.scale) < 0.001 ? f : next));
+  }, [hasShort]);
 
   useLayoutEffect(() => {
+    recompute();
+  }, [recompute, name, short]);
+
+  useEffect(() => {
     const box = boxRef.current;
     if (!box) return;
     const ro = new ResizeObserver(() => {
-      setFit({ useShort: false, scale: 1 });
-      setTick((t) => t + 1);
+      if (box.clientWidth !== lastWidth.current) recompute();
     });
     ro.observe(box);
-    return () => ro.disconnect();
-  }, []);
-
-  useLayoutEffect(() => {
-    const box = boxRef.current;
-    const el = textRef.current;
-    if (!box || !el) return;
-    // Measure at full size, then scale down to the available width.
-    el.style.transform = "none";
-    const w = el.scrollWidth;
-    const avail = box.clientWidth;
-    const scale = w > avail && w > 0 ? avail / w : 1;
-    if (scale < 0.58 && !fit.useShort && short && short.toLowerCase() !== name.toLowerCase()) {
-      setFit({ useShort: true, scale: 1 });
-      return;
-    }
-    el.style.transform = "";
-    setFit((f) => (Math.abs(f.scale - scale) < 0.001 ? f : { ...f, scale }));
-  }, [name, short, tick, fit.useShort]);
+    let live = true;
+    void document.fonts?.ready.then(() => {
+      if (live) recompute();
+    });
+    return () => {
+      live = false;
+      ro.disconnect();
+    };
+  }, [recompute]);
 
   const text = fit.useShort ? short : name;
+  const ghost: React.CSSProperties = { position: "absolute", left: 0, top: 0, visibility: "hidden", pointerEvents: "none", whiteSpace: "nowrap", lineHeight: 0.92, textTransform: upper ? "uppercase" : "none", fontSize: "var(--r2-game-title)" };
   return (
-    <div ref={boxRef} style={{ minWidth: 0, flex: 1, overflow: "hidden", paddingTop: 2 }}>
+    <div ref={boxRef} style={{ position: "relative", minWidth: 0, flex: 1, overflow: "hidden", paddingTop: 2 }}>
       <h1
         className="r2-display"
         style={{ margin: 0, lineHeight: 0.92, textTransform: upper ? "uppercase" : "none", color: color ?? "var(--r2-ink)", whiteSpace: "nowrap", fontSize: `calc(var(--r2-game-title) * ${fit.scale.toFixed(4)})` }}
       >
-        <span ref={textRef} style={{ display: "inline-block", fontSize: "inherit" }} data-fit-text>
+        <span style={{ display: "inline-block", fontSize: "inherit" }} data-fit-text>
           {text}
         </span>
       </h1>
+      <span ref={nameRef} aria-hidden className="r2-display" style={ghost}>
+        {name}
+      </span>
+      {hasShort ? (
+        <span ref={shortRef} aria-hidden className="r2-display" style={ghost}>
+          {short}
+        </span>
+      ) : null}
     </div>
   );
 }

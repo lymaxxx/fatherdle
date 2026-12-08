@@ -1,10 +1,11 @@
 /* Players page (step 6): rail, hero, blocks. Imported by src/r2/pages/Player.tsx. */
-[data-r2] { --r2-pl-name: 76px; --r2-pl-av: 96px; --r2-pl-pad: 32px; --r2-pl-place: 84px; --r2-game-h: 26px; }
-@media (max-width: 767px) { [data-r2] { --r2-pl-name: 44px; --r2-pl-av: 56px; --r2-pl-pad: 20px; --r2-pl-place: 40px; --r2-game-h: 22px; } }
+[data-r2] { --r2-pl-name: 64px; --r2-pl-av: 96px; --r2-pl-pad: 32px; --r2-pl-place: 84px; --r2-game-h: 26px; }
+@media (max-width: 767px) { [data-r2] { --r2-pl-name: 40px; --r2-pl-av: 56px; --r2-pl-pad: 20px; --r2-pl-place: 40px; --r2-game-h: 22px; } }
 [data-r2] .r2-pl { --r2-game-title: var(--r2-pl-name); display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 [data-r2] .r2-pl-main { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 [data-r2] .r2-pl-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch; }
 [data-r2] .r2-pl-row > * { min-width: 0; flex: 1 1 360px; }
+@media (min-width: 768px) { [data-r2] .r2-pl-row > :only-child { max-width: max(calc(50% - 8px), 400px); } }
 @media (min-width: 768px) {
   [data-r2] .r2-pl { grid-template-columns: 200px minmax(0, 1fr); gap: 32px; }
   [data-r2] .r2-pl-main { gap: 32px; }
@@ -22,7 +23,7 @@
 [data-r2] .r2-pl-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px 24px; align-items: end; }
 [data-r2] .r2-pl-hero > .area-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 24px; min-width: 0; }
 [data-r2] .r2-pl-hero > .area-left { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
-[data-r2] .r2-pl-hero > .area-week { display: flex; flex-direction: column; align-items: flex-end; gap: 0; padding-right: 8px; }
+[data-r2] .r2-pl-hero > .area-week { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding-right: 8px; }
 [data-r2] .r2-pl-chip { display: inline-flex; align-items: center; height: 30px; padding: 0 14px; border-radius: 99px; background: rgba(18, 18, 18, 0.12); font-size: 13px; font-weight: 700; white-space: nowrap; color: var(--r2-ink); }
 [data-r2] .r2-pl-label { font-size: 12px; letter-spacing: 0.08em; color: var(--r2-ink); flex: none; width: 100px; }
 @media (max-width: 767px) {
@@ -35,7 +36,8 @@
 
 /* game grid */
 [data-r2] .r2-pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
-[data-r2] .r2-pl-card { display: flex; flex-direction: column; gap: 6px; min-height: 280px; }
-@media (max-width: 767px) { [data-r2] .r2-pl-card { min-height: 0; } }
+[data-r2] .r2-pl-card { display: flex; flex-direction: column; gap: 6px; }
+[data-r2] .r2-pl-compact-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+[data-r2] .r2-pl-tile { display: flex; flex-direction: column; gap: 4px; min-height: 110px; }
 [data-r2] .r2-pl-gc { color: var(--gc); }
 [data-r2][data-mode="light"] .r2-pl-gc { color: color-mix(in srgb, var(--gc) 55%, #121212); }

@@ -21,7 +21,7 @@ export function PlayerRail({ items, current }: { items: R2PlayerRailItem[]; curr
       style={{ position: "sticky", top: "calc(var(--r2-header-h) + 16px)", alignSelf: "start", display: "flex", flexDirection: "column", gap: 8, maxHeight: "calc(100vh - var(--r2-header-h) - 32px)", overflowY: "auto", scrollbarWidth: "none" }}
     >
       <div className="r2-display" style={{ fontSize: 12, letterSpacing: "0.08em", color: "var(--r2-muted)", padding: "2px 4px 0" }}>
-        PLAYERS
+        PLAYERS · THIS WEEK
       </div>
       {items.map((it) => {
         const on = it.player.id === current;
@@ -38,6 +38,7 @@ export function PlayerRail({ items, current }: { items: R2PlayerRailItem[]; curr
             <span style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}>
               <span style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {it.player.name}
+                {it.you ? <span className="r2-display" style={{ marginLeft: 6, fontSize: 10, letterSpacing: "0.06em", opacity: 0.65 }}>YOU</span> : null}
               </span>
               <span className="r2-pl-sub" style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.25, color: "var(--r2-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {it.sub}
@@ -75,6 +76,7 @@ export function PlayerStrip({ items, current }: { items: R2PlayerRailItem[]; cur
               <Avatar player={it.player} size={48} />
             </span>
             <span style={{ fontSize: 11, fontWeight: on ? 800 : 600, lineHeight: 1.1, color: on ? "var(--r2-text)" : "var(--r2-muted)", maxWidth: 60, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{it.player.name}</span>
+            {it.you ? <span className="r2-display" style={{ marginTop: -4, fontSize: 9, letterSpacing: "0.06em", color: "var(--r2-muted)", lineHeight: 1 }}>YOU</span> : null}
           </Link>
         );
       })}
