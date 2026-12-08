@@ -37,6 +37,9 @@ export function R2Frame({ children }: { children: React.ReactNode }) {
   if (vis === "locked") wrapped = { state: "locked", countdown: w.countdown };
   else if (vis === "open") wrapped = { state: onWrapped ? "active" : seen && !force ? "seen" : "open" };
 
+  // Phone dock pill: live or pre-launch, never on the Wrapped page itself.
+  const dockWrapped = onWrapped || vis === "hidden" ? undefined : { state: vis, countdown: w.opensIn };
+
   const active = activeNav(pathname);
   const meId = shell.me?.id ?? "";
   const meInitial = shell.me?.avatarInitials ?? "?";
@@ -79,8 +82,11 @@ export function R2Frame({ children }: { children: React.ReactNode }) {
         onPaste={openPaste}
       />
       <PhoneBar roomName={shell.roomName} meInitial={meInitial} meColor={shell.meColor} meName={shell.me?.name} onRoomClick={(el) => { setAnchor(el); setSwitcherOpen(true); }} />
-      <main style={{ maxWidth: 1440, margin: "0 auto", padding: "var(--r2-section-gap) var(--r2-margin) var(--r2-page-bottom, 120px)" }}>{children}</main>
-      <Dock active={active} firstGame={shell.firstGame} meId={meId} onPaste={openPaste} />
+      <main style={{ maxWidth: 1440, margin: "0 auto", padding: "var(--r2-body-pad)" }}>
+        {children}
+        <div className="md:hidden" aria-hidden style={{ height: "calc(var(--r2-page-bottom) - 24px)" }} />
+      </main>
+      <Dock active={active} firstGame={shell.firstGame} meId={meId} onPaste={openPaste} wrapped={dockWrapped} />
 
       <RoomSwitcher
         open={switcherOpen}

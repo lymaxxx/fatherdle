@@ -36,7 +36,7 @@
 [data-r2][data-mode="light"] .r2-st-date { color-scheme: light; }
 
 [data-r2] .r2-st-selector { padding-bottom: 4px; }
-@media (max-width: 767px) { [data-r2] .r2-st-selector { --r2-seg-pad: 11px; margin-top: 4px; } }
+@media (max-width: 767px) { [data-r2] .r2-st-selector { --r2-seg-px: 11px; margin-top: 4px; } }
 
 [data-r2] .r2-st { --r2-st-circle: 72px; --r2-su-label: 150px; }
 @media (max-width: 767px) { [data-r2] .r2-st { --r2-st-circle: 44px; --r2-su-label: 40px; } }

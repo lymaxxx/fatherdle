@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { WrappedForce, wrappedCountdown, wrappedForceFromSearch, wrappedVisibility, type WrappedVisibility } from "@/r2/wrapped";
+import { WrappedForce, wrappedCountdown, wrappedForceFromSearch, wrappedOpensIn, wrappedVisibility, type WrappedVisibility } from "@/r2/wrapped";
 
 export const WRAPPED_SEEN_KEY = "puzzleague.wrappedSeen";
 
@@ -14,9 +14,11 @@ export interface WrappedState {
   seen: boolean;
   onWrapped: boolean;
   countdown: string;
+  /** Phone dock line: "12d 04h" (hours and minutes below 24h). */
+  opensIn: string;
 }
 
-/** Shared by the desktop header pill and the phone League banner: visibility, seen flag and countdown. */
+/** Shared by the desktop header pill and the phone dock pill: visibility, seen flag and countdown. */
 export function useWrapped(todayDate: string): WrappedState {
   const pathname = usePathname() || "/test";
   const [force, setForce] = useState<WrappedForce>(null);
@@ -38,5 +40,5 @@ export function useWrapped(todayDate: string): WrappedState {
       /* ignore */
     }
   }, [onWrapped]);
-  return { visibility: wrappedVisibility(todayDate, force), force, seen, onWrapped, countdown: wrappedCountdown(todayDate) };
+  return { visibility: wrappedVisibility(todayDate, force), force, seen, onWrapped, countdown: wrappedCountdown(todayDate), opensIn: wrappedOpensIn(todayDate) };
 }

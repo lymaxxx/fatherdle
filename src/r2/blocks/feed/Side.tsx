@@ -30,7 +30,7 @@ export function LeaderCard({ leader }: { leader: R2FeedDayLeader }) {
 export function MiniStandings({ title, rows }: { title: string; rows: R2FeedStandingRow[] }) {
   const max = Math.max(1, ...rows.map((r) => r.points ?? 0));
   return (
-    <section data-testid="r2-feed-standings" style={{ background: "var(--r2-surface)", borderRadius: 20, padding: 20 }}>
+    <section data-testid="r2-feed-standings" style={{ background: "var(--r2-surface)", borderRadius: "var(--r2-card-r)", padding: "var(--r2-card-pad)" }}>
       <h2 className="r2-display" style={{ margin: "0 0 14px", fontSize: 12, letterSpacing: "0.08em", color: "var(--r2-muted)", fontWeight: 400, textTransform: "uppercase" }}>
         {title}
       </h2>

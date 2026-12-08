@@ -43,6 +43,36 @@
   --r2-bar-min: 32%; /* minimum bar length (handover 30-34%) */
   --r2-pending-w: 28%;
   --r2-bar-gap: 20px; /* big bar -> points */
+  --r2-bar-row-gap: 16px;
+  --r2-bar-pad: 0 22px 0 16px;
+  --r2-bar-inner-gap: 14px;
+  --r2-place-fs: 48px;
+  --r2-row-gap: 18px; /* place -> bar */
+  --r2-small-place: 28px;
+  --r2-small-gap: 10px;
+  --r2-sub-fs: 13px;
+
+  /* page header (handover §11) */
+  --r2-fs-page-title: 96px;
+  --r2-fs-page-sub: 24px;
+  --r2-title-gap: 8px;
+  --r2-phonebar-h: 50px;
+  --r2-phonebar-avatar: 36px;
+
+  /* segmented controls (handover §13) */
+  --r2-seg-pad: 4px;
+  --r2-seg-gap: 4px;
+  --r2-seg-h: 38px;
+
+  /* cards and page body */
+  --r2-card-pad: 20px;
+  --r2-card-r: 20px;
+  --r2-hero-corner: 40px;
+  --r2-hero-r: 20px 40px 20px 20px;
+  --r2-body-pad: var(--r2-section-gap) var(--r2-margin) var(--r2-page-bottom, 120px);
+  --r2-stack-gap: 24px;
+  --r2-gap-md: 32px;
+  --r2-block-gap: var(--r2-section-gap);
 
   /* motion */
   --r2-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -65,7 +95,7 @@
 @media (max-width: 767px) {
   [data-r2] {
     /* Clear the dock bar, the paste FAB (56 + 12 gap) and some air. */
-    --r2-page-bottom: calc(var(--r2-dock-h) + env(safe-area-inset-bottom, 0px) + 12px + 56px + 24px);
+    --r2-page-bottom: calc(var(--r2-dock-h) + env(safe-area-inset-bottom, 0px) + 10px + 56px + 24px);
     --r2-margin: 20px;
     --r2-section-gap: 32px;
     --r2-fs-display: 56px;
@@ -74,14 +104,37 @@
     --r2-fs-sentence: 19px;
     --r2-fs-body: 15px;
     --r2-fs-caption: 12px;
-    --r2-bar-h: 60px;
-    --r2-bar-name: 23px;
-    --r2-bar-points: 40px;
-    --r2-bar-avatar: 38px;
-    --r2-place-col: 22px;
-    --r2-bar-gap: 10px;
-    --r2-bar-min: 204px;
-    --r2-pending-w: 176px;
+    --r2-bar-h: 44px;
+    --r2-bar-name: 18px;
+    --r2-bar-points: 26px;
+    --r2-bar-avatar: 30px;
+    --r2-place-col: 18px;
+    --r2-bar-gap: 8px;
+    --r2-bar-min: 120px;
+    --r2-bar-span: 156px;
+    --r2-small-min: 88px;
+    --r2-small-span: 188px;
+    --r2-pending-w: 140px; /* 120 bar + gap + dash */
+    --r2-bar-row-gap: 10px;
+    --r2-bar-pad: 0 10px 0 5px;
+    --r2-bar-inner-gap: 8px;
+    --r2-place-fs: 24px;
+    --r2-row-gap: 8px;
+    --r2-small-place: 18px;
+    --r2-small-gap: 8px;
+    --r2-small-place-fs: 16px;
+    --r2-sub-fs: 9px;
+
+    --r2-fs-page-title: 44px;
+    --r2-fs-page-sub: 15px;
+    --r2-seg-h: 32px;
+    --r2-card-pad: 18px;
+    --r2-hero-corner: 32px;
+    --r2-hero-r: 20px 32px 20px 20px;
+    --r2-body-pad: 8px var(--r2-margin) 24px var(--r2-margin);
+    --r2-stack-gap: 16px;
+    --r2-gap-md: 16px;
+    --r2-block-gap: 16px;
   }
 }
 
@@ -134,7 +187,7 @@ html:has([data-r2][data-mode="dark"]) body {
 }
 
 @media (max-width: 767px) {
-  [data-r2] .r2-sub { font-size: 10px !important; }
+  [data-r2] .r2-sub { font-size: var(--r2-sub-fs) !important; }
 }
 
 /* day dots on standings bars: desktop only */
@@ -186,12 +239,12 @@ html:has([data-r2][data-mode="dark"]) body {
 
 /* week overview layout */
 [data-r2] { --r2-panel-pad: 24px; }
-@media (max-width: 767px) { [data-r2] { --r2-panel-pad: 18px; } }
-[data-r2] .r2-week-top { display: grid; grid-template-columns: minmax(0, 1fr); --r2-bar-row-gap: 8px; }
+@media (max-width: 767px) { [data-r2] { --r2-panel-pad: var(--r2-card-pad); } }
+[data-r2] .r2-week-top { display: grid; grid-template-columns: minmax(0, 1fr); }
 [data-r2] .r2-week-bottom { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 [data-r2] .r2-winners { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 @media (min-width: 768px) {
-  [data-r2] .r2-week-top { grid-template-columns: minmax(0, 1fr) 300px; column-gap: 32px; --r2-bar-h: 74px; }
+  [data-r2] .r2-week-top { grid-template-columns: minmax(0, 1fr) 300px; column-gap: 32px; }
   [data-r2] .r2-week-bottom { grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; align-items: start; }
   [data-r2] .r2-winners { grid-template-columns: 1fr 1fr; }
 }
@@ -279,3 +332,68 @@ html:has([data-r2][data-mode="dark"]) body {
 [data-r2] :focus-visible { outline: 2px solid var(--r2-focus, var(--r2-lime)); outline-offset: 2px; }
 [data-r2][data-mode="light"] { --r2-focus: var(--r2-ink); }
 [data-r2] .r2-field:focus-visible { outline-offset: 0; }
+
+/* standings bar width: desktop proportional (--r2-w-d), phone affine 120 + 156 * p / leader (--r2-w-p) */
+[data-r2] .r2-bar-wrap { --r2-w: var(--r2-w-d); width: var(--r2-w); }
+@media (max-width: 767px) { [data-r2] .r2-bar-wrap { --r2-w: var(--r2-w-p, var(--r2-w-d)); } }
+
+/* segmented controls: one size everywhere */
+[data-r2] .r2-seg { display: inline-flex; padding: var(--r2-seg-pad); gap: var(--r2-seg-gap); border-radius: 99px; background: var(--r2-surface); }
+[data-r2] .r2-seg > button, [data-r2] .r2-seg-pill { height: var(--r2-seg-h); }
+
+/* Wrapped landing: 4x4 mesh from stacked radial gradients (handover §14). Registered custom properties let
+   the colours and the four inner points interpolate; keyframe 1 is the resting state. */
+@property --r2-mc0 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --r2-mc1 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --r2-mc2 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --r2-mc3 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --r2-mc4 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --r2-mc5 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --r2-mc6 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --r2-mc7 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --r2-mc8 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --r2-mc9 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --r2-mc10 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --r2-mc11 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --r2-mx0 { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+@property --r2-my0 { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+@property --r2-mx1 { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+@property --r2-my1 { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+@property --r2-mx2 { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+@property --r2-my2 { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+@property --r2-mx3 { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+@property --r2-my3 { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+[data-r2] .r2-mesh { --r2-mc0: var(--r2-violet); --r2-mc1: var(--r2-hot); --r2-mc2: var(--r2-pink); --r2-mc3: var(--r2-orange); --r2-mc4: var(--r2-sky); --r2-mc5: var(--r2-lime); --r2-mc6: var(--r2-teal); --r2-mc7: var(--r2-pink); --r2-mc8: var(--r2-lime); --r2-mc9: var(--r2-violet); --r2-mc10: var(--r2-hot); --r2-mc11: var(--r2-sky); --r2-mx0: 33.333%; --r2-my0: 33.333%; --r2-mx1: 66.667%; --r2-my1: 33.333%; --r2-mx2: 33.333%; --r2-my2: 66.667%; --r2-mx3: 66.667%; --r2-my3: 66.667%;
+  background-color: #120A24;
+  background-image:
+    radial-gradient(36% 36% at 0% 0%, var(--r2-mc0), transparent),
+    radial-gradient(36% 36% at 33.333% 0%, var(--r2-mc1), transparent),
+    radial-gradient(36% 36% at 66.667% 0%, var(--r2-mc2), transparent),
+    radial-gradient(36% 36% at 100% 0%, var(--r2-mc3), transparent),
+    radial-gradient(36% 36% at 100% 33.333%, var(--r2-mc4), transparent),
+    radial-gradient(36% 36% at 100% 66.667%, var(--r2-mc5), transparent),
+    radial-gradient(36% 36% at 100% 100%, var(--r2-mc6), transparent),
+    radial-gradient(36% 36% at 66.667% 100%, var(--r2-mc7), transparent),
+    radial-gradient(36% 36% at 33.333% 100%, var(--r2-mc8), transparent),
+    radial-gradient(36% 36% at 0% 100%, var(--r2-mc9), transparent),
+    radial-gradient(36% 36% at 0% 66.667%, var(--r2-mc10), transparent),
+    radial-gradient(36% 36% at 0% 33.333%, var(--r2-mc11), transparent),
+    radial-gradient(40% 40% at var(--r2-mx0) var(--r2-my0), #1B1033, transparent),
+    radial-gradient(40% 40% at var(--r2-mx1) var(--r2-my1), #261445, transparent),
+    radial-gradient(40% 40% at var(--r2-mx2) var(--r2-my2), #261445, transparent),
+    radial-gradient(40% 40% at var(--r2-mx3) var(--r2-my3), #2A1650, transparent);
+  animation: r2-mesh 14s ease-in-out infinite alternate; }
+@keyframes r2-mesh { from { --r2-mc0: var(--r2-violet); --r2-mc1: var(--r2-hot); --r2-mc2: var(--r2-pink); --r2-mc3: var(--r2-orange); --r2-mc4: var(--r2-sky); --r2-mc5: var(--r2-lime); --r2-mc6: var(--r2-teal); --r2-mc7: var(--r2-pink); --r2-mc8: var(--r2-lime); --r2-mc9: var(--r2-violet); --r2-mc10: var(--r2-hot); --r2-mc11: var(--r2-sky); --r2-mx0: 33.333%; --r2-my0: 33.333%; --r2-mx1: 66.667%; --r2-my1: 33.333%; --r2-mx2: 33.333%; --r2-my2: 66.667%; --r2-mx3: 66.667%; --r2-my3: 66.667%; } to { --r2-mc0: var(--r2-hot); --r2-mc1: var(--r2-pink); --r2-mc2: var(--r2-orange); --r2-mc3: var(--r2-sky); --r2-mc4: var(--r2-lime); --r2-mc5: var(--r2-teal); --r2-mc6: var(--r2-pink); --r2-mc7: var(--r2-lime); --r2-mc8: var(--r2-violet); --r2-mc9: var(--r2-hot); --r2-mc10: var(--r2-sky); --r2-mc11: var(--r2-violet); --r2-mx0: 39.333%; --r2-my0: 39.333%; --r2-mx1: 60.667%; --r2-my1: 39.333%; --r2-mx2: 39.333%; --r2-my2: 60.667%; --r2-mx3: 60.667%; --r2-my3: 60.667%; } }
+[data-r2] .r2-mesh[data-paused="true"] { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { [data-r2] .r2-mesh { animation: none; } }
+
+/* Wrapped landing deck cards: 40 desktop, hero corner shape on phone; the play button is full width on phone */
+[data-r2] .r2-wcard { border-radius: 40px; }
+[data-r2] .r2-wcard-cta { align-self: flex-start; }
+@media (max-width: 767px) {
+  [data-r2] .r2-wcard { border-radius: var(--r2-hero-r); padding: var(--r2-card-pad) !important; min-height: 0 !important; }
+  [data-r2] .r2-wcard-cta { align-self: stretch; }
+}
+[data-r2] .r2-wtitle { text-align: center; }
+@media (max-width: 767px) { [data-r2] .r2-wtitle { text-align: left; align-self: stretch; } }
+@media (min-width: 768px) { [data-r2] .r2-wcard { min-height: 520px !important; } [data-r2] [data-testid="r2-wrapped"] { gap: 40px !important; } }

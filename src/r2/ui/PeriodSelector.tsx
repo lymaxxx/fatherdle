@@ -47,15 +47,15 @@ export function PeriodSelector<T extends string = string>({ options, value, onCh
       role="tablist"
       aria-label={ariaLabel}
       className={className}
-      style={{ position: "relative", display: "inline-flex", padding: 4, gap: 0, borderRadius: 99, background: "var(--r2-surface)" }}
+      style={{ position: "relative", display: "inline-flex", padding: "var(--r2-seg-pad)", gap: "var(--r2-seg-gap)", borderRadius: 99, background: "var(--r2-surface)" }}
     >
       {box ? (
         <span
           aria-hidden
           style={{
             position: "absolute",
-            top: 4,
-            bottom: 4,
+            top: "var(--r2-seg-pad)",
+            bottom: "var(--r2-seg-pad)",
             left: box.left,
             width: box.width,
             borderRadius: 99,
@@ -80,8 +80,8 @@ export function PeriodSelector<T extends string = string>({ options, value, onCh
             style={{
               position: "relative",
               zIndex: 1,
-              height: 36,
-              padding: "0 var(--r2-seg-pad, 16px)",
+              height: "var(--r2-seg-h)",
+              padding: "0 var(--r2-seg-px, 16px)",
               border: 0,
               background: "transparent",
               borderRadius: 99,

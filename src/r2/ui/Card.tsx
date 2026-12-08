@@ -13,13 +13,13 @@ export interface CardProps {
 }
 
 /** Surface container, radius 20. Ink text on a coloured fill; text colour on the surface. */
-export function Card({ children, color, oversized, padding = 20, className, style, as: Tag = "div" }: CardProps) {
-  const R = 20;
-  const O = 40;
+export function Card({ children, color, oversized, padding = "var(--r2-card-pad, 20px)", className, style, as: Tag = "div" }: CardProps) {
+  const R = "var(--r2-card-r, 20px)";
+  const O = "var(--r2-hero-corner, 40px)"; // 40 desktop, 32 phone
   let radius: string | number = R;
   if (oversized) {
     const corner = oversized === true ? "br" : oversized;
-    radius = `${corner === "tl" ? O : R}px ${corner === "tr" ? O : R}px ${corner === "br" ? O : R}px ${corner === "bl" ? O : R}px`;
+    radius = `${corner === "tl" ? O : R} ${corner === "tr" ? O : R} ${corner === "br" ? O : R} ${corner === "bl" ? O : R}`;
   }
   return (
     <Tag

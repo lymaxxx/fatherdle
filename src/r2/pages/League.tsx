@@ -18,7 +18,6 @@ import { MondayRecap, recapDismissed } from "@/r2/blocks/league/MondayRecap";
 import { EmptyRoom } from "@/r2/blocks/league/EmptyRoom";
 import { SectionHeading } from "@/r2/ui/SectionHeading";
 import { ShareModal } from "@/r2/overlays/ShareModal";
-import { WrappedBanner } from "@/r2/blocks/league/WrappedBanner";
 import { ShareWeekModal } from "@/r2/blocks/ShareWeek";
 import type { R2League } from "@/lib/analytics/r2/types";
 
@@ -96,7 +95,6 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
   if (monday && L.recap) {
     return (
       <div data-testid="r2-league">
-        <WrappedBanner />
         <MondayRecap recap={L.recap} onShare={() => setShare(true)} onDismiss={() => setRecapOff(true)} />
         <div className="r2-league-lower" style={{ display: "grid", gap: "var(--r2-section-gap) 48px", marginTop: "var(--r2-section-gap)" }}>
           <section>
@@ -114,7 +112,6 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
 
   return (
     <div data-testid="r2-league">
-      <WrappedBanner />
       <PageHeader title="League" subline={L.subline} right={L.empty ? undefined : <span className="max-md:hidden">{selector}</span>} />
 
       {L.empty ? (
@@ -122,7 +119,7 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
       ) : (
         <>
           {view !== "leagues" ? (
-            <div style={{ marginTop: 24, overflowX: "auto", paddingBottom: 2 }}>
+            <div style={{ marginTop: "var(--r2-stack-gap)", overflowX: "auto", paddingBottom: 2 }}>
               <WeekTimeline
                 days={L.timeline.days.map((d) => ({ dow: d.dow, state: d.state, winners: d.winners.map((w) => ({ initials: w.initials, color: w.color, slug: w.name.toLowerCase() })) }))}
                 todayText={L.timeline.todayText}
@@ -130,7 +127,7 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
               />
             </div>
           ) : null}
-          <div className="md:hidden" style={{ marginTop: 20 }}>
+          <div className="md:hidden" style={{ marginTop: "var(--r2-stack-gap)" }}>
             {selector}
           </div>
 
@@ -140,7 +137,7 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
             </div>
           ) : (
             <>
-              <div style={{ marginTop: 32 }}>
+              <div style={{ marginTop: "var(--r2-gap-md)" }}>
                 <Standings
                   rows={view === "week" ? L.week.standings : L.today.standings}
                   mode={view === "week" ? "week" : "today"}

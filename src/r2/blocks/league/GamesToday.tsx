@@ -84,7 +84,7 @@ function SoloTile({ tile }: { tile: R2GameTile }) {
   return (
     <Link
       href={`/test/games/${tile.slug}`}
-      style={{ display: "block", padding: 20, borderRadius: 20, background: "var(--r2-surface)", borderTop: `3px solid ${edge}`, color: "var(--r2-text)", textDecoration: "none" }}
+      style={{ display: "block", padding: "var(--r2-card-pad)", borderRadius: "var(--r2-card-r)", background: "var(--r2-surface)", borderTop: `3px solid ${edge}`, color: "var(--r2-text)", textDecoration: "none" }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
         <GameIcon slug={tile.slug} size={40} />

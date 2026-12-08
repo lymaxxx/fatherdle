@@ -9,7 +9,7 @@ function dayNumber(iso: string): number {
 
 /**
  * Whether the Wrapped pill shows for `todayDate` (YYYY-MM-DD, the app's "today").
- * Teaser (locked, with a countdown) from Dec 24, open Dec 31 - Jan 31, hidden otherwise.
+ * Teaser (locked, with a countdown) from Oct 20, open 1 Nov - 31 Dec, hidden otherwise.
  * `force` (from ?wrapped=1 / ?wrapped=locked) overrides the dates.
  */
 export function wrappedVisibility(todayDate: string, force: WrappedForce = null): WrappedVisibility {
@@ -31,6 +31,21 @@ export function wrappedCountdown(todayDate: string, now: Date = new Date()): str
   const d = Math.floor(ms / 86400000);
   const hrs = Math.floor((ms % 86400000) / 3600000);
   return `${d}D ${hrs}H`;
+}
+
+/**
+ * Phone dock countdown: "12d 04h" until the open date (midnight local); below 24h "5h 12m".
+ * The time of day comes from `now`, the date from `todayDate`, so a pinned FATHERDLE_TODAY still ticks.
+ */
+export function wrappedOpensIn(todayDate: string, now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const cur = new Date(`${todayDate}T${pad(now.getHours())}:${pad(now.getMinutes())}:00`);
+  const open = new Date(`${WRAPPED.openFrom}T00:00:00`);
+  const mins = Number.isNaN(cur.getTime()) ? 0 : Math.max(0, Math.floor((open.getTime() - cur.getTime()) / 60000));
+  const d = Math.floor(mins / 1440);
+  const h = Math.floor((mins % 1440) / 60);
+  if (d >= 1) return `${d}d ${pad(h)}h`;
+  return `${h}h ${pad(mins % 60)}m`;
 }
 
 /** Reads ?wrapped= from a query string: "1"/"open" forces open, "locked" forces the locked pill. */

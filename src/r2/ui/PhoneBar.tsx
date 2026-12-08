@@ -20,8 +20,8 @@ export interface PhoneBarProps {
 /** Phone top bar (< 768px): logo left, room chip + avatar right. */
 export function PhoneBar({ alwaysVisible, roomName, meInitial, meColor, meName, onRoomClick }: PhoneBarProps) {
   return (
-    <header className={alwaysVisible ? undefined : "md:hidden"} style={{ padding: "14px var(--r2-margin) 10px", background: "var(--r2-bg)", position: "sticky", top: 0, zIndex: 30 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+    <header className={alwaysVisible ? undefined : "md:hidden"} style={{ height: "var(--r2-phonebar-h)", display: "flex", alignItems: "center", padding: "0 var(--r2-margin)", background: "var(--r2-bg)", position: "sticky", top: 0, zIndex: 30 }}>
+      <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
         <Link href="/test" aria-label="Puzzleague home" style={{ color: "var(--r2-text)", display: "flex" }}>
           <Logo small />
         </Link>
@@ -37,7 +37,7 @@ export function PhoneBar({ alwaysVisible, roomName, meInitial, meColor, meName, 
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{roomName || "Room"}</span>
             <ChevronsUpDown size={14} color="var(--r2-muted)" aria-hidden />
           </button>
-          <AvatarMenu initial={meInitial} color={meColor} size={40} name={meName} />
+          <AvatarMenu initial={meInitial} color={meColor} size={36} name={meName} />
         </div>
       </div>
     </header>

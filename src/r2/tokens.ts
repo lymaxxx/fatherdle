@@ -77,9 +77,10 @@ export type R2Mode = "dark" | "light";
 export const WRAPPED = {
   year: 2026,
   label: "WRAPPED '26",
-  teaserFrom: "2026-12-24",
-  openFrom: "2026-12-31",
-  openUntil: "2027-01-31",
+  /** Pre-launch countdown shows from here, live from `openFrom` through `openUntil` (inclusive), then nothing. */
+  teaserFrom: "2026-10-20",
+  openFrom: "2026-11-01",
+  openUntil: "2026-12-31",
 } as const;
 
 /** Fixed player colours (handover §2). Players beyond six cycle the remaining palette. */

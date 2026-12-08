@@ -74,7 +74,7 @@ function WeekView({ W, data }: { W: R2Week; data: Record<string, any> }) {
   const meId = W.standings.find((r) => r.you)?.player.id ?? "";
   return (
     <div data-testid="r2-week">
-      <Link href="/test" style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--r2-muted)", fontSize: 13, fontWeight: 600, textDecoration: "none", marginBottom: 6 }}>
+      <Link href="/test" className="max-md:hidden" style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--r2-muted)", fontSize: 13, fontWeight: 600, textDecoration: "none", marginBottom: 6 }}>
         <ArrowLeft size={14} aria-hidden /> League
       </Link>
       <PageHeader
@@ -99,7 +99,7 @@ function WeekView({ W, data }: { W: R2Week; data: Record<string, any> }) {
       />
       {/* phone: week arrows under the title */}
       <div className="md:hidden">
-        <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+        <div style={{ display: "flex", gap: 10, marginTop: "var(--r2-stack-gap)" }}>
           <RoundLink href={W.prevId ? `/test/league/${W.prevId}` : null} label="Previous week">
             <ChevronLeft size={20} aria-hidden />
           </RoundLink>
@@ -109,7 +109,7 @@ function WeekView({ W, data }: { W: R2Week; data: Record<string, any> }) {
         </div>
       </div>
 
-      <div style={{ marginTop: "var(--r2-section-gap)" }}>
+      <div style={{ marginTop: "var(--r2-block-gap)" }}>
         <SectionHeading right={<span className="max-md:hidden" style={{ fontSize: 14, fontWeight: 600, textAlign: "right", maxWidth: 520, display: "block" }}>{W.headline}</span>}>
           {W.final ? "Final standings" : "Standings so far"}
         </SectionHeading>
@@ -125,7 +125,7 @@ function WeekView({ W, data }: { W: R2Week; data: Record<string, any> }) {
       </div>
 
       {W.grid.rows.length > 0 ? (
-        <Panel style={{ marginTop: "var(--r2-section-gap)" }}>
+        <Panel style={{ marginTop: "var(--r2-block-gap)" }}>
           <SectionHeading sentence={W.grid.sentence || undefined}>Day by day</SectionHeading>
           <div style={{ marginTop: 18, overflowX: "auto" }}>
             <DayGrid W={W} />
@@ -133,7 +133,7 @@ function WeekView({ W, data }: { W: R2Week; data: Record<string, any> }) {
         </Panel>
       ) : null}
 
-      <div className="r2-week-bottom" style={{ marginTop: 32 }}>
+      <div className="r2-week-bottom" style={{ marginTop: "var(--r2-gap-md)" }}>
         <Panel>
           <SectionHeading sentence={W.gameWinners.sentence || undefined}>Game winners</SectionHeading>
           {W.gameWinners.items.length === 0 ? (

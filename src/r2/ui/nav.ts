@@ -27,3 +27,9 @@ export function activeNav(pathname: string): NavTarget["id"] | null {
   if (p.startsWith("/test/players")) return "players";
   return null;
 }
+
+/** Phone dock order: League · Feed · Games · Stats · Players (the desktop header keeps Statistics before Games). */
+export function dockTargets(opts: { firstGame: string; meId: string }): NavTarget[] {
+  const all = navTargets(opts);
+  return (["league", "feed", "games", "stats", "players"] as const).map((id) => all.find((t) => t.id === id)!);
+}

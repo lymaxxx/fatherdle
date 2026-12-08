@@ -69,7 +69,9 @@ export function StandingsBar({
   const big = size === "big";
   const pending = state === "pending" || points == null;
   const shown = useCountUp(points, animate ? 600 : 0, index * 60);
-  const frac = pending ? PENDING_BAR : Math.min(1, (points ?? 0) * scale);
+  // Guard against a zero/NaN leader (scale is 1 / leaderPoints): no points means the minimum bar.
+  const rawFrac = (points ?? 0) * scale;
+  const frac = pending ? PENDING_BAR : Number.isFinite(rawFrac) ? Math.max(0, Math.min(1, rawFrac)) : 0;
   // Bar length is proportional to points over (track - room for the points text); the points sit right after the
   // bar end, so the leader's bar + points reach the right edge of the column.
   const reserve = big ? "calc(var(--r2-pw) + var(--r2-bar-gap))" : "calc(var(--r2-pw) + 10px)";
@@ -84,6 +86,13 @@ export function StandingsBar({
     : !big && matchBig
       ? `max(calc(${frac.toFixed(4)} * (${track} - ${bigReserve}) + ${reserve}), calc(${minBar} + ${reserve}))`
       : `max(calc(${frac.toFixed(4)} * (${track} - ${reserve}) + ${reserve}), calc(${minBar} + ${reserve}))`;
+  // Phone: affine in points / leaderPoints. Big 120 + 156 * f, small 88 + 188 * f (pending stays at the minimum).
+  const phoneFrac = frac.toFixed(4);
+  const phoneWidth = pending
+    ? "max-content"
+    : big
+      ? `calc(var(--r2-bar-min) + var(--r2-bar-span) * ${phoneFrac} + var(--r2-bar-gap) + var(--r2-pw))`
+      : `calc(var(--r2-small-min) + var(--r2-small-span) * ${phoneFrac} + 10px + var(--r2-pw))`;
   const isYou = you ?? state === "you";
   const ink = "var(--r2-ink)";
   const textOnBar = pending || !big ? (onPaper ? ink : "var(--r2-text)") : ink;
@@ -111,7 +120,7 @@ export function StandingsBar({
       style={{
         display: "flex",
         alignItems: "center",
-        gap: big ? 18 : 10,
+        gap: big ? "var(--r2-row-gap)" : "var(--r2-small-gap)",
         height: big ? "var(--r2-bar-h)" : 32,
         width: "100%",
         ["--r2-pw" as string]: big ? `calc(var(--r2-bar-points) * 0.47 * ${digits})` : `${digits * 10}px`,
@@ -120,10 +129,10 @@ export function StandingsBar({
       <span
         className="r2-display"
         style={{
-          width: big ? "var(--r2-place-col)" : 28,
+          width: big ? "var(--r2-place-col)" : "var(--r2-small-place)",
           flex: "none",
           textAlign: big ? "left" : "right",
-          fontSize: big ? 48 : 20,
+          fontSize: big ? "var(--r2-place-fs)" : "var(--r2-small-place-fs, 20px)",
           lineHeight: 1,
           color: placeColor,
         }}
@@ -132,12 +141,12 @@ export function StandingsBar({
       </span>
       <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", height: "100%" }}>
         <div
-          className={animate && !pending ? "r2-grow-w" : undefined}
+          className={animate && !pending ? "r2-bar-wrap r2-grow-w" : "r2-bar-wrap"}
           style={
             {
-              "--r2-w": width,
+              "--r2-w-d": width,
+              "--r2-w-p": phoneWidth,
               "--r2-i": index,
-              width,
               // My own small row keeps its full name and chip (YOU never eats the name).
               minWidth: pending ? (big ? "var(--r2-pending-w)" : "30%") : isYou && !big ? "max-content" : 0,
               maxWidth: "100%",
@@ -157,8 +166,8 @@ export function StandingsBar({
               borderRadius: 99,
               display: "flex",
               alignItems: "center",
-              gap: big ? 14 : 8,
-              padding: big ? "0 22px 0 16px" : "0 14px",
+              gap: big ? "var(--r2-bar-inner-gap)" : 8,
+              padding: big ? "var(--r2-bar-pad)" : "0 14px",
               overflow: "hidden",
             }}
           >
@@ -193,7 +202,7 @@ export function StandingsBar({
                 ) : null}
               </div>
               {big ? (
-                <span style={{ fontSize: 13, fontWeight: 600, color: subColor, lineHeight: 1.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} className="r2-sub">
+                <span style={{ fontSize: "var(--r2-sub-fs)", fontWeight: 600, color: subColor, lineHeight: 1.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} className="r2-sub">
                   {subline ?? (pending ? (
                     <>
                       <span className="max-md:hidden">Nothing submitted yet</span>

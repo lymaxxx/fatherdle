@@ -74,7 +74,7 @@ function GameCard({ g }: { g: R2PlayerGameCard }) {
   const mutedFg = on ? "var(--r2-ink-muted)" : "var(--r2-muted)";
   const visual = g.visual;
   return (
-    <Card color={on ? g.color : undefined} padding={18} className="r2-pl-card" as="article">
+    <Card color={on ? g.color : undefined} className="r2-pl-card" as="article">
       <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
         <GameIcon slug={g.slug} size={30} />
         <span style={{ fontSize: 16, fontWeight: 700, flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: fg }}>{g.name}</span>
@@ -87,8 +87,8 @@ function GameCard({ g }: { g: R2PlayerGameCard }) {
         <span style={{ fontSize: 12, fontWeight: 600, color: mutedFg }}>{g.unit}</span>
       </div>
       {visual ? (
-        // Phone: curves only on the best cards; the others stay a number and a note.
-        <div className={on ? "r2-pl-visual" : "r2-pl-visual max-md:hidden"} style={{ flex: 1, display: "flex", alignItems: "flex-end", paddingTop: 8 }}>
+        // Every card shows its graph, on phone too.
+        <div className="r2-pl-visual" style={{ flex: 1, display: "flex", alignItems: "flex-end", paddingTop: 8 }}>
           <div className={on ? undefined : "r2-pl-gc"} style={{ width: "100%", "--gc": g.color, color: on ? "var(--r2-ink)" : undefined } as React.CSSProperties}>
             {visual.kind === "curve" ? (
               <DensityCurve mean={visual.mean} sd={visual.sd} avgLabel={visual.avgLabel} minLabel={visual.minLabel} maxLabel={visual.maxLabel} width={300} height={84} color="currentColor" />

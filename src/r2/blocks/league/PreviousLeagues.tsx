@@ -75,7 +75,7 @@ export function YourRecord({ record }: { record: R2MyRecord }) {
     </div>
   );
   return (
-    <div style={{ background: "var(--r2-surface)", borderRadius: 20, padding: 20, display: "flex", flexDirection: "column", gap: 14 }} data-testid="r2-your-record">
+    <div style={{ background: "var(--r2-surface)", borderRadius: "var(--r2-card-r)", padding: "var(--r2-card-pad)", display: "flex", flexDirection: "column", gap: 14 }} data-testid="r2-your-record">
       <span className="r2-display" style={{ fontSize: 12, letterSpacing: "0.08em", color: "var(--r2-muted)" }}>
         YOUR RECORD
       </span>
