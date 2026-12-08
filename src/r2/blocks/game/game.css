@@ -14,15 +14,25 @@
 @media (min-width: 1180px) { [data-r2] .r2-game { grid-template-columns: 240px minmax(0, 1fr); } }
 
 /* hero: title, sentence, status | ring on the right (phone: ring and status share the third row) */
-[data-r2] .r2-game-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "title title" "sentence sentence" "ring status"; gap: 12px 16px; align-items: center; }
-[data-r2] .r2-game-hero-noring { grid-template-areas: "title title" "sentence sentence" "status status"; }
+[data-r2] .r2-game-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "title title" "sentence sentence" "ring status" "actions actions"; gap: 12px 16px; align-items: center; }
+[data-r2] .r2-game-hero-noring { grid-template-areas: "title title" "sentence sentence" "status status" "actions actions"; }
+[data-r2] .r2-game-hero-off { grid-template-areas: "title title" "sentence sentence" "ring ring"; }
+[data-r2] .r2-game-hero-off.r2-game-hero-noring { grid-template-areas: "title title" "sentence sentence"; }
 [data-r2] .r2-game-hero > .area-title { grid-area: title; min-width: 0; }
 [data-r2] .r2-game-hero > .area-sentence { grid-area: sentence; }
 [data-r2] .r2-game-hero > .area-status { grid-area: status; }
 [data-r2] .r2-game-hero > .area-ring { grid-area: ring; }
+[data-r2] .r2-game-hero > .area-actions { grid-area: actions; }
+/* Play + share: phone is a full-width Play pill and the round share under the ring; desktop is their own row bottom-left. */
+[data-r2] .r2-game-actions { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+[data-r2] .r2-game-play { flex: 1; height: 48px; gap: 8px; font-size: 16px; padding: 0 20px; }
 @media (min-width: 768px) {
-  [data-r2] .r2-game-hero { min-height: 196px; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title ring" "sentence ring" "status ring"; gap: 12px 32px; }
-  [data-r2] .r2-game-hero-noring { min-height: 0; grid-template-areas: "title" "sentence" "status"; grid-template-columns: minmax(0, 1fr); }
+  [data-r2] .r2-game-hero { min-height: 196px; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title ring" "sentence ring" "status ring" "actions ring"; gap: 12px 32px; }
+  [data-r2] .r2-game-hero-noring { min-height: 0; grid-template-areas: "title" "sentence" "status" "actions"; grid-template-columns: minmax(0, 1fr); }
+  [data-r2] .r2-game-hero-off { grid-template-areas: "title ring" "sentence ring"; }
+  [data-r2] .r2-game-hero-off.r2-game-hero-noring { grid-template-areas: "title" "sentence"; }
+  [data-r2] .r2-game-actions { margin-top: 8px; gap: 10px; }
+  [data-r2] .r2-game-play { flex: none; height: 40px; padding: 0 20px; font-size: 14px; }
 }
 
 /* rail (desktop) and strip (phone) */

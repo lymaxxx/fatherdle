@@ -8,8 +8,7 @@ import { EmptyState } from "@/r2/ui/EmptyState";
 import { useLeague } from "@/r2/hooks/useLeague";
 import { useShellData } from "@/r2/hooks/useShellData";
 import { ShareModal } from "@/r2/overlays/ShareModal";
-import { addDays } from "@/lib/analytics/dates";
-import type { DatePeriod, GameSlug } from "@/lib/types";
+import type { GameSlug } from "@/lib/types";
 import { GameRail, GameStrip } from "@/r2/blocks/game/Rail";
 import { GameHero, OffBanner } from "@/r2/blocks/game/Hero";
 import { TodayBlock } from "@/r2/blocks/game/Today";
@@ -33,8 +32,6 @@ function LowBox({ text }: { text: string }) {
 function Body({ game, today, loading, meId }: { game: R2GamePage; today: string; loading: boolean; meId: string }) {
   // Records sit beside today and the averages when there is no history strip to pair them with.
   const [shareOpen, setShareOpen] = useState(false);
-  // The lean game view carries no period: share the last 7 days ending today.
-  const period: DatePeriod = { preset: "week", startDate: addDays(today, -6), endDate: today, label: "Last 7 days", prevStartDate: null, prevEndDate: null, prevLabel: null };
   const recordsUp = !game.history && !!game.records;
   const firstRow = !!game.today || !!game.average || recordsUp;
   const rest = (
@@ -77,7 +74,7 @@ function Body({ game, today, loading, meId }: { game: R2GamePage; today: string;
       ) : (
         rest
       )}
-      <ShareModal isOpen={shareOpen} onClose={() => setShareOpen(false)} mode="game" playerId={meId} gameSlug={game.slug as GameSlug} period={period} />
+      <ShareModal isOpen={shareOpen} onClose={() => setShareOpen(false)} card="game" playerId={meId} gameSlug={game.slug as GameSlug} period="week" date={today} />
     </div>
   );
 }

@@ -6,8 +6,6 @@ import { ErrorState } from "@/r2/ui/ErrorState";
 import { EmptyState } from "@/r2/ui/EmptyState";
 import { useLeague } from "@/r2/hooks/useLeague";
 import { ShareModal } from "@/r2/overlays/ShareModal";
-import { addDays } from "@/lib/analytics/dates";
-import type { DatePeriod } from "@/lib/types";
 import { pcolor } from "@/r2/blocks/game/shared";
 import { PlayerRail, PlayerStrip } from "@/r2/blocks/player/Rail";
 import { PlayerHeroBlock } from "@/r2/blocks/player/Hero";
@@ -20,12 +18,10 @@ function Body({ page, loading, todayDate }: { page: R2PlayerPage; loading: boole
   const hero = page.hero!;
   const color = pcolor(hero.player);
   const [shareOpen, setShareOpen] = useState(false);
-  // The lean player view carries no period: share the last 7 days ending today.
-  const period: DatePeriod = { preset: "week", startDate: addDays(todayDate, -6), endDate: todayDate, label: "Last 7 days", prevStartDate: null, prevEndDate: null, prevLabel: null };
   return (
     <div className="r2-pl-main" data-testid="r2-player" data-state={page.state} style={{ opacity: loading ? 0.6 : 1, transition: "opacity var(--r2-t-base) var(--r2-ease-out)" }}>
       <PlayerHeroBlock hero={hero} state={page.state as "ok" | "new"} onShare={page.state === "ok" && todayDate ? () => setShareOpen(true) : undefined} />
-      <ShareModal isOpen={shareOpen} onClose={() => setShareOpen(false)} mode="player" playerId={hero.player.id} period={period} />
+      <ShareModal isOpen={shareOpen} onClose={() => setShareOpen(false)} card="player" playerId={hero.player.id} period="week" date={todayDate} />
       {page.state === "new" && page.low ? <LowBlock low={page.low} /> : null}
       {page.finish || page.showing ? (
         <div className="r2-pl-row">

@@ -1,0 +1,8 @@
+/* The one share button (handover 12): lime fill, 2px ink stroke, ink share-2 icon. 44 round on phone, 40 pill on desktop. */
+[data-r2] .r2-share-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; width: 44px; height: 44px; padding: 0; border-radius: 99px; border: 2px solid var(--r2-ink); background: var(--r2-lime); color: var(--r2-ink); cursor: pointer; font-family: var(--r2-font-body); font-size: 14px; font-weight: 700; line-height: 1; white-space: nowrap; transition: transform var(--r2-t-fast) var(--r2-ease-out); }
+[data-r2] .r2-share-btn:active { transform: scale(0.97); }
+[data-r2] .r2-share-btn > span { display: none; }
+@media (min-width: 768px) {
+  [data-r2] .r2-share-btn { width: auto; height: 40px; padding: 0 18px; }
+  [data-r2] .r2-share-btn > span { display: inline; }
+}

@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Share, Star } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
 import { PageHeader } from "@/r2/ui/PageHeader";
 import { SectionHeading } from "@/r2/ui/SectionHeading";
 import { PointsSticker } from "@/r2/ui/Sticker";
@@ -14,7 +14,8 @@ import { ErrorState } from "@/r2/ui/ErrorState";
 import { EmptyState } from "@/r2/ui/EmptyState";
 import { useLeague } from "@/r2/hooks/useLeague";
 import { Standings } from "@/r2/blocks/league/Standings";
-import { ShareWeekModal } from "@/r2/blocks/ShareWeek";
+import { ShareModal } from "@/r2/overlays/ShareModal";
+import { ShareCardButton } from "@/r2/ui/ShareCardButton";
 import { playerColorOf } from "@/r2/tokens";
 import { mondayOfWeekId } from "@/lib/analytics/r2/weekid";
 import type { R2PlayerRef, R2Week } from "@/lib/analytics/r2/types";
@@ -90,10 +91,7 @@ function WeekView({ W, data }: { W: R2Week; data: Record<string, any> }) {
                 <ChevronRight size={20} aria-hidden />
               </RoundLink>
             </span>
-            <button type="button" onClick={() => setShare(true)} aria-label="Share card" style={{ display: "inline-flex", alignItems: "center", gap: 8, height: 44, padding: "0 18px", borderRadius: 99, border: 0, background: "var(--r2-lime)", color: "var(--r2-ink)", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
-              <Share size={16} aria-hidden />
-              <span className="max-md:hidden">Share card</span>
-            </button>
+            <ShareCardButton onClick={() => setShare(true)} />
           </span>
         }
       />
@@ -204,7 +202,7 @@ function WeekView({ W, data }: { W: R2Week; data: Record<string, any> }) {
         </div>
       </div>
 
-      <ShareWeekModal open={share} onClose={() => setShare(false)} week={{ startDate: W.startDate, endDate: W.endDate }} final={W.final} period={data.period} playerId={meId} />
+      <ShareModal isOpen={share} onClose={() => setShare(false)} card="league" playerId={meId} period="week" date={W.startDate} />
     </div>
   );
 }
