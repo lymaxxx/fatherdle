@@ -31,7 +31,7 @@ export function WrappedLanding() {
     <div data-testid="r2-wrapped" style={{ maxWidth: 960, margin: "0 auto", display: "flex", flexDirection: "column", alignItems: "center", gap: 36 }}>
       <div style={{ textAlign: "center" }}>
         <h1 className="r2-display" style={{ margin: 0, fontSize: "clamp(52px, 13vw, 120px)", lineHeight: 0.92, textTransform: "uppercase" }}>{WRAPPED.label}</h1>
-        <p style={{ margin: "10px 0 0", fontSize: "var(--r2-fs-sentence)", fontWeight: 600, color: "var(--r2-muted)" }}>1 Nov – 31 Dec, the bit we wrote down</p>
+        <p style={{ margin: "10px 0 0", fontSize: "var(--r2-fs-sentence)", fontWeight: 600, color: "var(--r2-muted)" }}>1 Nov – 31 Dec</p>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 28, justifyContent: "center", width: "100%" }}>
         {cards.map((c) => (
