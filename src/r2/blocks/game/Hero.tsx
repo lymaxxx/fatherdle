@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUpRight, Ban, Play, Share2 } from "lucide-react";
+import { Ban, Play } from "lucide-react";
 import { GAMES } from "@/lib/constants";
 import { Card } from "@/r2/ui/Card";
 import { GameIcon } from "@/r2/ui/GameIcon";
+import { ShareCardButton } from "@/r2/ui/ShareCardButton";
 import type { R2GamePage, R2GameRing } from "@/lib/analytics/r2/game-types";
 
 /**
@@ -126,12 +127,13 @@ export function HeroRing({ ring, size }: { ring: R2GameRing; size: number }) {
   );
 }
 
+/** Not a button, so an outlined tag: dashed 1.5px ink outline, ink at 13% fill, ink text. Never a filled pill (handover 10). */
 function StatusChip({ status }: { status: R2GamePage["hero"]["status"] }) {
-  const base: React.CSSProperties = { display: "inline-flex", alignItems: "center", height: 28, padding: "0 10px", borderRadius: 99, fontFamily: "var(--r2-font-body)", fontSize: 12, fontWeight: 700, letterSpacing: "0.3px", whiteSpace: "nowrap", lineHeight: 1 };
-  if (status.tone === "counts") return <span style={{ ...base, background: "var(--r2-ink)", color: "var(--r2-lime)" }}>{status.label}</span>;
-  if (status.tone === "pending") return <span style={{ ...base, boxShadow: "inset 0 0 0 2px var(--r2-ink)", color: "var(--r2-ink)" }}>{status.label}</span>;
-  if (status.tone === "off") return <span style={{ ...base, boxShadow: "inset 0 0 0 1.5px var(--r2-text)", color: "var(--r2-text)" }}>{status.label}</span>;
-  return <span style={{ ...base, background: "rgba(18,18,18,0.12)", color: "var(--r2-ink)" }}>{status.label}</span>;
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", height: 28, padding: "0 10px", borderRadius: 99, border: "1.5px dashed var(--r2-ink)", background: "rgba(18,18,18,0.13)", color: "var(--r2-ink)", fontFamily: "var(--r2-font-body)", fontSize: 12, fontWeight: 700, letterSpacing: "0.3px", whiteSpace: "nowrap", lineHeight: 1, boxSizing: "border-box" }}>
+      {status.label}
+    </span>
+  );
 }
 
 /** The "not tracked" banner above the hero. */
@@ -154,8 +156,9 @@ export function OffBanner({ title, sub }: { title: string; sub: string }) {
 export function GameHero({ game, onShare }: { game: R2GamePage; onShare?: () => void }) {
   const off = game.state === "off";
   const url = (GAMES as Record<string, { url?: string }>)[game.slug]?.url;
-  const pill: React.CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none", borderRadius: 99, background: "var(--r2-ink)", color: "var(--r2-lime)", fontFamily: "var(--r2-font-body)", fontWeight: 700, whiteSpace: "nowrap", textDecoration: "none", lineHeight: 1 };
-  const playLabel = game.name.length > 14 ? "" : ` ${game.name}`;
+  const play: React.CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none", borderRadius: 99, background: "var(--r2-ink)", color: "var(--r2-lime)", fontFamily: "var(--r2-font-body)", fontWeight: 700, whiteSpace: "nowrap", textDecoration: "none", lineHeight: 1 };
+  const playLabel = game.name.length > 14 ? "Play" : `Play ${game.name}`;
+  const actions = !off && (!!url || !!onShare);
   const hasRing = !!game.hero.ring;
   return (
     <Card
@@ -164,7 +167,7 @@ export function GameHero({ game, onShare }: { game: R2GamePage; onShare?: () => 
       padding="var(--r2-game-pad)"
       style={{ color: off ? "var(--r2-text)" : "var(--r2-ink)", overflow: "hidden" }}
     >
-      <div className={`r2-game-hero${hasRing ? "" : " r2-game-hero-noring"}`} data-testid="r2-game-hero">
+      <div className={`r2-game-hero${hasRing ? "" : " r2-game-hero-noring"}${off ? " r2-game-hero-off" : ""}${actions ? "" : " r2-game-hero-noactions"}`} data-testid="r2-game-hero">
         <div className="area-title" style={{ display: "flex", alignItems: "center", gap: 16 }}>
           <span className="max-md:hidden" style={{ display: "inline-flex" }}>
             <GameIcon slug={game.slug} size={64} />
@@ -173,29 +176,26 @@ export function GameHero({ game, onShare }: { game: R2GamePage; onShare?: () => 
             <GameIcon slug={game.slug} size={52} />
           </span>
           <FitTitle name={game.name} short={game.short} color={off ? "var(--r2-muted)" : undefined} />
-          {url && !off ? (
-            <>
-              <a href={url} target="_blank" rel="noreferrer" data-testid="r2-play" className="md:hidden" style={{ ...pill, gap: 6, height: 44, padding: "0 16px", fontSize: 14 }}>
-                <Play size={14} aria-hidden fill="currentColor" /> Play
-              </a>
-              <a href={url} target="_blank" rel="noreferrer" data-testid="r2-play-desktop" className="max-md:hidden" style={{ ...pill, gap: 10, height: 48, padding: "0 24px", fontSize: 15 }}>
-                <Play size={16} aria-hidden fill="currentColor" /> Play{playLabel} <ArrowUpRight size={16} aria-hidden />
-              </a>
-            </>
-          ) : null}
         </div>
         <p className="area-sentence" style={{ margin: 0, fontSize: "var(--r2-game-sentence)", fontWeight: 700, lineHeight: 1.2 }}>
           {game.hero.sentence}
         </p>
-        <div className="area-status" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
-          <StatusChip status={game.hero.status} />
-          <span style={{ fontSize: 13, fontWeight: 600, color: off ? "var(--r2-muted)" : "var(--r2-ink)" }}>{game.hero.meta}</span>
-          {onShare && !off ? (
-            <button type="button" onClick={onShare} aria-label="Share game card" data-testid="r2-share-button" style={{ ...pill, marginLeft: "auto", gap: 6, height: 44, padding: "0 16px", fontSize: 13, border: 0, cursor: "pointer" }}>
-              <Share2 size={14} aria-hidden /> Share
-            </button>
-          ) : null}
-        </div>
+        {off ? null : (
+          <div className="area-status" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
+            <StatusChip status={game.hero.status} />
+            <span style={{ fontSize: 13, fontWeight: 600, color: "var(--r2-ink)" }}>{game.hero.meta}</span>
+          </div>
+        )}
+        {actions ? (
+          <div className="area-actions r2-game-actions" data-testid="r2-game-actions">
+            {url ? (
+              <a href={url} target="_blank" rel="noreferrer" data-testid="r2-play" className="r2-game-play" style={play}>
+                <Play size={16} aria-hidden fill="currentColor" /> {playLabel}
+              </a>
+            ) : null}
+            {onShare ? <ShareCardButton onClick={onShare} /> : null}
+          </div>
+        ) : null}
         {hasRing ? (
           <div className="area-ring" style={{ justifySelf: "start", display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
             <span className="max-md:hidden">

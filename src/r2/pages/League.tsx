@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { ClipboardPaste, Share, Share2, UserPlus } from "lucide-react";
+import { ClipboardPaste, UserPlus } from "lucide-react";
 import { PageHeader } from "@/r2/ui/PageHeader";
 import { PeriodSelector } from "@/r2/ui/PeriodSelector";
 import { WeekTimeline } from "@/r2/ui/WeekTimeline";
@@ -18,7 +18,7 @@ import { MondayRecap, recapDismissed } from "@/r2/blocks/league/MondayRecap";
 import { EmptyRoom } from "@/r2/blocks/league/EmptyRoom";
 import { SectionHeading } from "@/r2/ui/SectionHeading";
 import { ShareModal } from "@/r2/overlays/ShareModal";
-import { ShareWeekModal } from "@/r2/blocks/ShareWeek";
+import { ShareCardButton } from "@/r2/ui/ShareCardButton";
 import type { R2League } from "@/lib/analytics/r2/types";
 
 type View = "today" | "week" | "leagues";
@@ -32,7 +32,7 @@ function openPaste() {
   window.dispatchEvent(new Event("r2:paste"));
 }
 
-function QuickActions({ onInvite, onShare, copied }: { onInvite: () => void; onShare: () => void; copied: boolean }) {
+function QuickActions({ onInvite, copied }: { onInvite: () => void; copied: boolean }) {
   const btn = (icon: React.ReactNode, label: string, onClick: () => void, primary = false) => (
     <button type="button" onClick={onClick} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, background: "none", border: 0, color: "var(--r2-text)", fontSize: 13, fontWeight: 600, cursor: "pointer", flex: 1 }}>
       <span style={{ width: 56, height: 56, borderRadius: 99, display: "flex", alignItems: "center", justifyContent: "center", background: primary ? "var(--r2-lime)" : "var(--r2-surface)", color: primary ? "var(--r2-ink)" : "var(--r2-text)" }}>{icon}</span>
@@ -43,7 +43,6 @@ function QuickActions({ onInvite, onShare, copied }: { onInvite: () => void; onS
     <div className="md:hidden">
       <div style={{ display: "flex", margin: "20px 0 4px" }}>
         {btn(<ClipboardPaste size={24} aria-hidden />, "Paste", openPaste, true)}
-        {btn(<Share size={22} aria-hidden />, "Share", onShare)}
         {btn(<UserPlus size={22} aria-hidden />, copied ? "Copied" : "Invite", onInvite)}
       </div>
     </div>
@@ -54,7 +53,6 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
   const rooms = useRooms();
   const [copied, setCopied] = useState(false);
   const [share, setShare] = useState(false);
-  const [dayShare, setDayShare] = useState(false);
   const invite = async () => {
     const code = rooms?.active || L.room.code;
     if (code && (await copyText(inviteLink(code, undefined, "/test/")))) {
@@ -62,17 +60,11 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
       setTimeout(() => setCopied(false), 1800);
     }
   };
-  const shareHere = () => (view === "today" ? setDayShare(true) : setShare(true));
   const selector = (
     <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
       <div style={{ minWidth: 0, flex: "0 1 auto" }}>
         <PeriodSelector options={OPTIONS} value={view} onChange={setView} ariaLabel="League view" />
       </div>
-      {view !== "leagues" ? (
-        <button type="button" data-testid="r2-league-share" aria-label={view === "week" ? "Share this week" : "Share my day"} onClick={shareHere} style={{ flex: "none", width: 44, height: 44, borderRadius: 99, border: 0, background: "var(--r2-surface)", color: "var(--r2-text)", display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0 }}>
-          <Share2 size={18} aria-hidden />
-        </button>
-      ) : null}
     </div>
   );
   const meId = (data.players as { id: string }[]).find((p) => p.id === (L.week.standings.find((r) => r.you)?.player.id))?.id ?? "";
@@ -80,18 +72,9 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
   const [recapOff, setRecapOff] = useState(() => (L.recap ? recapDismissed(L.recap.weekId) : true));
   // Monday with last week's recap showing: hero, then "This week" next to Previous leagues (nothing else).
   const monday = !!L.recap && !recapOff && !L.empty && view !== "leagues";
-  const shareModal = (
-    <ShareWeekModal
-      open={share}
-      onClose={() => setShare(false)}
-      week={view !== "leagues" && L.recap && lastWeek ? { startDate: lastWeek.startDate, endDate: lastWeek.endDate } : { startDate: L.startDate, endDate: L.endDate }}
-      final={!!(L.recap && lastWeek && view !== "leagues")}
-      period={data.period}
-      playerId={meId}
-    />
-  );
-  const dayModal = <ShareModal isOpen={dayShare} onClose={() => setDayShare(false)} mode="day" playerId={meId} period={data.period} />;
-
+  // League card: last week once its recap is out (Monday), otherwise the current week.
+  const shareWeekStart = L.recap && lastWeek ? lastWeek.startDate : L.startDate;
+  const shareModal = <ShareModal isOpen={share} onClose={() => setShare(false)} card="league" playerId={meId} period="week" date={shareWeekStart} />;
   if (monday && L.recap) {
     return (
       <div data-testid="r2-league">
@@ -112,7 +95,7 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
 
   return (
     <div data-testid="r2-league">
-      <PageHeader title="League" subline={L.subline} right={L.empty ? undefined : <span className="max-md:hidden">{selector}</span>} />
+      <PageHeader title="League" subline={L.subline} action={L.empty ? undefined : <ShareCardButton onClick={() => setShare(true)} testId="r2-league-share" />} right={L.empty ? undefined : <span className="max-md:hidden">{selector}</span>} />
 
       {L.empty ? (
         <EmptyRoom league={L} onInvite={invite} onPaste={openPaste} copied={copied} />
@@ -144,7 +127,7 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
                   countedTotal={L.games.counted}
                 />
               </div>
-              <QuickActions onInvite={invite} onShare={shareHere} copied={copied} />
+              <QuickActions onInvite={invite} copied={copied} />
               <div style={{ marginTop: 28 }}>
                 <LeaderLine>{view === "week" ? L.week.leaderLine : L.today.leaderLine}</LeaderLine>
               </div>
@@ -159,7 +142,6 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
         </>
       )}
       {shareModal}
-      {dayModal}
     </div>
   );
 }

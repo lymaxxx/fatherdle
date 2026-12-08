@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Share2 } from "lucide-react";
+import { ShareCardButton } from "@/r2/ui/ShareCardButton";
 import { Card } from "@/r2/ui/Card";
 import { PlayerCircle } from "@/r2/ui/PlayerCircle";
 import { PlaceStrip } from "@/r2/ui/PlaceStrip";
@@ -40,9 +40,7 @@ export function PlayerHeroBlock({ hero, state, onShare }: { hero: R2PlayerHero; 
           <PlayerCircle initials={hero.player.initials} color={color} size="var(--r2-pl-av)" ringGap={color} title={hero.player.name} />
           <FitTitle name={hero.player.name} short={hero.player.name} upper={false} />
           {onShare ? (
-            <button type="button" onClick={onShare} aria-label="Share player card" data-testid="r2-share-button" style={{ flex: "none", width: 44, height: 44, borderRadius: 99, border: 0, background: "var(--r2-ink)", color: "var(--r2-lime)", display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0 }}>
-              <Share2 size={18} aria-hidden />
-            </button>
+            <ShareCardButton onClick={onShare} />
           ) : null}
         </div>
         {isNew ? (
