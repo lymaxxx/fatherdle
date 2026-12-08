@@ -55,6 +55,7 @@ Player colours (fixed): Chris lime, Alex orange, Maya sand, Sam sky, Jo olive, D
 
 ## 3. Components (in `R2/Components`)
 - **R2/Header** (`mMYwb`): logo · room chip · tabs (Wrapped pill, bullet, League, Feed, Statistics, Games, Players) · Paste button · avatar. The active tab is a filled pill; on the Wrapped page the Wrapped pill carries a 2px outline instead. Phone: `R/Phone bar` has the logo on the left and room chip + avatar on the right.
+- **Phone dock** (`R/Dock · phone`, `J5B4tW`): five equal tabs, League · Feed · Games · Stats · Players, icon + 11px label, active tab = lime icon + text-colour label (set per screen). The paste `+` is a 56px lime FAB that floats above the dock at the bottom-right (right 16, bottom edge 10 above the dock), not part of the tab row. During the Wrapped window (and the pre-launch countdown) a 56px Wrapped pill sits to its left.
 - **R2/Standings bar** (`lrpUP`): variants size big | small × state default | you | pending. See the spec card on the sheet. Pill bars (radius 99) in the player colour, 2px ink stroke, name in Anton 34 (23 on phone), 7 day dots (desktop only), points in Anton 56 after the bar.
 - **R2/Game tile** (`jQSbN`), **R2/League card** (`s1t1ww`), **R2/Result card** (`y73eT6`).
 - **Game Icon** (`SyVgU`): see section 4.
@@ -105,7 +106,15 @@ Full spec on the `Spec · Motion` card (tokens `--ease-out`, `--ease-spring`, `-
 ## 8. Open items
 - MapTap max score: the design says 1,000, the app uses 5,000. Pick one and update the "out of" labels.
 - Not designed yet: desktop room switcher popover, paste modal with the multi-room footer, "also remove from other rooms" prompt, loading and empty states for the rooms screens.
-- Phone `R/Dock · phone` is still the earlier component and has not been restyled.
+
+## 9a. Phone navigation, Wrapped and game actions (added)
+- Games is reachable on phone from the dock (fifth tab). Game pages keep the games strip (icon + game name under each icon); Players pages keep the player strip with names.
+- Game page hero, desktop: `Play <game>` (ink pill, lime icon and label) and `Share card` (outlined pill) sit in their own row under the status row, bottom-left of the hero. Phone: a full-width `Play <game>` pill plus a round share button under the win ring. Hidden when the game is not tracked in the room (no Play, no status).
+- Phone Player hero: round share button (ink, lime icon) at the top right of the hero. Week-46 phone keeps its lime share button in the title row.
+- Wrapped on phone: a `Wrapped pill` in `R/Dock · phone` sits in the floating row directly left of the `+`, same height (56px), bottom edges aligned, 8px gap, 3px page-colour ring. Two states, both inside the dock component (toggle with `enabled`):
+  - **Live** (1 Nov to 31 Dec): 150px wide pill, hot colour, sparkles icon + Anton "WRAPPED '26" in ink. Tap opens `R2/Wrapped/landing/phone` (two cards: Your Wrapped, The group's Wrapped, each with a play button).
+  - **Pre-launch** (before 1 Nov, `R2/League/thu/phone/wrapped-soon`): 176px wide, greyed (`R/surface2` fill, muted text), lock icon, "WRAPPED '26" and a countdown line "opens in 12d 04h" (days and hours until launch; below 24h show hours and minutes). Not tappable.
+  - Outside the window (after 31 Dec) neither pill is rendered. There is no Wrapped tab and no banner on phone.
 
 ## 9. Page header and week timeline (added)
 - Page titles (LEAGUE, FEED, STATISTICS, WEEK 46) use `R/fs-display` (96 desktop / 56 phone), Anton, line-height 0.9. The subline under them uses `R/fs-sentence` (24 / 19), Spline 500, muted, gap 8.
@@ -114,11 +123,42 @@ Full spec on the `Spec · Motion` card (tokens `--ease-out`, `--ease-spring`, `-
 ## 10. File index (screens/)
 | Folder | Files |
 | --- | --- |
-| `01-league` | thu-desktop, thu-desktop-light, thu-phone, thu-phone-light, mon-recap-desktop, sun-final-desktop, tie-desktop, 14-players-desktop, 14-players-phone, 2-players-desktop, long-names-desktop, empty-desktop, 1-game-desktop, 14-games-desktop |
+| `01-league` | thu-desktop, thu-desktop-light, thu-phone, thu-phone-light, thu-phone-wrapped-soon, mon-recap-desktop, sun-final-desktop, tie-desktop, 14-players-desktop, 14-players-phone, 2-players-desktop, long-names-desktop, empty-desktop, 1-game-desktop, 14-games-desktop |
 | `02-week-overview` | week-46-desktop, week-46-desktop-light, week-46-tie-desktop, week-46-phone, week-46-phone-light |
 | `03-feed` | today-desktop, today-desktop-light, today-phone, today-phone-light, empty-day-desktop, 40-results-desktop |
 | `04-statistics` | week-desktop, week-desktop-light, week-phone, week-phone-light, month-desktop, month-phone, today-desktop, all-time-desktop, month-low-data-desktop |
 | `05-games` | maptap-desktop, maptap-desktop-light, maptap-phone, maptap-phone-light, not-tracked-desktop, low-data-desktop |
 | `06-players` | alex-desktop, alex-desktop-light, alex-phone, alex-phone-light, long-name-desktop, new-player-desktop |
 | `07-rooms` | 1-join, 2-create-step1, 3-create-step2, 4-room-ready, 5-pick-player, 6-not-found, 7-switcher, 8-admin-login, 9-admin (all phone) |
-| `08-overlays-and-wrapped` | paste-success-desktop, share-modal-desktop, wrapped-landing-desktop, wrapped-pill-states |
+| `08-overlays-and-wrapped` | paste-success-desktop, wrapped-landing-desktop, wrapped-landing-desktop-keyframe-2, wrapped-landing-phone, wrapped-pill-states |
+- Game hero status chip ("COUNTS TODAY · 4/5"): not a button, so it is an outlined tag (dashed 1.5px ink outline, ink 13% fill, ink text), never an ink-filled pill. Filled ink pills are reserved for actions such as Play.
+
+## 11. Phone density (added after testing on a device)
+- Page title on phone: `R/fs-page-title` (44 phone | 96 desktop), subline `R/fs-page-sub` (15 | 24), gap 8. Phone top bar is 50px high with a 36px avatar. League header block gap 12, padding 4/20/16/20; period switch pills are 32px high.
+- Phone standings rows (big): height 44, avatar 30, name Anton 18, subline 9, points Anton 26, place Anton 24 in an 18px column. The bar width is affine in points: `width = 120 + (276 − 120) × points / leaderPoints`, so differences between players stay visible. Small rows use `88 + (276 − 88) × points / leaderPoints`. Pending rows stay at the minimum width (dashed).
+- Rule of thumb: the bar minimum is the width of its content (avatar + name + subline), not a percentage of the track, so low scores can still look short.
+| `09-share` | modal-league-desktop, modal-player-desktop, modal-game-desktop, sheet-player-phone |
+
+## 12. Share (one button, one menu)
+- **One share button everywhere.** Lime fill, 2px ink stroke, ink `share-2` icon. Round 44px with no label on phone; a 40px pill with the label "Share card" on desktop. It lives in the page header (League: next to the title, replacing the old round action row) or in the hero (Player, Game, Week overview). In a page header the button is vertically centred on the Anton title line (not on the subline), top-aligned in the title row. No other colours or icons for share.
+- **One menu.** Tapping it opens the same share menu (modal on desktop, bottom sheet on phone), pre-set from where you came from:
+  - League page → card type League, week = the current or last finished week.
+  - Player page → card type Player, that player, period = the page's period.
+  - Game page → card type Game, that game, week.
+  - The user can always switch card type (Player / Game / League), subject, period and date.
+- **Controls, in order:** CARD (Player | Game | League) → subject (PLAYER chips with colour dot, or GAME chips with icon; League has none and shows a one-line note) → PERIOD (Player: Today · This week · Month · All time; Game: This week · Month; League: This week) → date chips that depend on the period (Today: days · Week: weeks · Month: months · All time: none). Then Download (outlined) and Share (lime).
+- **Preview** is the real card from `share-cards/` (Player today / week / month-all, League final, Game card), 540 × 675 on desktop and a 132 × 165 thumbnail on phone. Cards only show what is true for the chosen period (see SHARE-CARDS-HANDOVER.md): month and all time never show a league place.
+- Selected chips and segments use lime with ink text; unselected use `R/surface2`.
+- Phone Player and Game pages keep their graphs: the game-by-game cards show the density curve (MapTap, Krillion) or distribution bars (Wordle, Connections), same as desktop.
+
+## 13. Consistency rules (one value per thing)
+- **Standings row:** the same component and the same numbers on every screen of a device. Phone: row 44, avatar 30, name Anton 18, subline 9, points Anton 26, place Anton 24 in an 18px column, bar padding 0/10/0/5, gap 8, bar width `120 + 156 × points / leaderPoints` (pending rows stay at 120). Desktop: row 84 (League and Week overview alike); the seven day dots are filled by wins/days won on both.
+- **Segmented controls (period / scope):** container padding 4, gap 4, pills 32 high on phone and 38 high on desktop, on every screen (League, Statistics, Player, share menu, room switcher).
+- **Cards on phone:** padding 18, radius 20; hero blocks radius 20/32/20/20 (the Wrapped landing cards included). Page body padding 8/20/24/20, gap 16 on every phone page, League included.
+- **Page title:** `R/fs-page-title` and subline `R/fs-page-sub` on every page. Share button: one style (section 12).
+- **Phone top rhythm:** every phone page starts with the same stack: top bar 50 → 8 → [strip or title block] → 16 → first control or content block, then 16 between blocks. No page has an extra back row (Week-46 relies on the system back gesture) and a content block that follows the title has no extra top padding (the Week-46 standings have padding 0). The Wrapped landing uses the same title and subline variables as every other page.
+
+## 14. Wrapped landing page
+- Title: **PUZZLEAGUE WRAPPED '26** (Anton, ink; two lines on phone), subline in ink, over the animated background below. The two deck cards (Your Wrapped in hot, The group's Wrapped in violet) get a 2px ink outline so they separate from the gradient. On the phone landing the dock's Wrapped pill is hidden (you are already there).
+- Background: the page body is a 4 × 4 mesh gradient (outer ring: violet, hot, pink, orange, sky, lime, teal, pink, lime, violet, hot, sky; inner 2 × 2: deep indigo `#1B1033` / `#261445` / `#2A1650`). Same recipe as the game icons' edge glow, at page scale.
+- Animation: the four inner points drift ±6% and the colours rotate one step, 14s ease in-out, infinite alternate. The two frames `wrapped-landing-desktop` and `…-keyframe-2` are the start and end keyframes. Pause when the tab is hidden; with `prefers-reduced-motion` show keyframe 1 only. CSS fallback: stacked `radial-gradient`s with an animated `background-position`.
