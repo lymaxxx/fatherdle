@@ -71,16 +71,17 @@ export const R2_THEME_KEY = "puzzleague.theme";
 export type R2Mode = "dark" | "light";
 
 /**
- * Wrapped '26 visibility window (month-day, inclusive). Teaser (locked pill with countdown) from Dec 24,
- * open Dec 31 - Jan 31. `?wrapped=1` forces it visible (open).
+ * Wrapped '26 visibility window (month-day, inclusive). Teaser (locked pill with countdown) from Dec 1,
+ * decks open Dec 25 - Jan 31. `?wrapped=1` forces it visible (open).
  */
 export const WRAPPED = {
   year: 2026,
   label: "WRAPPED '26",
-  /** Pre-launch countdown shows from here, live from `openFrom` through `openUntil` (inclusive), then nothing. */
-  teaserFrom: "2026-10-20",
-  openFrom: "2026-11-01",
-  openUntil: "2026-12-31",
+  /** Pre-launch countdown shows from here (1 Dec), then the decks stay locked until `openFrom` (25 Dec). */
+  teaserFrom: "2026-12-01",
+  /** Decks become playable from here (25 Dec), live through `openUntil` (31 Jan 2027, inclusive), then nothing. */
+  openFrom: "2026-12-25",
+  openUntil: "2027-01-31",
 } as const;
 
 /** Fixed player colours (handover §2). Players beyond six cycle the remaining palette. */

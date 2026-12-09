@@ -5,6 +5,7 @@ import { Play } from "lucide-react";
 import { useShellData } from "@/r2/hooks/useShellData";
 import { Sticker } from "@/r2/ui/Sticker";
 import { Modal } from "@/r2/overlays/Modal";
+import { useWrapped } from "@/r2/hooks/useWrapped";
 
 interface DeckCard {
   id: "you" | "group";
@@ -20,6 +21,8 @@ interface DeckCard {
 /** Wrapped '26 landing: two deck cards. The story decks are not built yet, so each card opens a "coming soon" state. */
 export function WrappedLanding() {
   const shell = useShellData();
+  // Same visibility helper as the dock pill; ?wrapped=1 forces it open.
+  const live = useWrapped(shell.todayDate).visibility === "open";
   const [open, setOpen] = useState<DeckCard | null>(null);
   const first = shell.me?.name ?? "you";
   const mesh = useRef<HTMLDivElement>(null);
@@ -44,7 +47,7 @@ export function WrappedLanding() {
           Puzzleague
           <br className="md:hidden" /> Wrapped &rsquo;26
         </h1>
-        <p style={{ margin: "var(--r2-title-gap) 0 0", fontSize: "var(--r2-fs-page-sub)", fontWeight: 600, lineHeight: 1.2, color: "var(--r2-ink)" }}>1 Nov &ndash; 31 Dec &middot; your year in puzzles</p>
+        <p style={{ margin: "var(--r2-title-gap) 0 0", fontSize: "var(--r2-fs-page-sub)", fontWeight: 600, lineHeight: 1.2, color: "var(--r2-ink)" }}>25 Dec &ndash; 31 Jan &middot; your year in puzzles</p>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 28, justifyContent: "center", width: "100%" }}>
         {cards.map((c) => (
@@ -66,8 +69,14 @@ export function WrappedLanding() {
             <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: "0.1em" }}>{c.eyebrow}</div>
             <h2 className="r2-display" style={{ margin: 0, fontSize: "clamp(40px, 7vw, 72px)", lineHeight: 0.92, textTransform: "uppercase", maxWidth: "88%" }}>{c.title}</h2>
             <p style={{ margin: 0, fontSize: 16, fontWeight: 700, lineHeight: 1.35 }}>{c.body}</p>
-            <button type="button" className="r2-btn r2-btn-ink r2-wcard-cta" style={{ marginTop: "auto", color: "var(--r2-lime)", height: 52 }} onClick={() => setOpen(c)}>
-              <Play size={16} aria-hidden /> {c.cta}
+            <button
+              type="button"
+              className="r2-btn r2-btn-ink r2-wcard-cta"
+              disabled={!live}
+              style={{ marginTop: "auto", color: "var(--r2-lime)", height: 52, opacity: live ? 1 : 0.6 }}
+              onClick={() => setOpen(c)}
+            >
+              <Play size={16} aria-hidden /> {live ? c.cta : "Opens 25 Dec"}
             </button>
           </section>
         ))}

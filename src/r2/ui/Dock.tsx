@@ -47,7 +47,19 @@ export function Dock({ alwaysVisible, active, firstGame, meId, onPaste, wrapped 
         aria-current={on ? "page" : undefined}
         style={{ flex: "1 1 0", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3, height: 56, color: on ? "var(--r2-text)" : "var(--r2-muted)", fontSize: 11, fontWeight: on ? 800 : 600 }}
       >
-        <Icon size={22} strokeWidth={on ? 2.25 : 1.75} aria-hidden style={on ? { color: "var(--r2-lime)" } : undefined} />
+        <span
+          style={{
+            width: 56,
+            height: 30,
+            borderRadius: 99,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: on ? "var(--r2-lime)" : "transparent",
+          }}
+        >
+          <Icon size={22} strokeWidth={on ? 2.25 : 1.75} aria-hidden style={{ color: on ? "var(--r2-ink)" : "var(--r2-muted)" }} />
+        </span>
         {t.short}
       </Link>
     );

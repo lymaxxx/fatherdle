@@ -11,11 +11,11 @@ export interface AvatarMenuProps {
   name?: string;
 }
 
-/** Avatar circle; opens a small popover with the theme switch (dark/light) and the admin link. */
+/** Avatar circle; opens a small popover with the theme switch (light/dark/system) and the admin link. */
 export function AvatarMenu({ initial, color, size = 44, name }: AvatarMenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const { mode, setMode } = useTheme();
+  const { pref, setMode } = useTheme();
 
   useEffect(() => {
     if (!open) return;
@@ -79,28 +79,28 @@ export function AvatarMenu({ initial, color, size = 44, name }: AvatarMenuProps)
         >
           {name ? <div style={{ fontWeight: 700, fontSize: 14, padding: "2px 4px", color: "var(--r2-text)" }}>{name}</div> : null}
           <div style={{ fontSize: 11, fontWeight: 700, color: "var(--r2-muted)", letterSpacing: "0.06em", padding: "0 4px" }}>THEME</div>
-          <div style={{ display: "flex", padding: 3, borderRadius: 99, background: "var(--r2-surface2)" }}>
-            {(["dark", "light"] as const).map((m) => (
+          <div style={{ display: "flex", padding: 4, gap: 4, borderRadius: 99, background: "var(--r2-bg)" }}>
+            {(["light", "dark", "system"] as const).map((p) => (
               <button
-                key={m}
+                key={p}
                 type="button"
                 role="menuitemradio"
-                aria-checked={mode === m}
-                onClick={() => setMode(m)}
+                aria-checked={pref === p}
+                onClick={() => setMode(p)}
                 style={{
                   flex: 1,
                   height: 32,
                   border: 0,
                   borderRadius: 99,
                   cursor: "pointer",
-                  background: mode === m ? "var(--r2-lime)" : "transparent",
-                  color: mode === m ? "var(--r2-ink)" : "var(--r2-muted)",
+                  background: pref === p ? "var(--r2-lime)" : "var(--r2-surface2)",
+                  color: pref === p ? "var(--r2-ink)" : "var(--r2-muted)",
                   fontWeight: 700,
                   fontSize: 13,
                   textTransform: "capitalize",
                 }}
               >
-                {m}
+                {p}
               </button>
             ))}
           </div>

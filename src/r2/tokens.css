@@ -115,7 +115,7 @@
     --r2-small-min: 88px;
     --r2-small-span: 188px;
     --r2-pending-w: 140px; /* 120 bar + gap + dash */
-    --r2-bar-row-gap: 10px;
+    --r2-bar-row-gap: 6px;
     --r2-bar-pad: 0 10px 0 5px;
     --r2-bar-inner-gap: 8px;
     --r2-place-fs: 24px;

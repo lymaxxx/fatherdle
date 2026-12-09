@@ -102,7 +102,7 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
       ) : (
         <>
           {view !== "leagues" ? (
-            <div style={{ marginTop: "var(--r2-stack-gap)", overflowX: "auto", paddingBottom: 2 }}>
+            <div className="max-md:hidden" style={{ marginTop: "var(--r2-stack-gap)", overflowX: "auto", paddingBottom: 2 }}>
               <WeekTimeline
                 days={L.timeline.days.map((d) => ({ dow: d.dow, state: d.state, winners: d.winners.map((w) => ({ initials: w.initials, color: w.color, slug: w.name.toLowerCase() })) }))}
                 todayText={L.timeline.todayText}
@@ -127,7 +127,9 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
                   countedTotal={L.games.counted}
                 />
               </div>
-              <QuickActions onInvite={invite} copied={copied} />
+              <div className="max-md:hidden">
+                <QuickActions onInvite={invite} copied={copied} />
+              </div>
               <div style={{ marginTop: 28 }}>
                 <LeaderLine>{view === "week" ? L.week.leaderLine : L.today.leaderLine}</LeaderLine>
               </div>
