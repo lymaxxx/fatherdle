@@ -1,30 +1,13 @@
 "use client";
 
-import { apiFetch } from "@/lib/client/rooms";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useState } from "react";
 import { GAMES } from "@/lib/constants";
-import {
-  ChatResult,
-  ParsedChat,
-  firstName,
-  parseWhatsAppChat,
-  suggestPlayerId,
-} from "@/lib/chat-import";
+import { firstName } from "@/lib/chat-import";
+import { useChatImport } from "@/lib/client/useChatImport";
 
 interface PlayerLite {
   id: string;
   name: string;
-}
-
-async function post(body: Record<string, unknown>) {
-  const res = await apiFetch("/api/admin", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error || `Request failed (${res.status})`);
-  return json;
 }
 
 export function ChatImport({
@@ -35,113 +18,8 @@ export function ChatImport({
   onImported: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [raw, setRaw] = useState("");
-  const [parsed, setParsed] = useState<ParsedChat | null>(null);
-  const [mapping, setMapping] = useState<Record<string, string>>({}); // sender -> player id | "new" | "skip"
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [overwrite, setOverwrite] = useState(false);
-  const [existing, setExisting] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-
-  const loadExisting = useCallback(async () => {
-    try {
-      const res = await apiFetch("/api/admin?keys=1");
-      const json = await res.json();
-      setExisting(new Set<string>(json.resultKeys ?? []));
-    } catch {
-      setExisting(new Set());
-    }
-  }, []);
-
-  useEffect(() => {
-    if (open) loadExisting();
-  }, [open, loadExisting]);
-
-  const readChat = (text: string) => {
-    setMessage(null);
-    const chat = parseWhatsAppChat(text);
-    if (chat.messages.length === 0) {
-      setParsed(null);
-      setMessage({
-        kind: "error",
-        text: "Couldn't find any chat messages. Paste the text from the exported chat (the _chat.txt file).",
-      });
-      return;
-    }
-    const next: Record<string, string> = {};
-    for (const s of chat.senders) {
-      next[s.name] = suggestPlayerId(s.name, players as never) ?? (s.results > 0 ? "new" : "skip");
-    }
-    setMapping(next);
-    const dates = chat.results.map((r) => r.date).sort();
-    setFrom(dates[0] ?? "");
-    setTo(dates[dates.length - 1] ?? "");
-    setParsed(chat);
-  };
-
-  const onFile = async (file: File | undefined) => {
-    if (!file) return;
-    if (/\.zip$/i.test(file.name)) {
-      setMessage({ kind: "error", text: "That's a zip. Open it and use the _chat.txt inside." });
-      return;
-    }
-    const text = await file.text();
-    setRaw(text);
-    readChat(text);
-  };
-
-  /** Results in the chosen dates for people who aren't skipped; a later duplicate replaces an earlier one. */
-  const plan = useMemo(() => {
-    if (!parsed) return null;
-    const byKey = new Map<string, { ref: string; label: string; r: ChatResult }>();
-    for (const r of parsed.results) {
-      if (from && r.date < from) continue;
-      if (to && r.date > to) continue;
-      const target = mapping[r.sender] ?? "skip";
-      if (target === "skip") continue;
-      const ref = target === "new" ? `new:${firstName(r.sender)}` : target;
-      byKey.set(`${ref}|${r.game}|${r.date}`, { ref, label: ref, r });
-    }
-    const items = [...byKey.values()];
-    const isExisting = (i: { ref: string; r: ChatResult }) => existing.has(`${i.ref}|${i.r.game}|${i.r.date}`);
-    const already = items.filter(isExisting).length;
-    const perGame: Record<string, number> = {};
-    for (const i of items) perGame[i.r.game] = (perGame[i.r.game] ?? 0) + 1;
-    const people = new Set(items.map((i) => i.ref)).size;
-    const days = new Set(items.map((i) => i.r.date)).size;
-    return { items, already, fresh: items.length - already, perGame, people, days };
-  }, [parsed, mapping, from, to, existing]);
-
-  const runImport = async () => {
-    if (!plan || plan.items.length === 0) return;
-    setBusy(true);
-    setMessage(null);
-    try {
-      const out = await post({
-        action: "import-results",
-        overwrite,
-        entries: plan.items.map((i) => ({ player: i.ref, date: i.r.date, text: i.r.text })),
-      });
-      const bits = [
-        `Added ${out.added}`,
-        out.replaced ? `replaced ${out.replaced}` : "",
-        out.skippedExisting ? `skipped ${out.skippedExisting} already there` : "",
-        out.unreadable ? `${out.unreadable} unreadable` : "",
-        out.createdPlayers?.length ? `new players: ${out.createdPlayers.join(", ")}` : "",
-      ].filter(Boolean);
-      setMessage({ kind: "ok", text: `${bits.join(" · ")}.` });
-      await loadExisting();
-      onImported();
-    } catch (e) {
-      setMessage({ kind: "error", text: e instanceof Error ? e.message : "Import failed." });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const unrecognised = parsed ? Object.entries(parsed.unrecognised).sort((a, b) => b[1] - a[1]) : [];
+  const { raw, setRaw, parsed, mapping, setMapping, from, setFrom, to, setTo, overwrite, setOverwrite, busy, message, readChat, onFile, plan, runImport, unrecognised } =
+    useChatImport({ players, onImported, active: open });
 
   return (
     <div className="bg-surface border border-line/50 rounded-[22px]">

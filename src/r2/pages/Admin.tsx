@@ -10,6 +10,7 @@ import { useShellData } from "@/r2/hooks/useShellData";
 import { invalidateLeague } from "@/r2/hooks/useLeague";
 import { GameIcon } from "@/r2/ui/GameIcon";
 import { PlayerCircle } from "@/r2/ui/PlayerCircle";
+import { ChatImportSection } from "@/r2/pages/ChatImportSection";
 import { Modal } from "@/r2/overlays/Modal";
 import { playerColorOf } from "@/r2/tokens";
 
@@ -101,6 +102,25 @@ export function Admin() {
               {linkCopied ? "Copied" : "Copy invite link"}
             </button>
           </div>
+          {legacy ? (
+            <button
+              type="button"
+              data-testid="resync-legacy"
+              className="r2-btn r2-btn-outline"
+              style={{ boxShadow: "inset 0 0 0 1.5px var(--r2-ink)", color: "var(--r2-ink)" }}
+              disabled={a.busy}
+              onClick={() =>
+                setConfirm({
+                  title: "Resync from original?",
+                  text: "Copy anything missing from the original league into this room? Nothing is deleted or changed.",
+                  yes: "Resync",
+                  run: () => void a.run({ action: "resync-legacy" }, (j) => (j.playersAdded || j.submissionsAdded ? `Added ${j.playersAdded} players and ${j.submissionsAdded} results from the original league.` : "Already up to date.")),
+                })
+              }
+            >
+              Resync from original
+            </button>
+          ) : null}
           <button
             type="button"
             data-testid="reset-pin"
@@ -181,6 +201,8 @@ export function Admin() {
           </div>
         </section>
       ) : null}
+
+      <ChatImportSection players={a.players} onImported={() => { void a.reload(); invalidateLeague(); void shell.reload(); }} />
 
       <section style={{ borderRadius: 28, padding: 20, background: "var(--r2-surface)", boxShadow: "inset 0 0 0 1px var(--r2-line)", display: "flex", flexDirection: "column", gap: 14 }}>
         <h2 style={h2}>Players · {a.players.length}</h2>

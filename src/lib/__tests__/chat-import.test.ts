@@ -85,3 +85,27 @@ describe("WhatsApp chat import", () => {
     expect(firstName("Peter Sheard")).toBe("Peter");
   });
 });
+
+import { describeImportResult, planChatImport } from "../chat-import-plan";
+
+describe("chat import plan", () => {
+  const chat = parseWhatsAppChat(IOS);
+  const senders = chat.senders.map((s) => s.name);
+  it("skips unmapped senders, honours date range and flags existing", () => {
+    const all = Object.fromEntries(senders.map((n) => [n, "new"]));
+    const full = planChatImport(chat, all, "", "", new Set());
+    expect(full.items.length).toBe(chat.results.length);
+    expect(full.fresh).toBe(full.items.length);
+    const none = planChatImport(chat, Object.fromEntries(senders.map((n) => [n, "skip"])), "", "", new Set());
+    expect(none.items).toEqual([]);
+    const first = full.items[0];
+    const dup = planChatImport(chat, all, "", "", new Set([`${first.ref}|${first.r.game}|${first.r.date}`]));
+    expect(dup.already).toBe(1);
+    expect(dup.fresh).toBe(full.items.length - 1);
+    expect(planChatImport(chat, all, "2999-01-01", "", new Set()).items).toEqual([]);
+  });
+  it("describes the server outcome", () => {
+    expect(describeImportResult({ added: 2 })).toBe("Added 2.");
+    expect(describeImportResult({ added: 1, replaced: 2, skippedExisting: 3, unreadable: 1, createdPlayers: ["Bo"] })).toBe("Added 1 · replaced 2 · skipped 3 already there · 1 unreadable · new players: Bo.");
+  });
+});

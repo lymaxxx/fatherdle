@@ -25,7 +25,9 @@ export interface AdminMessage {
  * Session and data of the room admin, shared by the v1 and r2 panels: loads /api/admin, login/logout, and `run`
  * (an admin action that refreshes the panel and reports success or the server's error).
  */
-export function useAdmin({ onChanged = () => undefined, onAuthChange = () => undefined }: { onChanged?: () => void; onAuthChange?: (authed: boolean) => void } = {}) {
+const noop = () => undefined;
+
+export function useAdmin({ onChanged = noop, onAuthChange = noop }: { onChanged?: () => void; onAuthChange?: (authed: boolean) => void } = {}) {
   const [room, setRoom] = useState<AdminRoom | null>(null);
   const [roomName, setRoomName] = useState("");
   const [authed, setAuthed] = useState<boolean | null>(null);
