@@ -17,6 +17,10 @@ export type GameSlug =
   | "flagcognito"
   | "flagments"
   | "whenography"
+  | "chainle"
+  | "geocrumble"
+  | "paintswirl"
+  | "langle"
   | "custom";
 
 export interface GameConfig {
@@ -31,6 +35,8 @@ export interface GameConfig {
   unit: string;
   minSubmissions: number;
   axisStart?: number;
+  /** Only the /test redesign shows this game; the old site hides it. */
+  r2Only?: boolean;
 }
 
 export interface Player {

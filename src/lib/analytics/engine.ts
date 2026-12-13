@@ -8,13 +8,14 @@ import {
   RankedSubmission,
   Submission,
 } from "../types";
-import { ACTIVE_GAME_SLUGS, DEFAULT_MIN_SUBMISSIONS, GAMES } from "../constants";
+import { DEFAULT_MIN_SUBMISSIONS, GAMES, v1Games } from "../constants";
+import { ACTIVE_GAME_SLUGS } from "../constants";
 
 /** Which games count on a date: a fixed list, or a per-date resolver (e.g. a room's disabled-from list). */
 export type GameScope = GameSlug[] | ((date: string) => GameSlug[]);
 
 export function gamesOnDate(scope: GameScope | undefined, date: string): GameSlug[] {
-  if (!scope) return ACTIVE_GAME_SLUGS;
+  if (!scope) return v1Games();
   return typeof scope === "function" ? scope(date) : scope;
 }
 import { formatSingleDateShort, getWeekdayInitial, listDatesInRange } from "./dates";
@@ -292,25 +293,8 @@ function computeRawStandingsForWindow(
       qualifiedGamesPlayed: 0,
       placementSum: 0,
       placementCounts: { first: 0, second: 0, third: 0, fourthPlus: 0 },
-      pointsByGame: {
-        wordle: 0,
-        maptap: 0,
-        krillion: 0,
-        noillirk: 0,
-        huedle: 0,
-        flagle: 0,
-        catfishing: 0,
-        poople: 0,
-        wordishingrilliontapdle: 0,
-        metrodle: 0,
-        connections: 0,
-        strands: 0,
-        geoguessr: 0,
-        flagcognito: 0,
-        flagments: 0,
-        whenography: 0,
-        custom: 0,
-      },
+      // The old site never sees r2Only games, so they get no slot here.
+      pointsByGame: Object.fromEntries([...v1Games(), "custom"].map((g) => [g, 0])) as Record<GameSlug, number>,
     });
   }
 

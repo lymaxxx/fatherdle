@@ -47,3 +47,22 @@ describe("/api/league?v=2&view=feed", () => {
     expect(v2.today).toBeDefined();
   });
 });
+
+describe("r2Only games stay off the old site", () => {
+  it("v1 /api/league has no r2Only slug, v2 keeps them", async () => {
+    const r = await db.createRoom("Hide", ["Ann", "Bob"]);
+    const players = await db.getAllPlayers(r.code);
+    const { parseSingleGameText } = await import("../parsers");
+    const { submissionInputFrom } = await import("../sync");
+    const texts = [
+      "Chainle #116 · 3,875 🔗\nBeat 86% of players\n🟨🟨🟨🟧🟩\nhttps://chainle.io",
+      "PaintSwirl #17 — 249/300 · Top 35%\n🟩 87   🟩 83   🟩 79",
+    ];
+    for (const t of texts) await db.upsertSubmissionIfNew(r.code, submissionInputFrom(players[0].id, parseSingleGameText(t)!, "2026-11-12"));
+    const v1 = await (await league.GET(get("/api/league", r.code))).json();
+    const blob = JSON.stringify(v1);
+    for (const slug of ["chainle", "geocrumble", "paintswirl", "langle"]) expect(blob).not.toContain(slug);
+    const v2 = await (await league.GET(get("/api/league?v=2&view=feed", r.code))).json();
+    expect(JSON.stringify(v2)).toContain("chainle");
+  });
+});

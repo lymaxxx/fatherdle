@@ -28,7 +28,7 @@ import { buildGameStats } from "@/lib/analytics/game-stats";
 import { buildGroupStats } from "@/lib/analytics/group-stats";
 import { createGameAnalyticsModule } from "@/lib/analytics/game-modules";
 import { parseMultiGamePaste } from "@/lib/parsers";
-import { activeGamesFor, GAMES, isGameEnabled } from "@/lib/constants";
+import { activeGamesFor, GAMES, isGameEnabled, v1Games } from "@/lib/constants";
 import { submissionInputFrom } from "@/lib/sync";
 import { buildR2 } from "@/lib/analytics/r2";
 import { GameSlug, PeriodPreset } from "@/lib/types";
@@ -50,11 +50,15 @@ export async function GET(req: NextRequest) {
     const players = await getAllPlayers(room);
     // Load all submissions from earliest date to todayDate for complete calculations
     const settings = await getRoomSettings(room);
-    const todayGameList = activeGamesFor(settings, todayDate);
+    // r2Only games belong to /test: the old site (no v=2) never sees them, before anything is computed.
+    const isV2 = searchParams.get("v") === "2";
+    const v1Set = new Set<GameSlug>(v1Games());
+    const keep = (slug: GameSlug) => isV2 || v1Set.has(slug);
+    const todayGameList = activeGamesFor(settings, todayDate).filter(keep);
     // Scoring respects each game's disabled-from date: results from then on are dropped, earlier ones stay.
-    const scope = (date: string) => activeGamesFor(settings, date);
-    const allSubmissions = (await getSubmissionsInRange(room, "2000-01-01", todayDate)).filter((s) =>
-      isGameEnabled(settings, s.gameSlug, s.leagueDate)
+    const scope = (date: string) => activeGamesFor(settings, date).filter(keep);
+    const allSubmissions = (await getSubmissionsInRange(room, "2000-01-01", todayDate)).filter(
+      (s) => keep(s.gameSlug) && isGameEnabled(settings, s.gameSlug, s.leagueDate)
     );
 
     // v2 views (feed, stats, game): the page reads only its own r2 slice plus the shell basics. Skips the (large) v1 payload.

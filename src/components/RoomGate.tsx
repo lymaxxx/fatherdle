@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Copy, Minus, Plus, X } from "lucide-react";
-import { ACTIVE_GAME_SLUGS, APP_WORDMARK, GAMES } from "@/lib/constants";
+import { v1Games, APP_WORDMARK, GAMES } from "@/lib/constants";
 import { GameIcon } from "@/components/ui";
 import {
   Membership,
@@ -303,7 +303,7 @@ export function RoomGate({
               <p className="text-[14px] text-muted">Everything is on by default. You can change this later in Admin.</p>
             </div>
             <div className="grid grid-cols-1 gap-2">
-              {ACTIVE_GAME_SLUGS.map((slug) => {
+              {v1Games().map((slug) => {
                 const on = enabled.has(slug);
                 return (
                   <button

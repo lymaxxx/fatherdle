@@ -81,6 +81,8 @@ const SHORT: Record<string, string> = {
   whenography: "When.",
   catfishing: "Catfish",
   flagments: "Flagm.",
+  geocrumble: "Geocrum.",
+  paintswirl: "PaintS.",
 };
 const shortName = (slug: string, n: string) => SHORT[slug] ?? (n.length > 9 ? `${n.slice(0, 5)}.` : n);
 

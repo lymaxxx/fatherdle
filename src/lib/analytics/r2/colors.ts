@@ -18,6 +18,10 @@ const PANEL: Partial<Record<GameSlug, string>> = {
   flagcognito: "#B79CF5",
   wordishingrilliontapdle: "#FFD93D",
   whenography: "#EEF0F3",
+  chainle: "#FFD93D",
+  geocrumble: "#5CC8B0",
+  paintswirl: "#F2A7C3",
+  langle: "#6FA8DC",
 };
 
 export function panelColorOf(slug: string): string {

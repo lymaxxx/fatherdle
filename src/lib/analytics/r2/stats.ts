@@ -84,6 +84,10 @@ export function fixedMax(slug: string, meta: Record<string, unknown> = {}): numb
       return num(meta.outOf) ?? 5000;
     case "flagcognito":
       return num(meta.outOf) ?? 3000;
+    case "geocrumble":
+      return 3000;
+    case "paintswirl":
+      return 300;
     case "catfishing":
       return num(meta.maxScore) ?? 10;
     default:
@@ -369,6 +373,9 @@ function recordValue(s: Submission): string {
     case "flagments":
     case "whenography":
     case "flagcognito":
+    case "chainle":
+    case "geocrumble":
+    case "paintswirl":
       return fmt(s.primaryValue);
     case "catfishing":
       return `${s.primaryValue}/${fixedMax("catfishing", meta)}`;

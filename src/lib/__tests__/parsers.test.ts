@@ -12,6 +12,7 @@ import {
   parseMultiGamePaste,
   parseSingleGameText,
 } from "../parsers";
+import { GAMES } from "../constants";
 
 const SAMPLE_MULTI_PASTE = `
 🎨 Huedle #318
@@ -603,5 +604,82 @@ Best score of the day so far.`;
   it("still treats a share with no points as unsolved", () => {
     const r = parseSingleGameText("Flagments · Nov 27, 2026\nDidn't get it after 15 peeks\nCan you beat 0?")!;
     expect(r.failed).toBe(true);
+  });
+});
+
+const CHAINLE = `Chainle #116 · 3,875 🔗
+Beat 86% of players
+🟨🟨🟨🟧🟩
+https://chainle.io`;
+const GEOCRUMBLE = `Geocrumble · Dec 12, 2026
+🧩🧩🧩🧩🧩✅
+🧩🧩🧩🧩✅
+🧩🧩🧩🧩🧩🧩✅
+2,450 / 3,000
+My best Geocrumble score yet.
+
+Can you beat 2,450?`;
+const PAINTSWIRL = `PaintSwirl #17 — 249/300 · Top 35%
+🟩 87   🟩 83   🟩 79
+https://paintswirl.com/`;
+const LANGLE = `Langle #1250 level 1: 1/6, 100%
+
+🟩🟩🟩🟩🟩
+
+Langle #1250 level 3: X/6, 95.2%
+
+🟩🟩🟩🟩🟨
+🟩⬜⬜⬜⬜
+🟩🟩⬜⬜⬜
+🟩🟩🟩🟨⬜
+🟩🟩⬜⬜⬜
+🟩🟩🟩🟩⬜`;
+
+describe("r2Only games: Chainle, Geocrumble, PaintSwirl, Langle", () => {
+  it("parses Chainle", () => {
+    const r = parseSingleGameText(CHAINLE)!;
+    expect(r.gameSlug).toBe("chainle");
+    expect(r.primaryValue).toBe(3875);
+    expect(r.secondaryValue).toBe(86);
+    expect(r.metadata.colours).toBe("🟨🟨🟨🟧🟩");
+  });
+  it("parses Geocrumble with the pasted date", () => {
+    const r = parseSingleGameText(GEOCRUMBLE)!;
+    expect(r.gameSlug).toBe("geocrumble");
+    expect(r.primaryValue).toBe(2450);
+    expect(r.extractedDate).toBe("2026-12-12");
+    expect(r.metadata).toMatchObject({ pieces: [5, 4, 6], outOf: 3000 });
+  });
+  it("parses PaintSwirl", () => {
+    const r = parseSingleGameText(PAINTSWIRL)!;
+    expect(r.gameSlug).toBe("paintswirl");
+    expect(r.primaryValue).toBe(249);
+    expect(r.metadata).toMatchObject({ tries: [87, 83, 79], top: 35, outOf: 300 });
+  });
+  it("parses Langle: highest level, then guesses, then accuracy", () => {
+    const r = parseSingleGameText(LANGLE)!;
+    expect(r.gameSlug).toBe("langle");
+    expect(r.primaryValue).toBeCloseTo(3095.2, 5);
+    expect(r.displayResult).toBe("L3 · X/6 · 95.2%");
+    const levels = r.metadata.levels as Array<{ level: number; guesses: number; accuracy: number; grid: string[] }>;
+    expect(levels.map((l) => l.level)).toEqual([1, 3]);
+    expect(levels[1].grid).toHaveLength(6);
+    expect(levels[0]).toMatchObject({ guesses: 1, accuracy: 100 });
+  });
+  it("keeps all Langle levels as one result in a multi-game paste", () => {
+    const m = parseMultiGamePaste(`${CHAINLE}\n\n${LANGLE}\n\n${GEOCRUMBLE}\n\n${PAINTSWIRL}`);
+    expect(m.unrecognisedBlocks).toEqual([]);
+    expect(m.parsed.map((p) => p.gameSlug)).toEqual(["chainle", "langle", "geocrumble", "paintswirl"]);
+  });
+  it("does not collide with existing detectors", () => {
+    expect(parseWordle(LANGLE)).toBeNull();
+    expect(parseWordle(CHAINLE)).toBeNull();
+    for (const t of [CHAINLE, GEOCRUMBLE, PAINTSWIRL, LANGLE]) {
+      const r = parseSingleGameText(t)!;
+      expect(GAMES[r.gameSlug].r2Only).toBe(true);
+    }
+    expect(parseSingleGameText(SAMPLE_MULTI_PASTE)?.gameSlug).not.toMatch(/chainle|geocrumble|paintswirl|langle/);
+    const multi = parseMultiGamePaste(SAMPLE_MULTI_PASTE);
+    expect(multi.parsed.some((p) => GAMES[p.gameSlug].r2Only)).toBe(false);
   });
 });

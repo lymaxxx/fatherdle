@@ -89,6 +89,10 @@ export function scoreFor(s: Submission, best?: Submission | null): { score: stri
     }
     case "flagments":
       return points(1000);
+    case "geocrumble":
+      return points(3000);
+    case "paintswirl":
+      return points(300);
     case "huedle":
       return { score: String(v), unit: v === 1 ? "move" : "moves", bar: vsBest(s, best, (n) => `${n} ${n === 1 ? "move" : "moves"}`) };
     case "wordishingrilliontapdle":

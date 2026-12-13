@@ -1,5 +1,5 @@
 import { copyText, inviteLink } from "@/lib/client/rooms";
-import { ACTIVE_GAME_SLUGS, GAMES } from "@/lib/constants";
+import { v1Games, GAMES } from "@/lib/constants";
 import { GameIcon } from "@/components/ui";
 import React, { useState } from "react";
 import { ChatImport } from "@/components/ChatImport";
@@ -192,7 +192,7 @@ export function AdminPanel({
             <h3 className="text-[16px] font-bold">Games</h3>
             <p className="text-[13px] text-muted">Stops counting from tomorrow. Past results stay.</p>
             <div className="grid sm:grid-cols-2 gap-2" data-testid="admin-games">
-              {ACTIVE_GAME_SLUGS.map((slug) => {
+              {v1Games().map((slug) => {
                 const entry = room.disabledGames.find((d) => d.slug === slug);
                 const off = Boolean(entry && entry.from <= todayDate);
                 const stopsSoon = Boolean(entry && entry.from > todayDate);

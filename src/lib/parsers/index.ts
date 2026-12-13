@@ -902,6 +902,120 @@ export function parseWhenography(block: string): ParsedGameSubmission | null {
   };
 }
 
+// ---------------------------------------------------------------------------------------------
+// Chainle, Geocrumble, PaintSwirl, Langle (r2Only games)
+// ---------------------------------------------------------------------------------------------
+
+/** Chainle #116 · 3,875 🔗 / Beat 86% of players / 🟨🟨🟨🟧🟩 */
+export function parseChainle(block: string): ParsedGameSubmission | null {
+  const m = block.match(/^\s*Chainle\s*#?(\d+)\s*[·•\-—]\s*([\d,]+)/im);
+  if (!m) return null;
+  const points = toNumber(m[2]);
+  const beat = block.match(/Beat\s+(\d+)%/i);
+  const row = block.split("\n").map((l) => l.trim()).find((l) => /^[🟥🟧🟨🟩🟦🟪⬜⬛🟫]+$/u.test(l)) ?? "";
+  return {
+    gameSlug: "chainle",
+    gameName: GAMES.chainle.name,
+    puzzleId: m[1],
+    extractedDate: null,
+    primaryValue: points,
+    secondaryValue: beat ? parseInt(beat[1], 10) : null,
+    tertiaryValue: null,
+    displayResult: points.toLocaleString("en-GB"),
+    failed: false,
+    rawText: block.trim(),
+    metadata: { colours: row, beatPercent: beat ? parseInt(beat[1], 10) : null },
+  };
+}
+
+/** Geocrumble · Dec 12, 2026 / one 🧩…✅ line per round / 2,450 / 3,000 */
+export function parseGeocrumble(block: string): ParsedGameSubmission | null {
+  if (!/^\s*Geocrumble\b/im.test(block)) return null;
+  const score = block.match(/([\d,]+)\s*\/\s*([\d,]+)/);
+  if (!score) return null;
+  const points = toNumber(score[1]);
+  const pieces = block
+    .split("\n")
+    .filter((l) => l.includes("🧩"))
+    .map((l) => Array.from(l).filter((c) => c === "🧩").length);
+  return {
+    gameSlug: "geocrumble",
+    gameName: GAMES.geocrumble.name,
+    puzzleId: null,
+    extractedDate: dateFromHeader(block),
+    primaryValue: points,
+    secondaryValue: null,
+    tertiaryValue: null,
+    displayResult: points.toLocaleString("en-GB"),
+    failed: false,
+    rawText: block.trim(),
+    metadata: { pieces, outOf: toNumber(score[2]) },
+  };
+}
+
+/** PaintSwirl #17 — 249/300 · Top 35% / 🟩 87   🟩 83   🟩 79 */
+export function parsePaintSwirl(block: string): ParsedGameSubmission | null {
+  const m = block.match(/^\s*PaintSwirl\s*#?(\d+)\s*[—–\-·]\s*([\d,]+)\s*\/\s*([\d,]+)/im);
+  if (!m) return null;
+  const points = toNumber(m[2]);
+  const top = block.match(/Top\s+(\d+)%/i);
+  const rest = block.split("\n").slice(1).join("\n");
+  const tries = [...rest.matchAll(/[🟥🟧🟨🟩🟦🟪]\s*(\d+)/gu)].map((t) => parseInt(t[1], 10));
+  return {
+    gameSlug: "paintswirl",
+    gameName: GAMES.paintswirl.name,
+    puzzleId: m[1],
+    extractedDate: null,
+    primaryValue: points,
+    secondaryValue: top ? parseInt(top[1], 10) : null,
+    tertiaryValue: null,
+    displayResult: points.toLocaleString("en-GB"),
+    failed: false,
+    rawText: block.trim(),
+    metadata: { tries, triesOutOf: 100, top: top ? parseInt(top[1], 10) : null, outOf: toNumber(m[3]) },
+  };
+}
+
+/**
+ * Langle: any number of "Langle #1250 level 3: X/6, 95.2%" blocks, each followed by its grid.
+ * Rank = highest level, then fewest guesses on it (X = 7), then accuracy:
+ * primary = level*1000 + (7-guesses)*100 + accuracy.
+ */
+export function parseLangle(block: string): ParsedGameSubmission | null {
+  const lines = block.split("\n").map((l) => l.trim());
+  const head = /^Langle\s*#?(\d+)\s+level\s+(\d+):\s*([1-6X])\/6,\s*([\d.]+)%/i;
+  const levels: Array<{ level: number; guesses: number; failed: boolean; accuracy: number; grid: string[] }> = [];
+  let puzzleId: string | null = null;
+  let cur: (typeof levels)[number] | null = null;
+  for (const l of lines) {
+    const m = l.match(head);
+    if (m) {
+      puzzleId = puzzleId ?? m[1];
+      const failed = m[3].toUpperCase() === "X";
+      cur = { level: parseInt(m[2], 10), guesses: failed ? 7 : parseInt(m[3], 10), failed, accuracy: parseFloat(m[4]), grid: [] };
+      levels.push(cur);
+    } else if (cur && /^[🟩🟨⬜⬛🟦🟧🟥]+$/u.test(l)) {
+      cur.grid.push(l);
+    }
+  }
+  if (!levels.length) return null;
+  const best = levels.reduce((a, b) => (b.level > a.level ? b : a));
+  const primary = Math.round((best.level * 1000 + (7 - best.guesses) * 100 + best.accuracy) * 100) / 100;
+  return {
+    gameSlug: "langle",
+    gameName: GAMES.langle.name,
+    puzzleId,
+    extractedDate: null,
+    primaryValue: primary,
+    secondaryValue: best.level,
+    tertiaryValue: best.guesses,
+    displayResult: `L${best.level} · ${best.failed ? "X" : best.guesses}/6 · ${best.accuracy}%`,
+    failed: false,
+    rawText: block.trim(),
+    metadata: { levels: levels.map((l) => ({ level: l.level, guesses: l.guesses, failed: l.failed, accuracy: l.accuracy, grid: l.grid })) },
+  };
+}
+
 const SINGLE_BLOCK_PARSERS: Array<(block: string) => ParsedGameSubmission | null> = [
   parseWordishingrilliontapdle,
   parseHuedle,
@@ -919,6 +1033,10 @@ const SINGLE_BLOCK_PARSERS: Array<(block: string) => ParsedGameSubmission | null
   parseFlagcognito,
   parseFlagments,
   parseWhenography,
+  parseChainle,
+  parseGeocrumble,
+  parsePaintSwirl,
+  parseLangle,
 ];
 
 /**
@@ -966,6 +1084,10 @@ export function parseMultiGamePaste(rawInput: string): MultiParseResult {
     { slug: "flagcognito", regex: /^Flagcognito\b/i },
     { slug: "flagments", regex: /^Flagments\b/i },
     { slug: "whenography", regex: /^Whenography\b/i },
+    { slug: "chainle", regex: /^Chainle\s*#?\d+/i },
+    { slug: "geocrumble", regex: /^Geocrumble\b/i },
+    { slug: "paintswirl", regex: /^PaintSwirl\s*#?\d+/i },
+    { slug: "langle", regex: /^Langle\s*#?\d+\s+level\s+\d+/i },
   ];
 
   // Clean out pure divider lines (`_____`, `-------`, `(less moves is better)`, etc.)
@@ -1002,7 +1124,9 @@ export function parseMultiGamePaste(rawInput: string): MultiParseResult {
       // Check if currentChunk already contains a valid game header
       const currentText = currentChunk.join("\n").trim();
       const alreadyHasHeader = headerPatterns.some((p) => p.regex.test(currentText));
-      if (alreadyHasHeader) {
+      // A Langle paste holds several level blocks: they stay one result.
+      const langleLevel = /^Langle\b/i.test(trimmedLine) && /^Langle\b/i.test(currentText);
+      if (alreadyHasHeader && !langleLevel) {
         candidateChunks.push(currentText);
         currentChunk = [line];
         continue;

@@ -65,6 +65,10 @@ const META: Partial<Record<GameSlug, string>> = {
   krillion: "Higher is better · no fixed max",
   noillirk: "Higher is better · no fixed max",
   wordishingrilliontapdle: "Higher is better · no fixed max",
+  chainle: "Higher is better · no fixed max",
+  geocrumble: "3 rounds · max 3,000",
+  paintswirl: "3 tries · max 300",
+  langle: "Highest level, then fewest guesses",
 };
 
 /** Games with a fixed scale: where the worst and best possible averages sit. */
@@ -98,6 +102,10 @@ export function fixedOf(slug: GameSlug, subs: Submission[]): Fixed | null {
       return points(asNum(meta.outOf) ?? 3000);
     case "flagments":
       return points(1000);
+    case "geocrumble":
+      return points(3000);
+    case "paintswirl":
+      return points(300);
     case "catfishing":
       return { worst: 0, best: 10, maxLabel: "10", plot: true, plotTitle: "OUT OF 10", unit: "" };
     case "wordle":

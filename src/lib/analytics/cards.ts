@@ -695,6 +695,22 @@ function moduleFor(ctx: Pick<Ctx, "byPlayerGame">, standing: DailyGameStanding, 
         data = { kind: "wordle", rows, solved: !sub.failed, guesses: sub.failed ? null : sub.primaryValue };
         break;
       }
+      case "langle": {
+        // The hardest level played, drawn with the Wordle grid.
+        const levels = Array.isArray(meta.levels) ? (meta.levels as Array<{ level?: unknown; grid?: unknown }>) : [];
+        const top = levels.reduce<{ level?: unknown; grid?: unknown } | null>((a, b) => (!a || (asNum(b.level) ?? 0) > (asNum(a.level) ?? 0) ? b : a), null);
+        const gmap: Record<string, string> = { "🟩": "g", "🟨": "y" };
+        const rows = Array.isArray(top?.grid) ? (top!.grid as string[]).map((l) => Array.from(l).map((c) => gmap[c] ?? "x").join("")) : [];
+        data = { kind: "wordle", rows, solved: true, guesses: asNum(sub.tertiaryValue) };
+        break;
+      }
+      case "chainle": {
+        // The colour row as a one-row grid.
+        const cmap: Record<string, string> = { "🟩": "g", "🟨": "y", "🟧": "y" };
+        const row = typeof meta.colours === "string" ? Array.from(meta.colours).map((c) => cmap[c] ?? "x").join("") : "";
+        data = { kind: "wordle", rows: row ? [row] : [], solved: true, guesses: null };
+        break;
+      }
       case "flagle":
       case "metrodle":
         data = { kind: "attempts", guesses: sub.failed ? null : sub.primaryValue, solved: !sub.failed, max: 6 };

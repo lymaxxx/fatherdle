@@ -287,6 +287,62 @@ export const GAMES: Record<GameSlug, GameConfig> = {
     minSubmissions: DEFAULT_MIN_SUBMISSIONS,
     axisStart: 0,
   },
+  chainle: {
+    slug: "chainle",
+    name: "Chainle",
+    shortName: "Chainle",
+    color: "#FFD93D",
+    textColor: "#121212",
+    url: "https://chainle.io",
+    description: "Build a chain of links; a higher score beats more players.",
+    rankingDirection: "higher",
+    unit: "pts",
+    minSubmissions: DEFAULT_MIN_SUBMISSIONS,
+    axisStart: 0,
+    r2Only: true,
+  },
+  geocrumble: {
+    slug: "geocrumble",
+    name: "Geocrumble",
+    shortName: "Geocrumble",
+    color: "#5CC8B0",
+    textColor: "#121212",
+    url: "https://geocrumble.com",
+    description: "Three rounds of crumbled map pieces, up to 3,000 points. Higher is better.",
+    rankingDirection: "higher",
+    unit: "pts",
+    minSubmissions: DEFAULT_MIN_SUBMISSIONS,
+    axisStart: 0,
+    r2Only: true,
+  },
+  paintswirl: {
+    slug: "paintswirl",
+    name: "PaintSwirl",
+    shortName: "PaintSwirl",
+    color: "#F2A7C3",
+    textColor: "#121212",
+    url: "https://paintswirl.com",
+    description: "Three colour-matching tries, up to 300 points. Higher is better.",
+    rankingDirection: "higher",
+    unit: "pts",
+    minSubmissions: DEFAULT_MIN_SUBMISSIONS,
+    axisStart: 0,
+    r2Only: true,
+  },
+  langle: {
+    slug: "langle",
+    name: "Langle",
+    shortName: "Langle",
+    color: "#6FA8DC",
+    textColor: "#121212",
+    url: "https://langle.io",
+    description: "Guess the language across levels. Higher level, fewer guesses and better accuracy rank first.",
+    rankingDirection: "higher",
+    unit: "pts",
+    minSubmissions: DEFAULT_MIN_SUBMISSIONS,
+    axisStart: 0,
+    r2Only: true,
+  },
   custom: {
     slug: "custom",
     name: "Custom Game",
@@ -319,7 +375,16 @@ export const ACTIVE_GAME_SLUGS: GameSlug[] = [
   "flagcognito",
   "flagments",
   "whenography",
+  "chainle",
+  "geocrumble",
+  "paintswirl",
+  "langle",
 ];
+
+/** Games the old site shows: everything except the r2Only (/test) games. */
+export function v1Games(): GameSlug[] {
+  return ACTIVE_GAME_SLUGS.filter((slug) => !GAMES[slug]?.r2Only);
+}
 
 /** Games a room tracks on `date` (default today): the catalogue minus games disabled on or before that date. */
 export function activeGamesFor(settings: RoomSettings | undefined | null, date?: string): GameSlug[] {
