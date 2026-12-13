@@ -150,6 +150,12 @@ export function ResultGraphic({ module, className }: ResultGraphicProps) {
       if (d.rounds.length) return wrap(<Columns values={d.rounds} max={d.roundMax} fmt={k} />);
       // Older shares: columns estimated from the coloured bars, no exact numbers.
       return d.estimatedRounds?.length ? wrap(<Columns values={d.estimatedRounds} max={d.roundMax} estimated />) : null;
+    case "crumbs": {
+      if (!d.pieces.length) return null;
+      // Fewer crumbs = better: column height is how much was left unused.
+      const max = Math.max(7, ...d.pieces);
+      return wrap(<Columns values={d.pieces.map((p) => max - p + 1)} max={max} fmt={() => ""} sub={(i) => `${d.pieces[i]}🧩`} />);
+    }
     case "yearsOff": {
       const years = d.yearsOff.length ? d.yearsOff : d.rawYearsOff ?? [];
       if (!years.length) return null;

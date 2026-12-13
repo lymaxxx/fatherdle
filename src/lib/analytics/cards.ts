@@ -57,6 +57,8 @@ export type ResultModuleData =
   | { kind: "wordle"; rows: string[]; solved: boolean; guesses: number | null }
   | { kind: "attempts"; guesses: number | null; solved: boolean; max: number }
   | { kind: "maptap"; rounds: number[]; total: number }
+  /** Geocrumble: crumbs used per puzzle (fewer is better), out of 3,000 in total. */
+  | { kind: "crumbs"; pieces: number[]; total: number; maxTotal: number }
   | {
       kind: "rounds";
       rounds: number[];
@@ -702,6 +704,22 @@ function moduleFor(ctx: Pick<Ctx, "byPlayerGame">, standing: DailyGameStanding, 
         const gmap: Record<string, string> = { "🟩": "g", "🟨": "y" };
         const rows = Array.isArray(top?.grid) ? (top!.grid as string[]).map((l) => Array.from(l).map((c) => gmap[c] ?? "x").join("")) : [];
         data = { kind: "wordle", rows, solved: true, guesses: asNum(sub.tertiaryValue) };
+        break;
+      }
+      case "paintswirl": {
+        // Three puzzles a day, each out of 100; the total is out of 300.
+        const tries = Array.isArray(meta.tries) ? (meta.tries as unknown[]).map((t) => asNum(t) ?? 0) : [];
+        const maxTotal = asNum(meta.outOf) ?? 300;
+        data = { kind: "rounds", rounds: tries, roundMax: 100, total: sub.primaryValue, maxTotal };
+        key = `${num(sub.primaryValue)} / ${maxTotal}`;
+        break;
+      }
+      case "geocrumble": {
+        // Three puzzles a day; the total is out of 3,000. The share only shows crumbs used per puzzle.
+        const pieces = Array.isArray(meta.pieces) ? (meta.pieces as unknown[]).map((t) => asNum(t) ?? 0) : [];
+        const maxTotal = asNum(meta.outOf) ?? 3000;
+        data = { kind: "crumbs", pieces, total: sub.primaryValue, maxTotal };
+        key = `${num(sub.primaryValue)} / ${num(maxTotal)}`;
         break;
       }
       case "chainle": {

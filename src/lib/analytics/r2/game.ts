@@ -66,8 +66,8 @@ const META: Partial<Record<GameSlug, string>> = {
   noillirk: "Higher is better · no fixed max",
   wordishingrilliontapdle: "Higher is better · no fixed max",
   chainle: "Higher is better · no fixed max",
-  geocrumble: "3 rounds · max 3,000",
-  paintswirl: "3 tries · max 300",
+  geocrumble: "3 puzzles · max 3,000",
+  paintswirl: "3 puzzles · max 300",
   langle: "Highest level, then fewest guesses",
 };
 
