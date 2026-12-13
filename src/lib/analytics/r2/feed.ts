@@ -93,6 +93,9 @@ export function scoreFor(s: Submission, best?: Submission | null): { score: stri
       return points(3000);
     case "paintswirl":
       return points(300);
+    case "langle":
+      // the score is a packed ranking number (level*1000 + ...): show the level line, no bar against it
+      return { score: s.displayResult.replace(/\*$/, ""), unit: "", bar: null };
     case "huedle":
       return { score: String(v), unit: v === 1 ? "move" : "moves", bar: vsBest(s, best, (n) => `${n} ${n === 1 ? "move" : "moves"}`) };
     case "wordishingrilliontapdle":

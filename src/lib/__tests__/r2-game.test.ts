@@ -452,6 +452,65 @@ describe("r2 game", () => {
     expect(four.records?.find((r) => r.label === "Best ever")).toBeUndefined();
   });
 
+  describe("Chainle, Geocrumble, PaintSwirl, Langle", () => {
+    const run = (slug: GameSlug, make: (pid: string, i: number) => Submission, days = 6, pids = ["p1", "p2", "p3"]) =>
+      buildGame(ctxOf(pids.flatMap((pid) => Array.from({ length: days }, (_, i) => make(pid, i))), "game", slug, withActive(slug)));
+    const meta = (o: object) => ({ metadataJson: JSON.stringify(o) });
+
+    it("PaintSwirl: average per puzzle, weakest puzzle, per player and the best single puzzle", () => {
+      const tries: Record<string, number[]> = { p1: [90, 80, 70], p2: [60, 50, 40], p3: [80, 70, 60] };
+      const g = run("paintswirl", (pid, i) => sub(pid, "paintswirl", day(10 + i), tries[pid].reduce((a, b) => a + b, 0), meta({ tries: tries[pid], outOf: 300 })));
+      expect(g.rounds?.rows.map((r) => r.display)).toEqual(["77", "67", "57"]);
+      expect(g.rounds?.caption).toContain("Puzzle 3 is the weakest");
+      expect(g.special).toMatchObject({ kind: "players", title: "PER PLAYER" });
+      if (g.special?.kind !== "players") throw new Error("players");
+      expect(g.special.rows.map((r) => r.value)).toEqual(["240", "210", "150"]);
+      expect(g.special.rows[0].detail).toBe("P1 90 · P2 80 · P3 70");
+      expect(g.records?.find((r) => r.label === "Best puzzle")).toMatchObject({ value: "90 / 100", who: { id: "p1" } });
+    });
+
+    it("Geocrumble: crumbs per puzzle, share with few crumbs and the fewest crumbs record", () => {
+      const pieces: Record<string, number[]> = { p1: [1, 2, 3], p2: [4, 5, 6], p3: [2, 3, 8] };
+      const g = run("geocrumble", (pid, i) => sub(pid, "geocrumble", day(10 + i), 2000, meta({ pieces: pieces[pid], outOf: 3000 })));
+      expect(g.rounds?.rows.map((r) => r.display)).toEqual(["2.3 crumbs", "3.3 crumbs", "5.7 crumbs"]);
+      expect(g.rounds!.rows[0].fill).toBeGreaterThan(g.rounds!.rows[2].fill);
+      expect(g.special).toMatchObject({ kind: "distribution", title: "CRUMBS PER PUZZLE" });
+      expect(g.special?.sentence).toBe("56% of puzzles are solved with 3 crumbs or fewer.");
+      expect(g.records?.find((r) => r.label === "Fewest crumbs")).toMatchObject({ value: "1 crumb", who: { id: "p1" } });
+    });
+
+    it("Langle: levels played, hardest level solved per player (a failed level does not count) and the record", () => {
+      const lv = (level: number, guesses: number) => ({ level, guesses, failed: guesses === 7, accuracy: 90, grid: [] });
+      const levels: Record<string, ReturnType<typeof lv>[]> = {
+        p1: [lv(1, 2), lv(2, 3), lv(3, 7)],
+        p2: [lv(1, 3), lv(2, 5), lv(3, 4), lv(4, 6)],
+        p3: [lv(1, 1)],
+      };
+      const g = run("langle", (pid, i) => sub(pid, "langle", day(10 + i), 2000, meta({ levels: levels[pid] })));
+      expect(g.rounds?.title).toBe("LEVELS PLAYED");
+      expect(g.rounds?.rows.map((r) => r.label)).toEqual(["Level 1", "Level 2", "Level 3", "Level 4"]);
+      expect(g.rounds?.rows[0].display).toBe("18");
+      if (g.special?.kind !== "players") throw new Error("players");
+      expect(g.special.rows.map((r) => [r.player.id, r.value])).toEqual([["p2", "L4"], ["p1", "L2"], ["p3", "L1"]]);
+      expect(g.records?.find((r) => r.label === "Hardest level solved")).toMatchObject({ value: "Level 4", who: { id: "p2" } });
+    });
+
+    it("Chainle: average beat percent per player and the best", () => {
+      const beat: Record<string, number> = { p1: 80, p2: 60, p3: 90 };
+      const g = run("chainle", (pid, i) => sub(pid, "chainle", day(10 + i), 3000 + i, { secondaryValue: beat[pid] + (i === 0 ? 5 : 0), ...meta({ colours: "🟨🟩", beatPercent: beat[pid] + (i === 0 ? 5 : 0) }) }));
+      if (g.special?.kind !== "players") throw new Error("players");
+      expect(g.special.rows.map((r) => r.player.id)).toEqual(["p3", "p1", "p2"]);
+      expect(g.special.rows[0]).toMatchObject({ value: "91%", detail: "best 95%" });
+      expect(g.special.sentence).toContain("Maya");
+    });
+
+    it("stays hidden with little data", () => {
+      const g = run("paintswirl", (pid, i) => sub(pid, "paintswirl", day(10 + i), 240, meta({ tries: [90, 80, 70] })), 1, ["p1"]);
+      expect(g.special).toBeNull();
+      expect(g.rounds).toBeNull();
+    });
+  });
+
   it("stays small", () => {
     const g = buildGame(ctxOf(maptapData(), "game", "maptap"));
     expect(JSON.stringify(g).length).toBeLessThan(12000);

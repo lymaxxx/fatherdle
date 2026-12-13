@@ -486,7 +486,7 @@ function roundsBlock(slug: GameSlug, win: Submission[]): R2GameRounds | null {
       rows: avgs.map((v, i) => ({ label: `R${i + 1}`, display: `${Math.round(v)} yrs`, fill: clamp01(1 - v / (max + 1)) })),
     };
   }
-  return null;
+  return newGamesRounds(slug, win);
 }
 
 function historyBlock(ctx: R2Context, end: string, standingOn: Map<string, DailyGameStanding>, byId: Map<string, Player>, active: boolean): R2GameHistory | null {
@@ -622,6 +622,7 @@ function recordsBlock(slug: GameSlug, mine: Submission[], ref: (id: string) => R
     }
     if (best && best.v > 0 && tied < 3) out.push({ label: "Best round", value: fmt(best.v), who: ref(best.s.playerId), date: shortDate(best.s.leagueDate), extra: tied ? `+${tied} more` : null, fresh: false });
   }
+  out.push(...newGamesRecords(slug, mine, ref));
   return out.length ? out : null;
 }
 
@@ -634,6 +635,192 @@ export function connectionsSolved(raw: string): Array<"yellow" | "green" | "blue
     .map((l) => Array.from(l))
     .filter((cells) => cells.every((c) => c === cells[0]))
     .map((cells) => CONN[cells[0]]);
+}
+
+
+// ---- the four r2-only games (Chainle, Geocrumble, PaintSwirl, Langle)
+
+/** A Geocrumble puzzle solved with this many crumbs or fewer counts as "few". */
+export const FEW_CRUMBS = 3;
+
+/** Points per PaintSwirl puzzle, in order (up to three). */
+export function paintSwirlTries(s: Submission): number[] {
+  const t = safeMeta(s).tries;
+  return Array.isArray(t) ? (t as unknown[]).map((x) => asNum(x)).filter((x): x is number => x !== null).slice(0, 3) : [];
+}
+
+/** Crumbs used per Geocrumble puzzle, in order (up to three). */
+export function geocrumbleCrumbs(s: Submission): number[] {
+  const t = safeMeta(s).pieces;
+  return Array.isArray(t) ? (t as unknown[]).map((x) => asNum(x)).filter((x): x is number => x !== null && x > 0).slice(0, 3) : [];
+}
+
+export interface LangleLevel {
+  level: number;
+  guesses: number;
+  solved: boolean;
+}
+
+/** Every level a Langle result played. A level is solved unless it ended in X (guesses 7). */
+export function langleLevels(s: Submission): LangleLevel[] {
+  const t = safeMeta(s).levels;
+  if (!Array.isArray(t)) return [];
+  const out: LangleLevel[] = [];
+  for (const l of t as Array<{ level?: unknown; guesses?: unknown; failed?: unknown }>) {
+    const level = asNum(l?.level);
+    if (level === null) continue;
+    const guesses = asNum(l.guesses) ?? 7;
+    out.push({ level, guesses, solved: l.failed !== true && guesses <= 6 });
+  }
+  return out;
+}
+
+/** The hardest solved level of a result (highest level, then fewest guesses). */
+function hardestSolved(s: Submission): LangleLevel | null {
+  let best: LangleLevel | null = null;
+  for (const l of langleLevels(s)) if (l.solved && (!best || l.level > best.level || (l.level === best.level && l.guesses < best.guesses))) best = l;
+  return best;
+}
+
+export function chainleBeat(s: Submission): number | null {
+  const b = asNum(safeMeta(s).beatPercent);
+  return b !== null && b >= 0 ? b : s.secondaryValue;
+}
+
+function newGamesRounds(slug: GameSlug, win: Submission[]): R2GameRounds | null {
+  if (slug === "paintswirl") {
+    const rs = win.map(paintSwirlTries).filter((r) => r.length >= 3);
+    if (rs.length < 5) return null;
+    const avgs = [0, 1, 2].map((i) => mean(rs.map((r) => r[i])));
+    const weakest = avgs.reduce((w, v, i, a) => (v < a[w] ? i : w), 0);
+    return {
+      title: "BY PUZZLE",
+      caption: `Average score per puzzle, out of 100. Puzzle ${weakest + 1} is the weakest.`,
+      rows: avgs.map((v, i) => ({ label: `P${i + 1}`, display: String(Math.round(v)), fill: clamp01(v / 100) })),
+    };
+  }
+  if (slug === "geocrumble") {
+    const rs = win.map(geocrumbleCrumbs).filter((r) => r.length >= 3);
+    if (rs.length < 5) return null;
+    const avgs = [0, 1, 2].map((i) => mean(rs.map((r) => r[i])));
+    const scale = Math.max(2, ...rs.flat());
+    return {
+      title: "BY PUZZLE",
+      caption: "Average crumbs per puzzle. A longer bar is fewer crumbs.",
+      rows: avgs.map((v, i) => ({ label: `P${i + 1}`, display: `${fmt1(v)} crumbs`, fill: clamp01(1 - (v - 1) / scale) })),
+    };
+  }
+  if (slug === "langle") {
+    const counts = new Map<number, number>();
+    let played = 0;
+    for (const s of win) {
+      const ls = langleLevels(s);
+      if (ls.length) played++;
+      for (const l of ls) counts.set(l.level, (counts.get(l.level) ?? 0) + 1);
+    }
+    if (played < 5) return null;
+    const levels = [...counts.keys()].sort((a, b) => a - b).slice(0, 8);
+    const top = Math.max(...levels.map((l) => counts.get(l)!));
+    return {
+      title: "LEVELS PLAYED",
+      caption: "How often each level was played.",
+      rows: levels.map((l) => ({ label: `Level ${l}`, display: String(counts.get(l)), fill: clamp01(counts.get(l)! / top) })),
+    };
+  }
+  return null;
+}
+
+function newGamesSpecial(ctx: R2Context, slug: GameSlug, win: Submission[], byId: Map<string, Player>): R2GameSpecial | null {
+  const you = (id: string) => id === ctx.meId;
+  const perPlayer = <T,>(pick: (s: Submission) => T | null): Array<{ player: Player; items: T[] }> => {
+    const m = new Map<string, T[]>();
+    for (const s of win) {
+      const v = pick(s);
+      if (v !== null) (m.get(s.playerId) ?? m.set(s.playerId, []).get(s.playerId)!).push(v);
+    }
+    return [...m.entries()].filter(([id, items]) => byId.has(id) && items.length >= GAME_MIN_RESULTS).map(([id, items]) => ({ player: byId.get(id)!, items }));
+  };
+  if (slug === "paintswirl") {
+    const rows = perPlayer((s) => (paintSwirlTries(s).length >= 3 ? paintSwirlTries(s) : null)).map(({ player, items }) => {
+      const avgs = [0, 1, 2].map((i) => mean(items.map((r) => r[i])));
+      return { player, avgs, total: avgs.reduce((a, b) => a + b, 0) };
+    });
+    if (!rows.length) return null;
+    rows.sort((a, b) => b.total - a.total || a.player.name.localeCompare(b.player.name));
+    const all = [0, 1, 2].map((i) => mean(win.map(paintSwirlTries).filter((r) => r.length >= 3).map((r) => r[i])));
+    const weakest = all.reduce((w, v, i, a) => (v < a[w] ? i : w), 0);
+    return {
+      kind: "players",
+      title: "PER PLAYER",
+      sentence: `${rows[0].player.name} averages ${Math.round(rows[0].total)} out of 300; puzzle ${weakest + 1} is the group's weakest.`,
+      rows: rows.slice(0, 6).map((r) => ({ player: refOf(r.player), you: you(r.player.id), value: String(Math.round(r.total)), detail: r.avgs.map((v, i) => `P${i + 1} ${Math.round(v)}`).join(" · ") })),
+    };
+  }
+  if (slug === "geocrumble") {
+    const all = win.flatMap(geocrumbleCrumbs);
+    if (all.length < 15) return null;
+    const bins = [1, 2, 3, 4, 5].map((n) => ({ label: n === 5 ? "5+" : String(n), count: all.filter((c) => (n === 5 ? c >= 5 : c === n)).length }));
+    const p = bins.reduce((bi, b, i, a) => (b.count > a[bi].count ? i : bi), 0);
+    const few = Math.round((all.filter((c) => c <= FEW_CRUMBS).length / all.length) * 100);
+    return {
+      kind: "distribution",
+      title: "CRUMBS PER PUZZLE",
+      sentence: `${few}% of puzzles are solved with ${FEW_CRUMBS} crumbs or fewer.`,
+      bins: bins.map((b, i) => ({ ...b, highlight: i === p && b.count > 0 })),
+    };
+  }
+  if (slug === "langle") {
+    const rows = perPlayer((s) => hardestSolved(s)).map(({ player, items }) => {
+      const top = items.reduce((a, b) => (b.level > a.level || (b.level === a.level && b.guesses < a.guesses) ? b : a));
+      return { player, top };
+    });
+    if (!rows.length) return null;
+    rows.sort((a, b) => b.top.level - a.top.level || a.top.guesses - b.top.guesses || a.player.name.localeCompare(b.player.name));
+    const lead = rows[0];
+    return {
+      kind: "players",
+      title: "HARDEST LEVEL SOLVED",
+      sentence: `${lead.player.name} has solved the hardest level, level ${lead.top.level}.`,
+      rows: rows.slice(0, 6).map((r) => ({ player: refOf(r.player), you: you(r.player.id), value: `L${r.top.level}`, detail: `in ${r.top.guesses} ${r.top.guesses === 1 ? "guess" : "guesses"}` })),
+    };
+  }
+  if (slug === "chainle") {
+    const rows = perPlayer((s) => chainleBeat(s)).map(({ player, items }) => ({ player, avg: mean(items), best: Math.max(...items) }));
+    if (!rows.length) return null;
+    rows.sort((a, b) => b.avg - a.avg || a.player.name.localeCompare(b.player.name));
+    const top = rows.reduce((a, b) => (b.best > a.best ? b : a));
+    return {
+      kind: "players",
+      title: "BEAT PERCENT",
+      sentence: `${rows[0].player.name} beats ${Math.round(rows[0].avg)}% of players on average; the best single result beat ${top.best}%${rows.length > 1 ? ` (${top.player.name})` : ""}.`,
+      rows: rows.slice(0, 6).map((r) => ({ player: refOf(r.player), you: you(r.player.id), value: `${Math.round(r.avg)}%`, detail: `best ${r.best}%` })),
+    };
+  }
+  return null;
+}
+
+function newGamesRecords(slug: GameSlug, mine: Submission[], ref: (id: string) => R2PlayerRef): R2GameRecord[] {
+  const pick = (better: (a: number, b: number) => boolean, vals: (s: Submission) => number[], label: string, show: (v: number) => string): R2GameRecord[] => {
+    let best: { v: number; s: Submission } | null = null;
+    let others = new Set<string>();
+    for (const s of mine) {
+      for (const v of vals(s)) {
+        if (!(v > 0)) continue;
+        if (!best || better(v, best.v)) {
+          best = { v, s };
+          others = new Set();
+        } else if (v === best.v && s.playerId !== best.s.playerId) others.add(s.playerId);
+      }
+    }
+    const tied = others.size;
+    return best && tied < 3 ? [{ label, value: show(best.v), who: ref(best.s.playerId), date: shortDate(best.s.leagueDate), extra: tied ? `+${tied} more` : null, fresh: false }] : [];
+  };
+  if (slug === "paintswirl") return pick((a, b) => a > b, paintSwirlTries, "Best puzzle", (v) => `${v} / 100`);
+  if (slug === "geocrumble") return pick((a, b) => a < b, geocrumbleCrumbs, "Fewest crumbs", (v) => `${v} ${v === 1 ? "crumb" : "crumbs"}`);
+  if (slug === "langle") {
+    return pick((a, b) => a > b, (s) => { const h = hardestSolved(s); return h ? [h.level] : []; }, "Hardest level solved", (v) => `Level ${v}`);
+  }
+  return [];
 }
 
 function specialBlock(ctx: R2Context, slug: GameSlug, win: Submission[], mine: Submission[], byId: Map<string, Player>): R2GameSpecial | null {
@@ -743,6 +930,11 @@ function specialBlock(ctx: R2Context, slug: GameSlug, win: Submission[], mine: S
         rows: ranked.map((s) => ({ player: refOf(byId.get(s.playerId)!), you: s.playerId === ctx.meId, value: fmtRow(s), date: shortDate(s.leagueDate) })),
       };
     }
+    case "chainle":
+    case "geocrumble":
+    case "paintswirl":
+    case "langle":
+      return win.length >= 5 ? newGamesSpecial(ctx, slug, win, byId) : null;
     default:
       return null;
   }

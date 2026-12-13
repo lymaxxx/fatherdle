@@ -312,6 +312,16 @@ function visualFor(m: ResultModule, measure: ModuleMeasure): Visual | null {
         color: (v) => (v >= d.roundMax * 0.8 ? THEME.lime : THEME.orange),
         label: (v) => formatNumber(v, "round"),
       });
+    case "crumbs": {
+      if (!d.pieces.length) return null;
+      const scale = Math.max(5, ...d.pieces);
+      // Fewer crumbs is better, so the bar height is inverted
+      return bars(d.pieces.map((v) => scale - v + 1), {
+        max: scale, minH: 8, maxH: 44, w: 14, gap: 8,
+        color: (inv) => (scale - inv + 1 <= 3 ? THEME.lime : THEME.orange),
+        label: (inv) => String(scale - inv + 1),
+      });
+    }
     case "yearsOff": {
       if (!d.yearsOff.length) return null;
       const scale = Math.max(25, ...d.yearsOff);

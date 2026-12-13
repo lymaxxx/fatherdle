@@ -133,6 +133,13 @@ export type R2GameSpecial =
       title: string;
       sentence: string;
       rows: { player: R2PlayerRef; you: boolean; value: string; date: string }[];
+    }
+  | {
+      /** One row per player with a big value and a small detail line (PaintSwirl puzzles, Langle levels, Chainle beat %). */
+      kind: "players";
+      title: string;
+      sentence: string;
+      rows: { player: R2PlayerRef; you: boolean; value: string; detail: string }[];
     };
 
 export interface R2GamePage {

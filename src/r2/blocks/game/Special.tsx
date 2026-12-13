@@ -41,6 +41,20 @@ export function SpecialBlock({ special, color }: { special: R2GameSpecial; color
           ) : null}
         </div>
       ) : null}
+      {special.kind === "players" ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: 460 }}>
+          {special.rows.map((r) => (
+            <div key={r.player.id} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <Avatar player={r.player} size={28} ring={r.you} />
+              <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: r.you ? 800 : 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.player.name}</span>
+              <span style={{ fontSize: 12, fontWeight: 600, color: "var(--r2-muted)" }}>{r.detail}</span>
+              <span className="r2-display r2-num" style={{ minWidth: 56, textAlign: "right", fontSize: 20, lineHeight: 1 }}>
+                {r.value}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
       {special.kind === "ladder" ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: 460 }}>
           {special.rows.map((r, i) => (

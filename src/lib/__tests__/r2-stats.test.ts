@@ -90,6 +90,10 @@ describe("r2 stats", () => {
     expect(b?.id === "best-result" && b.data.of).toBe("/ 1,000");
     expect(b?.id === "best-result" && b.data.record).toBe("alltime");
     expect(fixedMax("maptap")).toBe(1000);
+    expect(fixedMax("paintswirl")).toBe(300);
+    expect(fixedMax("geocrumble")).toBe(3000);
+    expect(fixedMax("chainle")).toBeNull();
+    expect(fixedMax("langle")).toBeNull();
     expect(fixedMax("wordle")).toBeNull();
   });
 

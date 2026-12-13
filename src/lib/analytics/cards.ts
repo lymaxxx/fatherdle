@@ -1861,6 +1861,51 @@ function buildSpecial(ctx: Ctx, slug: GameSlug, subs: Submission[], upTo: string
       });
       return { kind: "distribution", title: "TAPS", bars, topIndex: topIdx(bars), unsolved: 0 };
     }
+    case "paintswirl": {
+      const rs = subs
+        .map((s) => {
+          const r = safeMeta(s).tries;
+          return Array.isArray(r) ? (r as unknown[]).map((x) => asNum(x) ?? 0) : [];
+        })
+        .filter((r) => r.length >= 3);
+      if (rs.length < 5) return null;
+      const rings = [0, 1, 2].map((i) => ({ label: `P${i + 1}`, pct: Math.round(rs.reduce((a, r) => a + r[i], 0) / rs.length) }));
+      return { kind: "roundRings", rings, weakest: rings.reduce((w, r, i, a) => (r.pct < a[w].pct ? i : w), 0) };
+    }
+    case "geocrumble": {
+      const pieces = subs.flatMap((s) => {
+        const r = safeMeta(s).pieces;
+        return Array.isArray(r) ? (r as unknown[]).map((x) => asNum(x) ?? 0).filter((n) => n > 0) : [];
+      });
+      if (pieces.length < 15) return null;
+      const bars = [1, 2, 3, 4, 5].map((n) => ({ label: n === 5 ? "5+" : String(n), count: pieces.filter((c) => (n === 5 ? c >= 5 : c === n)).length }));
+      return { kind: "distribution", title: "CRUMBS", bars, topIndex: topIdx(bars), unsolved: 0 };
+    }
+    case "langle": {
+      const counts = new Map<number, number>();
+      for (const s of subs) {
+        const r = safeMeta(s).levels;
+        if (Array.isArray(r)) for (const l of r as Array<{ level?: unknown }>) {
+          const n = asNum(l?.level);
+          if (n !== null) counts.set(n, (counts.get(n) ?? 0) + 1);
+        }
+      }
+      if (!counts.size) return null;
+      const bars = [...counts.keys()].sort((a, b) => a - b).slice(0, 6).map((n) => ({ label: `L${n}`, count: counts.get(n)! }));
+      return { kind: "distribution", title: "LEVELS PLAYED", bars, topIndex: topIdx(bars), unsolved: 0 };
+    }
+    case "chainle": {
+      const beats = subs.map((s) => asNum(safeMeta(s).beatPercent) ?? s.secondaryValue).filter((b): b is number => b !== null);
+      if (beats.length < 5) return null;
+      const bars = [
+        { label: "<25", min: 0, max: 24 },
+        { label: "25-49", min: 25, max: 49 },
+        { label: "50-74", min: 50, max: 74 },
+        { label: "75-89", min: 75, max: 89 },
+        { label: "90+", min: 90, max: 100 },
+      ].map((b) => ({ label: b.label, count: beats.filter((v) => v >= b.min && v <= b.max).length }));
+      return { kind: "distribution", title: "BEAT %", bars, topIndex: topIdx(bars), unsolved: 0 };
+    }
     case "wordishingrilliontapdle": {
       let base = 0;
       let bonus = 0;
