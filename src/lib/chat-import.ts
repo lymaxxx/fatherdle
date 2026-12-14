@@ -20,6 +20,8 @@ export interface ChatResult {
   /** League day this result belongs to (from the share itself where it says, else the send date). */
   date: string;
   messageDate: string;
+  /** When the message was sent, as a UTC ISO time (the chat's clock is read as UK time). */
+  sentAt: string | null;
   game: GameSlug;
   displayResult: string;
   /** The share text for this one result. */
@@ -207,6 +209,7 @@ export function parseWhatsAppChat(raw: string): ParsedChat {
           typeof item.metadata?.altDate === "string" ? item.metadata.altDate : null
         ),
         messageDate: msg.date,
+        sentAt: sentAtIso(msg.date, msg.time),
         game: item.gameSlug,
         displayResult: item.displayResult,
         text: item.rawText,
@@ -232,6 +235,36 @@ export function parseWhatsAppChat(raw: string): ParsedChat {
       .sort((a, b) => b.results - a.results),
     dateOrder,
   };
+}
+
+/** "9:05 PM", "21.05", "12:52:58" or "9:05 a.m." as 24h "HH:MM:SS", or null. */
+export function normaliseTime(time: string): string | null {
+  const m = time.trim().match(/^(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?\s*([AaPp])?\.?\s*[Mm]?\.?$/);
+  if (!m) return null;
+  let h = parseInt(m[1], 10);
+  const min = parseInt(m[2], 10);
+  const sec = m[3] ? parseInt(m[3], 10) : 0;
+  const ap = m[4]?.toLowerCase();
+  if (ap === "p" && h < 12) h += 12;
+  if (ap === "a" && h === 12) h = 0;
+  if (h > 23 || min > 59 || sec > 59) return null;
+  return `${pad(h)}:${pad(min)}:${pad(sec)}`;
+}
+
+/** A UK wall-clock date and time (GMT or BST) as a UTC ISO string. */
+export function sentAtIso(date: string, time: string): string | null {
+  const t = normaliseTime(time);
+  if (!t || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const asUtc = new Date(`${date}T${t}Z`);
+  if (Number.isNaN(asUtc.getTime())) return null;
+  // How far London is ahead of UTC at that moment (0 in winter, 1h in summer).
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London", hourCycle: "h23",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+  }).formatToParts(asUtc);
+  const get = (k: string) => parts.find((p) => p.type === k)?.value ?? "00";
+  const london = Date.UTC(+get("year"), +get("month") - 1, +get("day"), +get("hour"), +get("minute"), +get("second"));
+  return new Date(asUtc.getTime() - (london - asUtc.getTime())).toISOString();
 }
 
 /** Best guess at which player a chat name is: exact name, then first name. */

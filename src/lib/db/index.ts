@@ -1280,6 +1280,8 @@ export interface ChatImportEntry {
   date: string;
   /** The share text of one result; it is parsed again here, nothing from the browser is trusted. */
   text: string;
+  /** When the chat message was sent (ISO); used as the result's time if it is near the result's day. */
+  sentAt?: string;
 }
 
 export interface ChatImportSummary {
@@ -1289,6 +1291,19 @@ export interface ChatImportSummary {
   unreadable: number;
   createdPlayers: string[];
   joinDatesMoved: number;
+  /** Results already there that only had the placeholder time and now have the message's time. */
+  timesAdded: number;
+}
+
+const PLACEHOLDER_TIME = "T12:00:00.000Z";
+
+/** The message time, if it is a real ISO time within a week of the result's day. */
+function validSentAt(sentAt: string | undefined, date: string): string | null {
+  if (!sentAt) return null;
+  const t = new Date(sentAt).getTime();
+  if (Number.isNaN(t)) return null;
+  const day = new Date(`${date}T12:00:00Z`).getTime();
+  return Math.abs(t - day) <= 7 * 86400000 ? new Date(t).toISOString() : null;
 }
 
 export async function importChatResults(
@@ -1305,6 +1320,7 @@ export async function importChatResults(
     unreadable: 0,
     createdPlayers: [],
     joinDatesMoved: 0,
+    timesAdded: 0,
   };
 
   const earliest = new Map<string, string>();
@@ -1350,12 +1366,18 @@ export async function importChatResults(
       summary.joinDatesMoved++;
     }
     const sub = makeSubmission(playerId, e.date, parsed[0]);
+    const sentAt = validSentAt(e.sentAt, e.date);
+    if (sentAt) sub.submittedAt = sentAt;
     const i = data.submissions.findIndex(
       (x) => x.playerId === playerId && x.gameSlug === sub.gameSlug && x.leagueDate === e.date
     );
     if (i >= 0) {
       if (!overwrite) {
-        summary.skippedExisting++;
+        // Re-importing the same chat fills in times on results that were imported without one.
+        if (sentAt && data.submissions[i].submittedAt.endsWith(PLACEHOLDER_TIME)) {
+          data.submissions[i].submittedAt = sentAt;
+          summary.timesAdded++;
+        } else summary.skippedExisting++;
         continue;
       }
       sub.id = data.submissions[i].id;

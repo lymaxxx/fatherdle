@@ -127,10 +127,11 @@ export async function POST(req: NextRequest) {
         result = {
           ...(await importChatResults(
             room,
-            entries.map((e: { player?: unknown; date?: unknown; text?: unknown }) => ({
+            entries.map((e: { player?: unknown; date?: unknown; text?: unknown; sentAt?: unknown }) => ({
               player: String(e.player ?? ""),
               date: String(e.date ?? ""),
               text: String(e.text ?? ""),
+              sentAt: typeof e.sentAt === "string" ? e.sentAt : undefined,
             })),
             Boolean(body.overwrite)
           )),

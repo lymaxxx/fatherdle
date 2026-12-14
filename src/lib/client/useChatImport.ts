@@ -80,7 +80,7 @@ export function useChatImport({ players, onImported, active = true }: { players:
       const out = await adminCall({
         action: "import-results",
         overwrite,
-        entries: plan.items.map((i) => ({ player: i.ref, date: i.r.date, text: i.r.text })),
+        entries: plan.items.map((i) => ({ player: i.ref, date: i.r.date, text: i.r.text, sentAt: i.r.sentAt })),
       });
       setMessage({ kind: "ok", text: describeImportResult(out) });
       await loadExisting();

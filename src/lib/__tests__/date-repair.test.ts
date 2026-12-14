@@ -50,3 +50,24 @@ describe("repairSwappedGeoguessrDates", () => {
     expect(repairSwappedGeoguessrDates(data, "2026-12-01")).toBe(0);
   });
 });
+
+import { normaliseTime, sentAtIso } from "../chat-import";
+
+describe("chat message times", () => {
+  it("normalises export time formats", () => {
+    expect(normaliseTime("12:52:58")).toBe("12:52:58");
+    expect(normaliseTime("9:05 PM")).toBe("21:05:00");
+    expect(normaliseTime("12:10 a.m.")).toBe("00:10:00");
+    expect(normaliseTime("21.05")).toBe("21:05:00");
+  });
+
+  it("reads the chat clock as UK time", () => {
+    expect(sentAtIso("2026-12-03", "21:05")).toBe("2026-12-03T21:05:00.000Z"); // GMT
+    expect(sentAtIso("2026-07-03", "21:05")).toBe("2026-07-03T20:05:00.000Z"); // BST
+  });
+
+  it("chat results carry the send time", () => {
+    const { results } = parseWhatsAppChat(`[03/12/2026, 21:05:10] Sam: ${share("03/12/2026")}`);
+    expect(results[0].sentAt).toBe("2026-12-03T21:05:10.000Z");
+  });
+});
