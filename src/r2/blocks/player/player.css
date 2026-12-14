@@ -16,6 +16,7 @@
 [data-r2] .r2-pl-item { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 14px 0 10px; border-radius: 99px; background: var(--r2-surface); color: var(--r2-text); text-decoration: none; flex: none; transition: background var(--r2-t-fast) var(--r2-ease-out); }
 [data-r2] .r2-pl-item:hover:not([aria-current="page"]) { background: var(--r2-surface2); }
 [data-r2] .r2-pl-item[aria-current="page"] { background: var(--c); color: var(--r2-ink); }
+[data-r2] .r2-pl-sub { color: var(--r2-muted); }
 [data-r2] .r2-pl-item[aria-current="page"] .r2-pl-sub { color: var(--r2-ink-muted); }
 [data-r2] .r2-pl-strip-item[aria-current="page"] .r2-pl-ringed { box-shadow: 0 0 0 3px var(--r2-bg), 0 0 0 5px var(--r2-lime); }
 

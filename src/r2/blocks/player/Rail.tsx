@@ -40,7 +40,7 @@ export function PlayerRail({ items, current }: { items: R2PlayerRailItem[]; curr
                 {it.player.name}
                 {it.you ? <span className="r2-display" style={{ marginLeft: 6, fontSize: 10, letterSpacing: "0.06em", opacity: 0.65 }}>YOU</span> : null}
               </span>
-              <span className="r2-pl-sub" style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.25, color: "var(--r2-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              <span className="r2-pl-sub" style={{ fontSize: 12, fontWeight: 600, lineHeight: 1.25, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {it.sub}
               </span>
             </span>
