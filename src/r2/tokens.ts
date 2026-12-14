@@ -142,10 +142,10 @@ export const R2_GAME_ICONS: Record<string, R2GameIcon> = {
   flagcognito: { code: "FC", base: "#F2A7C3", edge: "#B79CF5", fg: INK },
   wordishingrilliontapdle: { code: "WD\nGT", base: "#FFD93D", edge: "#FF8A3D", fg: INK },
   whenography: { code: "WH", base: "#EEF0F3", edge: "#7D828A", fg: INK },
-  chainle: { code: "CH", base: "#FFD93D", edge: "#FF8A3D", fg: INK },
-  geocrumble: { code: "GC", base: "#5CC8B0", edge: "#E6EB5E", fg: INK },
-  paintswirl: { code: "PS", base: "#F2A7C3", edge: "#6FA8DC", fg: INK },
-  langle: { code: "LA", base: "#6FA8DC", edge: "#B79CF5", fg: INK },
+  chainle: { code: "CH", base: "#A9A69E", edge: "#E0B84C", fg: INK },
+  geocrumble: { code: "GC", base: "#D4A537", edge: "#8B5E2B", fg: INK },
+  paintswirl: { code: "PS", base: "#B79CF5", edge: "#F2A7C3", fg: INK },
+  langle: { code: "LG", base: "#1F3F7A", edge: "#8EC5F2", fg: "#F6F3EA" },
   custom: { code: "?", base: "#2A2A27", edge: "#3A3935", fg: "#F4F1EA" },
 };
 

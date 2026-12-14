@@ -100,6 +100,29 @@ function rings(
   return ops;
 }
 
+
+/** Chainle square colours (G best). */
+const LINK_FILL: Record<string, string> = { G: "#5CC8B0", Y: "#FFD93D", O: "#FF8A3D", R: THEME.hot, W: THEME.cream };
+
+/** Rows of a player slot: up to 4 below the label, 26 design px apart. */
+const ROW_PITCH = 26;
+const ROW_TOP = 28;
+const MAX_ROWS = 4;
+
+function avatar(x: number, cy: number, r: { color: string; initial: string }, d = 20): Op[] {
+  return playerCircle({ x, y: cy - d / 2, d, color: r.color, initial: r.initial, bg: THEME.sky, ink: INK });
+}
+
+function link(x: number, cy: number, fill: string, w = 24, h = 13): Op {
+  return { t: "rect", x: R(x), y: R(cy - h / 2), w: R(w), h: R(h), r: R(h / 2), fill, stroke: INK, strokeWidth: R(2) };
+}
+
+function solvedDot(x: number, cy: number, solved: boolean, d = 10): Op {
+  return solved
+    ? { t: "circle", x: R(x), y: R(cy - d / 2), d: R(d), fill: THEME.lime, stroke: INK, strokeWidth: R(1.5) }
+    : { t: "circle", x: R(x), y: R(cy - d / 2), d: R(d), fill: "transparent", stroke: INK, strokeWidth: R(1.5) };
+}
+
 export function specialOps(
   sp: GameSpecial, box: SlotBox, o: { cells?: number; gameShort: string; m: SlotMeasure },
 ): Op[] {
@@ -170,6 +193,66 @@ export function specialOps(
         const dt = new Date(`${e.date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
         ops.push(anton(box.x + box.w - 150, cy, e.value, 26, INK, "right", 150));
         ops.push(t({ x: box.x + box.w - 150 - 120 - 14, top: cy - 9, lh: 18, text: dt, size: 12, weight: 600, font: "spline", color: "#121212B3", align: "right", w: 120 }));
+      });
+      return ops;
+    }
+    case "crumbRace": {
+      const ops: Op[] = [label(box, "Pieces needed · fewer is better")];
+      const n = Math.max(1, sp.rounds.length);
+      const gap = 14;
+      const colW = (box.w - gap * (n - 1)) / n;
+      sp.rounds.forEach((rd, ci) => {
+        const cx = box.x + ci * (colW + gap);
+        ops.push(anton(cx, box.y + ROW_TOP - 2, rd.label, 11, INK, "left", colW, 0.5));
+        rd.rows.slice(0, MAX_ROWS).forEach((r, ri) => {
+          const cy = box.y + ROW_TOP + 14 + ri * (ROW_PITCH - 3);
+          ops.push(...avatar(cx, cy, r, 18));
+          const avail = colW - 18 - 6 - 6 - 10;
+          const sq = Math.max(4, Math.min(8, avail / Math.max(1, r.pieces) - 2));
+          for (let i = 0; i < r.pieces; i++) {
+            ops.push({ t: "rect", x: R(cx + 24 + i * (sq + 2)), y: R(cy - sq / 2), w: R(sq), h: R(sq), r: R(1.5), fill: INK });
+          }
+          ops.push(solvedDot(cx + 24 + r.pieces * (sq + 2) + 4, cy, r.solved));
+        });
+      });
+      return ops;
+    }
+    case "chainRows": {
+      const ops: Op[] = [label(box, `Link strength · ${sp.rounds} rounds`)];
+      sp.rows.slice(0, MAX_ROWS).forEach((r, i) => {
+        const cy = box.y + ROW_TOP + 11 + i * ROW_PITCH;
+        ops.push(...avatar(box.x, cy, r));
+        const lw = Math.min(28, (box.w - 200) / Math.max(1, sp.rounds) - 4);
+        for (let k = 0; k < sp.rounds; k++) ops.push(link(box.x + 30 + k * (lw + 4), cy, LINK_FILL[r.squares[k]] ?? THEME.cream, lw));
+        ops.push(anton(box.x + box.w - 120, cy, r.total.toLocaleString("en-US"), 22, INK, "right", 120));
+      });
+      return ops;
+    }
+    case "paintRows": {
+      const ops: Op[] = [label(box, "Closest try · out of 100")];
+      const trackW = box.w - 30 - 44 - 110;
+      sp.rows.slice(0, MAX_ROWS).forEach((r, i) => {
+        const cy = box.y + ROW_TOP + 11 + i * ROW_PITCH;
+        ops.push(...avatar(box.x, cy, r));
+        ops.push({ t: "rect", x: R(box.x + 30), y: R(cy - 5), w: R(trackW), h: R(10), r: R(5), fill: SOFT });
+        ops.push({ t: "rect", x: R(box.x + 30), y: R(cy - 5), w: R(Math.max(10, (trackW * Math.min(100, r.best)) / 100)), h: R(10), r: R(5), fill: INK });
+        ops.push(anton(box.x + 30 + trackW + 8, cy, String(r.best), 18, INK, "left", 36));
+        ops.push(anton(box.x + box.w - 110, cy, `${r.total} / 300`, 18, INK, "right", 110));
+      });
+      return ops;
+    }
+    case "langleRows": {
+      const ops: Op[] = [label(box, "Hardest level · guesses")];
+      sp.rows.slice(0, MAX_ROWS).forEach((r, i) => {
+        const cy = box.y + ROW_TOP + 11 + i * ROW_PITCH;
+        ops.push(...avatar(box.x, cy, r));
+        for (let k = 1; k <= 5; k++) {
+          const on = k <= r.level;
+          const bx = box.x + 30 + (k - 1) * 34;
+          ops.push({ t: "rect", x: R(bx), y: R(cy - 9), w: R(30), h: R(18), r: R(6), fill: on ? INK : "transparent", ...(on ? {} : { stroke: SOFT, strokeWidth: R(1.5) }) });
+          ops.push(anton(bx, cy, `L${k}`, 11, on ? THEME.cream : "#12121299", "center", 30, 0.5));
+        }
+        ops.push(anton(box.x + box.w - 150, cy, `${r.guesses === null ? "X" : r.guesses}/6 · ${r.accuracy}%`, 18, INK, "right", 150));
       });
       return ops;
     }

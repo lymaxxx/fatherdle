@@ -89,13 +89,29 @@ export function scoreFor(s: Submission, best?: Submission | null): { score: stri
     }
     case "flagments":
       return points(1000);
+    case "chainle": {
+      // One square per round, 1,000 a round: the maximum is stored with the result
+      const max = asNum(meta.max) ?? (asNum(meta.rounds) ?? 5) * 1000;
+      const beat = asNum(meta.beatPercent);
+      return {
+        score: fmt(v),
+        unit: "",
+        bar: { fill: Math.max(0, Math.min(1, v / max)), label: `of ${fmt(max)}${beat !== null ? ` · beat ${beat}% of players` : ""}` },
+      };
+    }
     case "geocrumble":
-      return points(3000);
+      return points(asNum(meta.max) ?? 3000);
     case "paintswirl":
-      return points(300);
-    case "langle":
-      // the score is a packed ranking number (level*1000 + ...): show the level line, no bar against it
-      return { score: s.displayResult.replace(/\*$/, ""), unit: "", bar: null };
+      return points(asNum(meta.max) ?? 300);
+    case "langle": {
+      // the score is a packed ranking number (level*1000 + ...): show "L3 · 95.2%", the bar is the hardest level's accuracy
+      const h = meta.hardest as { level?: unknown; guesses?: unknown; accuracy?: unknown } | undefined;
+      const level = asNum(h?.level) ?? s.secondaryValue;
+      const acc = asNum(h?.accuracy);
+      if (level === null || level === undefined || acc === null) return { score: s.displayResult.replace(/\*$/, ""), unit: "", bar: null };
+      const g = asNum(h?.guesses);
+      return { score: `L${level} · ${acc}%`, unit: "", bar: { fill: Math.max(0, Math.min(1, acc / 100)), label: `${g === null ? "X" : g}/6 on the hardest level` } };
+    }
     case "huedle":
       return { score: String(v), unit: v === 1 ? "move" : "moves", bar: vsBest(s, best, (n) => `${n} ${n === 1 ? "move" : "moves"}`) };
     case "wordishingrilliontapdle":

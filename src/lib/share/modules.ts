@@ -291,6 +291,78 @@ function compositeVisual(d: Extract<ResultModuleData, { kind: "composite" }>): V
   };
 }
 
+
+/** Chainle square colours. */
+export const CHAIN_FILL: Record<string, string> = { G: "#5CC8B0", Y: "#FFD93D", O: "#FF8A3D", R: THEME.hot, W: THEME.cream };
+
+/** Chainle: one link per round (26 x 16 pill, 2.5px ink outline), coloured by the round's square. */
+function chainVisual(d: Extract<ResultModuleData, { kind: "chain" }>): Visual | null {
+  const n = d.squares.length;
+  if (!n) return null;
+  const lw = 26;
+  const lh = 16;
+  const gap = n > 7 ? 2 : 4;
+  return {
+    w: n * lw + (n - 1) * gap,
+    ops: (x, bottom) =>
+      d.squares.map((c, i) => rect(x + i * (lw + gap), bottom - 8 - lh / 2, lw, lh, CHAIN_FILL[c] ?? THEME.cream, lh / 2, { stroke: THEME.bg, strokeWidth: R(2.5) })),
+  };
+}
+
+/** Geocrumble: a column per round, one block per piece revealed, capped by a lime dot (solved) or a ring. A shorter column is better. */
+function crumbsVisual(d: Extract<ResultModuleData, { kind: "crumbs" }>): Visual | null {
+  if (!d.pieces.length) return null;
+  const bw = 10;
+  const gap = 8;
+  const capH = 12;
+  const mostPieces = Math.max(1, ...d.pieces);
+  // The 6px block shrinks (minimum 3px) once the tallest column would pass the 54px budget with its cap
+  const bh = Math.max(3, Math.min(6, Math.floor((54 - capH + 1) / mostPieces) - 1));
+  const step = bh + 1;
+  const n = d.pieces.length;
+  return {
+    w: n * bw + (n - 1) * gap,
+    ops: (x, bottom) =>
+      d.pieces.flatMap((p, i): Op[] => {
+        const cx = x + i * (bw + gap);
+        const ops: Op[] = Array.from({ length: p }, (_, k) => rect(cx, bottom - (k + 1) * step + 1, bw, bh, "#D4A537", 1, { stroke: "#8B5E2B", strokeWidth: R(1) }));
+        const dy = bottom - p * step - 9;
+        const dot = { t: "circle" as const, x: R(cx + 1), y: R(dy), d: R(8) };
+        ops.push(d.solved[i] === false ? { ...dot, fill: "transparent", stroke: THEME.muted, strokeWidth: R(1.5) } : { ...dot, fill: THEME.lime });
+        return ops;
+      }),
+  };
+}
+
+/** Langle: every level of the paste as a mini grid (7px cells), easiest to hardest; easier levels at 50%. */
+function langleVisual(d: Extract<ResultModuleData, { kind: "langle" }>): Visual | null {
+  const levels = [...d.levels].sort((a, b) => a.level - b.level).filter((l) => l.grid.length);
+  if (!levels.length) return null;
+  const cell = 7;
+  const g = 1;
+  const gapBetween = 8;
+  const cols = 5;
+  const gw = cols * cell + (cols - 1) * g;
+  const hardest = levels[levels.length - 1].level;
+  const maxRows = Math.min(7, Math.max(...levels.map((l) => l.grid.length)));
+  return {
+    w: levels.length * gw + (levels.length - 1) * gapBetween,
+    ops: (x, bottom) =>
+      levels.flatMap((l, li): Op[] => {
+        const a = l.level === hardest ? "" : "80";
+        const rows = l.grid.slice(0, maxRows);
+        const top = bottom - (rows.length * (cell + g) - g);
+        return rows.flatMap((row, ri) =>
+          Array.from({ length: cols }, (_, ci) => {
+            const c = row[ci] ?? "x";
+            const fill = c === "g" ? "#5CC8B0" : c === "y" ? "#FFD93D" : THEME.cream;
+            return rect(x + li * (gw + gapBetween) + ci * (cell + g), top + ri * (cell + g), cell, cell, fill + a, 1.5);
+          }),
+        );
+      }),
+  };
+}
+
 function visualFor(m: ResultModule, measure: ModuleMeasure): Visual | null {
   const d = m.data;
   switch (d.kind) {
@@ -312,16 +384,12 @@ function visualFor(m: ResultModule, measure: ModuleMeasure): Visual | null {
         color: (v) => (v >= d.roundMax * 0.8 ? THEME.lime : THEME.orange),
         label: (v) => formatNumber(v, "round"),
       });
-    case "crumbs": {
-      if (!d.pieces.length) return null;
-      const scale = Math.max(5, ...d.pieces);
-      // Fewer crumbs is better, so the bar height is inverted
-      return bars(d.pieces.map((v) => scale - v + 1), {
-        max: scale, minH: 8, maxH: 44, w: 14, gap: 8,
-        color: (inv) => (scale - inv + 1 <= 3 ? THEME.lime : THEME.orange),
-        label: (inv) => String(scale - inv + 1),
-      });
-    }
+    case "crumbs":
+      return crumbsVisual(d);
+    case "chain":
+      return chainVisual(d);
+    case "langle":
+      return langleVisual(d);
     case "yearsOff": {
       if (!d.yearsOff.length) return null;
       const scale = Math.max(25, ...d.yearsOff);

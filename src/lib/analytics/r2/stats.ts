@@ -84,10 +84,12 @@ export function fixedMax(slug: string, meta: Record<string, unknown> = {}): numb
       return num(meta.outOf) ?? 5000;
     case "flagcognito":
       return num(meta.outOf) ?? 3000;
+    case "chainle":
+      return num(meta.max) ?? (num(meta.rounds) ? num(meta.rounds)! * 1000 : null);
     case "geocrumble":
-      return 3000;
+      return num(meta.max) ?? 3000;
     case "paintswirl":
-      return 300;
+      return num(meta.max) ?? 300;
     case "catfishing":
       return num(meta.maxScore) ?? 10;
     default:

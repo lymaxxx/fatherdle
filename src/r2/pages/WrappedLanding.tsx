@@ -26,11 +26,9 @@ export function WrappedLanding() {
   const [open, setOpen] = useState<DeckCard | null>(null);
   const first = shell.me?.name ?? "you";
   const mesh = useRef<HTMLDivElement>(null);
-  // Pause the mesh drift while the tab is hidden.
+  // Pause the glow rotation while the tab is hidden.
   useEffect(() => {
-    const sync = () => {
-      if (mesh.current) mesh.current.style.animationPlayState = document.hidden ? "paused" : "running";
-    };
+    const sync = () => mesh.current?.setAttribute("data-paused", String(document.hidden));
     sync();
     document.addEventListener("visibilitychange", sync);
     return () => document.removeEventListener("visibilitychange", sync);
@@ -41,21 +39,23 @@ export function WrappedLanding() {
   ];
   return (
     <div data-testid="r2-wrapped" style={{ position: "relative", zIndex: 1, maxWidth: 960, margin: "0 auto", display: "flex", flexDirection: "column", alignItems: "center", gap: "var(--r2-stack-gap)" }}>
-      <div ref={mesh} className="r2-mesh" aria-hidden style={{ position: "fixed", inset: 0, zIndex: 0, pointerEvents: "none" }} />
+      <div ref={mesh} className="r2-wmesh" aria-hidden style={{ position: "fixed", inset: 0, zIndex: 0, pointerEvents: "none" }} />
       <div className="r2-wtitle" style={{ position: "relative" }}>
-        <h1 className="r2-display" style={{ margin: 0, fontSize: "var(--r2-fs-page-title)", lineHeight: 0.9, textTransform: "uppercase", color: "var(--r2-ink)" }}>
+        <div className="r2-display" style={{ fontSize: "clamp(18px, 2.4vw, 28px)", lineHeight: 1, letterSpacing: "0.3em", marginRight: "-0.3em", textTransform: "uppercase", color: "#F6F3EA" }}>
           Puzzleague
-          <br className="md:hidden" /> Wrapped &rsquo;26
+        </div>
+        <h1 className="r2-display" style={{ margin: "6px 0 0", fontSize: "clamp(64px, 9vw, 120px)", lineHeight: 0.9, textTransform: "uppercase", color: "#F6F3EA" }}>
+          Wrapped &rsquo;26
         </h1>
-        <p style={{ margin: "var(--r2-title-gap) 0 0", fontSize: "var(--r2-fs-page-sub)", fontWeight: 600, lineHeight: 1.2, color: "var(--r2-ink)" }}>25 Dec &ndash; 31 Jan &middot; your year in puzzles</p>
+        <p style={{ margin: "var(--r2-title-gap) 0 0", fontSize: "var(--r2-fs-page-sub)", fontWeight: 600, lineHeight: 1.2, color: "#BDB8AC" }}>1 Nov &ndash; 31 Dec &middot; your year in puzzles</p>
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 28, justifyContent: "center", width: "100%" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "stretch", gap: 28, justifyContent: "center", width: "100%" }}>
         {cards.map((c) => (
           <section
             key={c.id}
             data-testid={`wrapped-card-${c.id}`}
             className="r2-wcard"
-            style={{ position: "relative", flex: "1 1 340px", maxWidth: 460, minHeight: 360, border: "2px solid var(--r2-ink)", padding: "28px 28px 28px", background: c.color, color: "var(--r2-ink)", display: "flex", flexDirection: "column", gap: 10 }}
+            style={{ position: "relative", flex: "1 1 340px", maxWidth: 460, minHeight: 360, alignSelf: "stretch", border: "2px solid var(--r2-ink)", padding: "28px 28px 28px", background: c.color, color: "var(--r2-ink)", display: "flex", flexDirection: "column", gap: 10 }}
           >
             <span className="max-md:hidden">
               <Sticker shape="burst" size={92} color="var(--r2-lime)" stroke="var(--r2-bg)" strokeWidth={5} rotate={c.rotate} corner="tr" overhang={26}>
@@ -67,7 +67,7 @@ export function WrappedLanding() {
               </Sticker>
             </span>
             <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: "0.1em" }}>{c.eyebrow}</div>
-            <h2 className="r2-display" style={{ margin: 0, fontSize: "clamp(40px, 7vw, 72px)", lineHeight: 0.92, textTransform: "uppercase", maxWidth: "88%" }}>{c.title}</h2>
+            <h2 className="r2-display" style={{ margin: 0, fontSize: "clamp(32px, 4.2vw, 56px)", lineHeight: 0.92, textTransform: "uppercase", maxWidth: "92%" }}>{c.title}</h2>
             <p style={{ margin: 0, fontSize: 16, fontWeight: 700, lineHeight: 1.35 }}>{c.body}</p>
             <button
               type="button"

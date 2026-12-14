@@ -21,6 +21,25 @@ const CONN: Record<ConnectionsColour, string> = {
   purple: "#B79CF5",
 };
 
+/** Chainle square colours (G best). */
+const CHAIN: Record<string, string> = { G: "#5CC8B0", Y: "#FFD93D", O: "#FF8A3D", R: "#FF5A1F", W: "#F6F3EA" };
+
+/** A Langle guess grid: green and yellow cells, paper for the rest, thin ink outline. */
+function LangleGrid({ rows, cell, line }: { rows: string[]; cell: number; line: number }) {
+  const fill = (c: string) => (c === "g" ? "#5CC8B0" : c === "y" ? "#FFD93D" : "#F6F3EA");
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: cell > 10 ? 2 : 1, flex: "none" }}>
+      {rows.slice(0, 7).map((row, y) => (
+        <div key={y} style={{ display: "flex", gap: cell > 10 ? 2 : 1 }}>
+          {Array.from({ length: 5 }, (_, x) => (
+            <span key={x} style={{ width: cell, height: cell, boxSizing: "border-box", border: `${line}px solid ${INK}`, borderRadius: cell > 10 ? 3 : 1.5, background: fill(row[x] ?? "x") }} />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(n));
 
 function Frame({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
@@ -152,9 +171,71 @@ export function ResultGraphic({ module, className }: ResultGraphicProps) {
       return d.estimatedRounds?.length ? wrap(<Columns values={d.estimatedRounds} max={d.roundMax} estimated />) : null;
     case "crumbs": {
       if (!d.pieces.length) return null;
-      // Fewer crumbs = better: column height is how much was left unused.
-      const max = Math.max(7, ...d.pieces);
-      return wrap(<Columns values={d.pieces.map((p) => max - p + 1)} max={max} fmt={() => ""} sub={(i) => `${d.pieces[i]}🧩`} />);
+      // One row per round: an ink square per piece revealed, then a lime dot (solved) or an empty ring.
+      const sq = d.pieces.some((p) => p > 9) ? 8 : 12;
+      return wrap(
+        <Frame>
+          <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+            {d.pieces.map((p, i) => (
+              <div key={i} style={{ display: "flex", alignItems: "center", gap: 3 }}>
+                <span style={{ ...label, width: 18, flex: "none" }}>R{i + 1}</span>
+                {Array.from({ length: p }, (_, j) => (
+                  <span key={j} className="r2-dot-pop" style={{ "--r2-i": j, width: sq, height: sq, borderRadius: 3, background: INK, flex: "none" } as React.CSSProperties} />
+                ))}
+                <span
+                  style={{ width: 14, height: 14, marginLeft: 4, borderRadius: 99, boxSizing: "border-box", flex: "none", border: `2px solid ${INK}`, background: d.solved[i] === false ? "transparent" : "#E6EB5E" }}
+                />
+              </div>
+            ))}
+          </div>
+        </Frame>
+      );
+    }
+    case "chain": {
+      // One chain link per round, coloured by the round's square.
+      if (!d.squares.length) return null;
+      return wrap(
+        <Frame>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
+            {d.squares.map((c, i) => (
+              <span
+                key={i}
+                className="r2-dot-pop"
+                style={{ "--r2-i": i, width: 26, height: 16, borderRadius: 99, boxSizing: "border-box", border: `2.5px solid ${INK}`, background: CHAIN[c] ?? "#F6F3EA" } as React.CSSProperties}
+              />
+            ))}
+          </div>
+        </Frame>
+      );
+    }
+    case "langle": {
+      const levels = d.levels.filter((l) => l.grid.length);
+      if (!levels.length) return null;
+      const [top, ...easier] = levels;
+      const shown = easier.length > 4 ? easier.slice(0, 3) : easier;
+      const more = easier.length - shown.length;
+      const lbl = (l: { level: number; guesses: number | null; accuracy: number }) => `L${l.level} · ${l.guesses === null ? "X" : l.guesses}/6 · ${l.accuracy}%`;
+      return wrap(
+        <Frame style={{ width: "auto" }}>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+            <div style={{ flex: "none" }}>
+              <LangleGrid rows={top.grid} cell={16} line={1} />
+              <span style={{ ...label, display: "block", marginTop: 6 }}>{lbl(top)}</span>
+            </div>
+            {shown.length ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, opacity: 0.75, maxWidth: 140, minWidth: 0 }}>
+                {shown.map((l) => (
+                  <div key={l.level} style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                    <LangleGrid rows={l.grid} cell={7} line={0.5} />
+                    <span style={{ ...label, fontSize: 9, whiteSpace: "nowrap" }}>{lbl(l)}</span>
+                  </div>
+                ))}
+                {more > 0 ? <span style={{ ...label, fontSize: 9 }}>+{more} more</span> : null}
+              </div>
+            ) : null}
+          </div>
+        </Frame>
+      );
     }
     case "yearsOff": {
       const years = d.yearsOff.length ? d.yearsOff : d.rawYearsOff ?? [];

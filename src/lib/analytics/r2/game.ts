@@ -65,7 +65,7 @@ const META: Partial<Record<GameSlug, string>> = {
   krillion: "Higher is better · no fixed max",
   noillirk: "Higher is better · no fixed max",
   wordishingrilliontapdle: "Higher is better · no fixed max",
-  chainle: "Higher is better · no fixed max",
+  chainle: "Higher is better · 1,000 a round",
   geocrumble: "3 puzzles · max 3,000",
   paintswirl: "3 puzzles · max 300",
   langle: "Highest level, then fewest guesses",
@@ -102,10 +102,12 @@ export function fixedOf(slug: GameSlug, subs: Submission[]): Fixed | null {
       return points(asNum(meta.outOf) ?? 3000);
     case "flagments":
       return points(1000);
+    case "chainle":
+      return points(asNum(meta.max) ?? (asNum(meta.rounds) ?? 5) * 1000);
     case "geocrumble":
-      return points(3000);
+      return points(asNum(meta.max) ?? 3000);
     case "paintswirl":
-      return points(300);
+      return points(asNum(meta.max) ?? 300);
     case "catfishing":
       return { worst: 0, best: 10, maxLabel: "10", plot: true, plotTitle: "OUT OF 10", unit: "" };
     case "wordle":

@@ -341,51 +341,27 @@ html:has([data-r2][data-mode="dark"]) body {
 [data-r2] .r2-seg { display: inline-flex; padding: var(--r2-seg-pad); gap: var(--r2-seg-gap); border-radius: 99px; background: var(--r2-surface); }
 [data-r2] .r2-seg > button, [data-r2] .r2-seg-pill { height: var(--r2-seg-h); }
 
-/* Wrapped landing: 4x4 mesh from stacked radial gradients (handover §14). Registered custom properties let
-   the colours and the four inner points interpolate; keyframe 1 is the resting state. */
-@property --r2-mc0 { syntax: "<color>"; inherits: true; initial-value: #000; }
-@property --r2-mc1 { syntax: "<color>"; inherits: true; initial-value: #000; }
-@property --r2-mc2 { syntax: "<color>"; inherits: true; initial-value: #000; }
-@property --r2-mc3 { syntax: "<color>"; inherits: true; initial-value: #000; }
-@property --r2-mc4 { syntax: "<color>"; inherits: true; initial-value: #000; }
-@property --r2-mc5 { syntax: "<color>"; inherits: true; initial-value: #000; }
-@property --r2-mc6 { syntax: "<color>"; inherits: true; initial-value: #000; }
-@property --r2-mc7 { syntax: "<color>"; inherits: true; initial-value: #000; }
-@property --r2-mc8 { syntax: "<color>"; inherits: true; initial-value: #000; }
-@property --r2-mc9 { syntax: "<color>"; inherits: true; initial-value: #000; }
-@property --r2-mc10 { syntax: "<color>"; inherits: true; initial-value: #000; }
-@property --r2-mc11 { syntax: "<color>"; inherits: true; initial-value: #000; }
-@property --r2-mx0 { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
-@property --r2-my0 { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
-@property --r2-mx1 { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
-@property --r2-my1 { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
-@property --r2-mx2 { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
-@property --r2-my2 { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
-@property --r2-mx3 { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
-@property --r2-my3 { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
-[data-r2] .r2-mesh { --r2-mc0: var(--r2-violet); --r2-mc1: var(--r2-hot); --r2-mc2: var(--r2-pink); --r2-mc3: var(--r2-orange); --r2-mc4: var(--r2-sky); --r2-mc5: var(--r2-lime); --r2-mc6: var(--r2-teal); --r2-mc7: var(--r2-pink); --r2-mc8: var(--r2-lime); --r2-mc9: var(--r2-violet); --r2-mc10: var(--r2-hot); --r2-mc11: var(--r2-sky); --r2-mx0: 33.333%; --r2-my0: 33.333%; --r2-mx1: 66.667%; --r2-my1: 33.333%; --r2-mx2: 33.333%; --r2-my2: 66.667%; --r2-mx3: 66.667%; --r2-my3: 66.667%;
-  background-color: #120A24;
+/* Wrapped landing: a dark page with four soft corner glows (hot top-left, violet top-right, lime bottom-left, sky
+   bottom-right). Registered colour properties let the browser interpolate them: over 14s (ease-in-out, alternate)
+   the corner colours rotate to the second keyframe. Reduced motion shows keyframe 1 only. */
+@property --r2-wc0 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --r2-wc1 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --r2-wc2 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --r2-wc3 { syntax: "<color>"; inherits: true; initial-value: #000; }
+[data-r2] .r2-wmesh {
+  --r2-wc0: var(--r2-hot); --r2-wc1: var(--r2-violet); --r2-wc2: var(--r2-lime); --r2-wc3: var(--r2-sky);
+  background-color: #121212;
   background-image:
-    radial-gradient(36% 36% at 0% 0%, var(--r2-mc0), transparent),
-    radial-gradient(36% 36% at 33.333% 0%, var(--r2-mc1), transparent),
-    radial-gradient(36% 36% at 66.667% 0%, var(--r2-mc2), transparent),
-    radial-gradient(36% 36% at 100% 0%, var(--r2-mc3), transparent),
-    radial-gradient(36% 36% at 100% 33.333%, var(--r2-mc4), transparent),
-    radial-gradient(36% 36% at 100% 66.667%, var(--r2-mc5), transparent),
-    radial-gradient(36% 36% at 100% 100%, var(--r2-mc6), transparent),
-    radial-gradient(36% 36% at 66.667% 100%, var(--r2-mc7), transparent),
-    radial-gradient(36% 36% at 33.333% 100%, var(--r2-mc8), transparent),
-    radial-gradient(36% 36% at 0% 100%, var(--r2-mc9), transparent),
-    radial-gradient(36% 36% at 0% 66.667%, var(--r2-mc10), transparent),
-    radial-gradient(36% 36% at 0% 33.333%, var(--r2-mc11), transparent),
-    radial-gradient(40% 40% at var(--r2-mx0) var(--r2-my0), #1B1033, transparent),
-    radial-gradient(40% 40% at var(--r2-mx1) var(--r2-my1), #261445, transparent),
-    radial-gradient(40% 40% at var(--r2-mx2) var(--r2-my2), #261445, transparent),
-    radial-gradient(40% 40% at var(--r2-mx3) var(--r2-my3), #2A1650, transparent);
-  animation: r2-mesh 14s ease-in-out infinite alternate; }
-@keyframes r2-mesh { from { --r2-mc0: var(--r2-violet); --r2-mc1: var(--r2-hot); --r2-mc2: var(--r2-pink); --r2-mc3: var(--r2-orange); --r2-mc4: var(--r2-sky); --r2-mc5: var(--r2-lime); --r2-mc6: var(--r2-teal); --r2-mc7: var(--r2-pink); --r2-mc8: var(--r2-lime); --r2-mc9: var(--r2-violet); --r2-mc10: var(--r2-hot); --r2-mc11: var(--r2-sky); --r2-mx0: 33.333%; --r2-my0: 33.333%; --r2-mx1: 66.667%; --r2-my1: 33.333%; --r2-mx2: 33.333%; --r2-my2: 66.667%; --r2-mx3: 66.667%; --r2-my3: 66.667%; } to { --r2-mc0: var(--r2-hot); --r2-mc1: var(--r2-pink); --r2-mc2: var(--r2-orange); --r2-mc3: var(--r2-sky); --r2-mc4: var(--r2-lime); --r2-mc5: var(--r2-teal); --r2-mc6: var(--r2-pink); --r2-mc7: var(--r2-lime); --r2-mc8: var(--r2-violet); --r2-mc9: var(--r2-hot); --r2-mc10: var(--r2-sky); --r2-mc11: var(--r2-violet); --r2-mx0: 39.333%; --r2-my0: 39.333%; --r2-mx1: 60.667%; --r2-my1: 39.333%; --r2-mx2: 39.333%; --r2-my2: 60.667%; --r2-mx3: 60.667%; --r2-my3: 60.667%; } }
-[data-r2] .r2-mesh[data-paused="true"] { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { [data-r2] .r2-mesh { animation: none; } }
+    radial-gradient(60% 55% at 0% 0%, color-mix(in srgb, var(--r2-wc0) 60%, transparent), transparent 75%),
+    radial-gradient(60% 55% at 100% 0%, color-mix(in srgb, var(--r2-wc1) 60%, transparent), transparent 75%),
+    radial-gradient(60% 55% at 0% 100%, color-mix(in srgb, var(--r2-wc2) 60%, transparent), transparent 75%),
+    radial-gradient(60% 55% at 100% 100%, color-mix(in srgb, var(--r2-wc3) 60%, transparent), transparent 75%);
+  animation: r2-wmesh 14s ease-in-out infinite alternate; }
+@keyframes r2-wmesh {
+  from { --r2-wc0: var(--r2-hot); --r2-wc1: var(--r2-violet); --r2-wc2: var(--r2-lime); --r2-wc3: var(--r2-sky); }
+  to { --r2-wc0: var(--r2-violet); --r2-wc1: var(--r2-hot); --r2-wc2: var(--r2-sky); --r2-wc3: var(--r2-orange); } }
+[data-r2] .r2-wmesh[data-paused="true"] { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { [data-r2] .r2-wmesh { animation: none; } }
 
 /* Wrapped landing deck cards: 40 desktop, hero corner shape on phone; the play button is full width on phone */
 [data-r2] .r2-wcard { border-radius: 40px; }
@@ -395,5 +371,4 @@ html:has([data-r2][data-mode="dark"]) body {
   [data-r2] .r2-wcard-cta { align-self: stretch; }
 }
 [data-r2] .r2-wtitle { text-align: center; }
-@media (max-width: 767px) { [data-r2] .r2-wtitle { text-align: left; align-self: stretch; } }
-@media (min-width: 768px) { [data-r2] .r2-wcard { min-height: 520px !important; } [data-r2] [data-testid="r2-wrapped"] { gap: 40px !important; } }
+@media (min-width: 768px) { [data-r2] .r2-wcard { min-height: 300px !important; } [data-r2] [data-testid="r2-wrapped"] { gap: 40px !important; } }

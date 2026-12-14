@@ -58,7 +58,11 @@ export type ResultModuleData =
   | { kind: "attempts"; guesses: number | null; solved: boolean; max: number }
   | { kind: "maptap"; rounds: number[]; total: number }
   /** Geocrumble: crumbs used per puzzle (fewer is better), out of 3,000 in total. */
-  | { kind: "crumbs"; pieces: number[]; total: number; maxTotal: number }
+  | { kind: "crumbs"; pieces: number[]; solved: boolean[]; total: number; maxTotal: number }
+  /** Chainle: one chain link per round, coloured by the round's square (G/Y/O/R/W); total out of rounds x 1,000. */
+  | { kind: "chain"; squares: string[]; total: number; maxTotal: number; beat: number | null }
+  /** Langle: every level of the paste, hardest first. */
+  | { kind: "langle"; levels: Array<{ level: number; guesses: number | null; accuracy: number; grid: string[] }> }
   | {
       kind: "rounds";
       rounds: number[];
@@ -294,6 +298,14 @@ export type GameSpecial =
       topIndex: number;
       unsolved: number;
     }
+  /** Geocrumble: per round, who needed how many pieces (fewest first). */
+  | { kind: "crumbRace"; rounds: Array<{ label: string; rows: Array<{ color: string; initial: string; pieces: number; solved: boolean }> }> }
+  /** Chainle: one row per player, five links and the total. */
+  | { kind: "chainRows"; rounds: number; maxTotal: number; rows: Array<{ color: string; initial: string; squares: string[]; total: number }> }
+  /** PaintSwirl: one row per player, a bar to the best try, its value and the total / 300. */
+  | { kind: "paintRows"; rows: Array<{ color: string; initial: string; best: number; total: number }> }
+  /** Langle: one row per player, level badges up to the hardest level played, then guesses and accuracy. */
+  | { kind: "langleRows"; rows: Array<{ color: string; initial: string; level: number; guesses: number | null; accuracy: number }> }
   | {
       kind: "pbLadder";
       entries: Array<{ name: string; color: string; initial: string; value: string; date: string }>;
@@ -698,35 +710,46 @@ function moduleFor(ctx: Pick<Ctx, "byPlayerGame">, standing: DailyGameStanding, 
         break;
       }
       case "langle": {
-        // The hardest level played, drawn with the Wordle grid.
-        const levels = Array.isArray(meta.levels) ? (meta.levels as Array<{ level?: unknown; grid?: unknown }>) : [];
-        const top = levels.reduce<{ level?: unknown; grid?: unknown } | null>((a, b) => (!a || (asNum(b.level) ?? 0) > (asNum(a.level) ?? 0) ? b : a), null);
+        const raw = Array.isArray(meta.levels) ? (meta.levels as Array<{ level?: unknown; guesses?: unknown; accuracy?: unknown; grid?: unknown }>) : [];
         const gmap: Record<string, string> = { "🟩": "g", "🟨": "y" };
-        const rows = Array.isArray(top?.grid) ? (top!.grid as string[]).map((l) => Array.from(l).map((c) => gmap[c] ?? "x").join("")) : [];
-        data = { kind: "wordle", rows, solved: true, guesses: asNum(sub.tertiaryValue) };
+        const levels = raw
+          .map((l) => ({
+            level: asNum(l.level) ?? 0,
+            guesses: asNum(l.guesses),
+            accuracy: asNum(l.accuracy) ?? 0,
+            grid: Array.isArray(l.grid) ? (l.grid as string[]).map((r) => Array.from(r).map((c) => gmap[c] ?? "x").join("")) : [],
+          }))
+          .sort((x, y) => y.level - x.level);
+        data = { kind: "langle", levels };
+        const top = levels[0];
+        if (top) key = `L${top.level} · ${top.guesses === null ? "X" : top.guesses}/6`;
         break;
       }
       case "paintswirl": {
         // Three puzzles a day, each out of 100; the total is out of 300.
         const tries = Array.isArray(meta.tries) ? (meta.tries as unknown[]).map((t) => asNum(t) ?? 0) : [];
         const maxTotal = asNum(meta.outOf) ?? 300;
-        data = { kind: "rounds", rounds: tries, roundMax: 100, total: sub.primaryValue, maxTotal };
-        key = `${num(sub.primaryValue)} / ${maxTotal}`;
+        data = { kind: "rounds", rounds: tries, roundMax: 100, total: Math.round(sub.primaryValue), maxTotal };
+        key = `${num(Math.round(sub.primaryValue))} / ${maxTotal}`;
         break;
       }
       case "geocrumble": {
         // Three puzzles a day; the total is out of 3,000. The share only shows crumbs used per puzzle.
         const pieces = Array.isArray(meta.pieces) ? (meta.pieces as unknown[]).map((t) => asNum(t) ?? 0) : [];
         const maxTotal = asNum(meta.outOf) ?? 3000;
-        data = { kind: "crumbs", pieces, total: sub.primaryValue, maxTotal };
-        key = `${num(sub.primaryValue)} / ${num(maxTotal)}`;
+        const rs = Array.isArray(meta.rounds) ? (meta.rounds as Array<{ solved?: unknown }>) : [];
+        const solved = pieces.map((_, i) => rs[i]?.solved !== false);
+        data = { kind: "crumbs", pieces, solved, total: Math.round(sub.primaryValue), maxTotal };
+        key = `${num(Math.round(sub.primaryValue))} / ${num(maxTotal)}`;
         break;
       }
       case "chainle": {
-        // The colour row as a one-row grid.
-        const cmap: Record<string, string> = { "🟩": "g", "🟨": "y", "🟧": "y" };
-        const row = typeof meta.colours === "string" ? Array.from(meta.colours).map((c) => cmap[c] ?? "x").join("") : "";
-        data = { kind: "wordle", rows: row ? [row] : [], solved: true, guesses: null };
+        const squares = Array.isArray(meta.squares) ? (meta.squares as unknown[]).map(String) : [];
+        const rounds = asNum(meta.rounds) ?? squares.length;
+        const max = asNum(meta.max) ?? rounds * 1000;
+        const beat = asNum(meta.beatPercent);
+        data = { kind: "chain", squares, total: sub.primaryValue, maxTotal: max, beat };
+        key = beat !== null ? `${num(sub.primaryValue)} · ${beat}%` : num(sub.primaryValue);
         break;
       }
       case "flagle":
@@ -1861,50 +1884,65 @@ function buildSpecial(ctx: Ctx, slug: GameSlug, subs: Submission[], upTo: string
       });
       return { kind: "distribution", title: "TAPS", bars, topIndex: topIdx(bars), unsolved: 0 };
     }
-    case "paintswirl": {
-      const rs = subs
-        .map((s) => {
-          const r = safeMeta(s).tries;
-          return Array.isArray(r) ? (r as unknown[]).map((x) => asNum(x) ?? 0) : [];
-        })
-        .filter((r) => r.length >= 3);
-      if (rs.length < 5) return null;
-      const rings = [0, 1, 2].map((i) => ({ label: `P${i + 1}`, pct: Math.round(rs.reduce((a, r) => a + r[i], 0) / rs.length) }));
-      return { kind: "roundRings", rings, weakest: rings.reduce((w, r, i, a) => (r.pct < a[w].pct ? i : w), 0) };
-    }
-    case "geocrumble": {
-      const pieces = subs.flatMap((s) => {
-        const r = safeMeta(s).pieces;
-        return Array.isArray(r) ? (r as unknown[]).map((x) => asNum(x) ?? 0).filter((n) => n > 0) : [];
-      });
-      if (pieces.length < 15) return null;
-      const bars = [1, 2, 3, 4, 5].map((n) => ({ label: n === 5 ? "5+" : String(n), count: pieces.filter((c) => (n === 5 ? c >= 5 : c === n)).length }));
-      return { kind: "distribution", title: "CRUMBS", bars, topIndex: topIdx(bars), unsolved: 0 };
-    }
-    case "langle": {
-      const counts = new Map<number, number>();
-      for (const s of subs) {
-        const r = safeMeta(s).levels;
-        if (Array.isArray(r)) for (const l of r as Array<{ level?: unknown }>) {
-          const n = asNum(l?.level);
-          if (n !== null) counts.set(n, (counts.get(n) ?? 0) + 1);
-        }
-      }
-      if (!counts.size) return null;
-      const bars = [...counts.keys()].sort((a, b) => a - b).slice(0, 6).map((n) => ({ label: `L${n}`, count: counts.get(n)! }));
-      return { kind: "distribution", title: "LEVELS PLAYED", bars, topIndex: topIdx(bars), unsolved: 0 };
-    }
+    case "paintswirl":
+    case "geocrumble":
+    case "langle":
     case "chainle": {
-      const beats = subs.map((s) => asNum(safeMeta(s).beatPercent) ?? s.secondaryValue).filter((b): b is number => b !== null);
-      if (beats.length < 5) return null;
-      const bars = [
-        { label: "<25", min: 0, max: 24 },
-        { label: "25-49", min: 25, max: 49 },
-        { label: "50-74", min: 50, max: 74 },
-        { label: "75-89", min: 75, max: 89 },
-        { label: "90+", min: 90, max: 100 },
-      ].map((b) => ({ label: b.label, count: beats.filter((v) => v >= b.min && v <= b.max).length }));
-      return { kind: "distribution", title: "BEAT %", bars, topIndex: topIdx(bars), unsolved: 0 };
+      // One row per player: their best result in the period, best first
+      const best = new Map<string, Submission>();
+      for (const s of subs) {
+        const cur = best.get(s.playerId);
+        if (!cur || compareGameSubmissions(s, cur) < 0) best.set(s.playerId, s);
+      }
+      const ranked = [...best.values()].sort(compareGameSubmissions).filter((s) => ctx.playerById.has(s.playerId));
+      if (!ranked.length) return null;
+      const who = (s: Submission) => {
+        const p = ctx.playerById.get(s.playerId)!;
+        return { color: p.color, initial: p.avatarInitials };
+      };
+      if (slug === "geocrumble") {
+        const info = ranked.map((s) => {
+          const m = safeMeta(s);
+          const pieces = Array.isArray(m.pieces) ? (m.pieces as unknown[]).map((x) => asNum(x) ?? 0) : [];
+          const rs = Array.isArray(m.rounds) ? (m.rounds as Array<{ solved?: unknown }>) : [];
+          return { who: who(s), pieces, solved: pieces.map((_, i) => rs[i]?.solved !== false) };
+        });
+        const n = Math.max(3, ...info.map((i) => i.pieces.length));
+        const rounds = Array.from({ length: Math.min(n, 3) }, (_, r) => ({
+          label: `R${r + 1}`,
+          rows: info
+            .filter((i) => i.pieces[r] !== undefined)
+            .map((i) => ({ ...i.who, pieces: i.pieces[r], solved: i.solved[r] }))
+            // Fewest pieces on top; an unsolved round sits below the solved ones
+            .sort((a, b) => Number(b.solved) - Number(a.solved) || a.pieces - b.pieces),
+        }));
+        return { kind: "crumbRace", rounds };
+      }
+      if (slug === "paintswirl") {
+        return {
+          kind: "paintRows",
+          rows: ranked.map((s) => {
+            const tries = Array.isArray(safeMeta(s).tries) ? (safeMeta(s).tries as unknown[]).map((x) => asNum(x) ?? 0) : [];
+            return { ...who(s), best: tries.length ? Math.max(...tries) : 0, total: Math.round(s.primaryValue) };
+          }),
+        };
+      }
+      if (slug === "langle") {
+        return {
+          kind: "langleRows",
+          rows: ranked.map((s) => {
+            const h = safeMeta(s).hardest as { level?: unknown; guesses?: unknown; accuracy?: unknown } | undefined;
+            return { ...who(s), level: asNum(h?.level) ?? asNum(s.secondaryValue) ?? 1, guesses: asNum(h?.guesses), accuracy: asNum(h?.accuracy) ?? 0 };
+          }),
+        };
+      }
+      const rounds = Math.max(1, ...ranked.map((s) => asNum(safeMeta(s).rounds) ?? 5));
+      return {
+        kind: "chainRows",
+        rounds,
+        maxTotal: rounds * 1000,
+        rows: ranked.map((s) => ({ ...who(s), squares: Array.isArray(safeMeta(s).squares) ? (safeMeta(s).squares as unknown[]).map(String) : [], total: s.primaryValue })),
+      };
     }
     case "wordishingrilliontapdle": {
       let base = 0;

@@ -1,3 +1,4 @@
+import { logoOp } from "./logo";
 import type { Op } from "./render";
 import type { GameCard, LeagueCard, MonthCard, ResultModule, TodayCard, TodayTableRow, WeekCard } from "../analytics/cards";
 import { TROPHY } from "./render";
@@ -337,7 +338,7 @@ export function buildTodayCardOps(model: TodayCard, measurers: Measurers = appro
 
   // Meta row (LIVE is plain text, no pill)
   const metaSize = 13;
-  ops.push(text({ x: MARGIN, top: 28, lh: 16, text: model.metaLeft, size: metaSize, color: ink, ls: 2 }));
+  ops.push(logoOp(R(MARGIN), R(27), R(18), ink));
   ops.push(
     text({
       x: MARGIN + COL - 300, top: 28, lh: 16, text: model.isLive ? `LIVE · ${model.metaRight}` : model.metaRight,
@@ -482,7 +483,7 @@ export function buildWeekCardOps(model: WeekCard, measurers: Measurers = approxM
   const empty = model.state === "empty";
 
   // Meta
-  ops.push(text({ x: MARGIN, top: 28, lh: 16, text: model.metaLeft, size: 13, color: THEME.muted, ls: 2 }));
+  ops.push(logoOp(R(MARGIN), R(27), R(18), THEME.muted));
   ops.push(
     text({
       x: MARGIN + COL - 320, top: 28, lh: 16, text: model.isLive ? `LIVE · ${model.metaRight}` : model.metaRight,
@@ -777,7 +778,7 @@ export function buildMonthCardOps(model: MonthCard, measurers: Measurers = appro
   const m = measurers;
   const bg = CARD_BG.month;
   const ops: Op[] = [{ t: "rect", x: 0, y: 0, w: R(DESIGN_W), h: R(DESIGN_H), r: R(24), fill: bg }];
-  ops.push(text({ x: MARGIN, top: 28, lh: 16, text: model.metaLeft, size: 13, color: INK, ls: 2 }));
+  ops.push(logoOp(R(MARGIN), R(27), R(18), INK));
   ops.push(
     text({
       x: MARGIN + COL - 320, top: 28, lh: 16, text: model.isLive && model.period !== "all" ? `LIVE · ${model.metaRight}` : model.metaRight,
@@ -849,7 +850,7 @@ export function buildLeagueCardOps(model: LeagueCard, measurers: Measurers = app
   const m = measurers;
   const bg = CARD_BG.league;
   const ops: Op[] = [{ t: "rect", x: 0, y: 0, w: R(DESIGN_W), h: R(DESIGN_H), r: R(24), fill: bg }];
-  ops.push(text({ x: MARGIN, top: 28, lh: 16, text: model.metaLeft, size: 13, color: INK, ls: 2 }));
+  ops.push(logoOp(R(MARGIN), R(27), R(18), INK));
   ops.push(
     text({
       x: MARGIN + COL - 320, top: 28, lh: 16, text: model.isLive ? `LIVE · ${model.metaRight}` : model.metaRight,
@@ -985,7 +986,7 @@ export function layoutGameCard(model: GameCard, measurers: Measurers = approxMea
   const m = measurers;
   const bg = CARD_BG.game;
   const ops: Op[] = [{ t: "rect", x: 0, y: 0, w: R(DESIGN_W), h: R(DESIGN_H), r: R(24), fill: bg }];
-  ops.push(text({ x: MARGIN, top: 28, lh: 16, text: model.metaLeft, size: 13, color: INK, ls: 2 }));
+  ops.push(logoOp(R(MARGIN), R(27), R(18), INK));
   ops.push(
     text({
       x: MARGIN + COL - 320, top: 28, lh: 16, text: model.isLive && model.period !== "all" ? `LIVE · ${model.metaRight}` : model.metaRight,

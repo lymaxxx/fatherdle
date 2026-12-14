@@ -607,74 +607,129 @@ Best score of the day so far.`;
   });
 });
 
+// The spec's test strings, line breaks as pasted
 const CHAINLE = `Chainle #116 · 3,875 🔗
 Beat 86% of players
 🟨🟨🟨🟧🟩
 https://chainle.io`;
 const GEOCRUMBLE = `Geocrumble · Dec 12, 2026
-🧩🧩🧩🧩🧩✅
-🧩🧩🧩🧩✅
-🧩🧩🧩🧩🧩🧩✅
+🧩🧩🧩🧩🧩✅ 🧩🧩🧩🧩✅ 🧩🧩🧩🧩🧩🧩✅
 2,450 / 3,000
 My best Geocrumble score yet.
-
 Can you beat 2,450?`;
 const PAINTSWIRL = `PaintSwirl #17 — 249/300 · Top 35%
-🟩 87   🟩 83   🟩 79
+🟩 87 🟩 83 🟩 79
 https://paintswirl.com/`;
-const LANGLE = `Langle #1250 level 1: 1/6, 100%
+const LANGLE_1 = `Langle #1250 level 1: 1/6, 100%
+🟩🟩🟩🟩🟩`;
+const LANGLE_3 = `Langle #1250 level 3: X/6, 95.2%
+🟩🟩🟩🟩🟨 🟩⬜⬜⬜⬜ 🟩🟩⬜⬜⬜ 🟩🟩🟩🟨⬜ 🟩🟩⬜⬜⬜ 🟩🟩🟩🟩⬜`;
+const LANGLE_BOTH = `${LANGLE_1}\n${LANGLE_3}`;
+// The same strings on one line
+const oneLine = (t: string) => t.replace(/\n/g, " ");
 
-🟩🟩🟩🟩🟩
+const pv = (r: { primaryValue: number }) => Math.round(r.primaryValue);
 
-Langle #1250 level 3: X/6, 95.2%
-
-🟩🟩🟩🟩🟨
-🟩⬜⬜⬜⬜
-🟩🟩⬜⬜⬜
-🟩🟩🟩🟨⬜
-🟩🟩⬜⬜⬜
-🟩🟩🟩🟩⬜`;
-
-describe("r2Only games: Chainle, Geocrumble, PaintSwirl, Langle", () => {
-  it("parses Chainle", () => {
-    const r = parseSingleGameText(CHAINLE)!;
-    expect(r.gameSlug).toBe("chainle");
-    expect(r.primaryValue).toBe(3875);
-    expect(r.secondaryValue).toBe(86);
-    expect(r.metadata.colours).toBe("🟨🟨🟨🟧🟩");
+describe("r2Only games: Chainle, Geocrumble, PaintSwirl, Langle (spec test cases)", () => {
+  it("Chainle: puzzle 116, score 3875, max 5000, rounds 5, percentile 86, squares Y Y Y O G", () => {
+    for (const text of [CHAINLE, oneLine(CHAINLE)]) {
+      const r = parseSingleGameText(text)!;
+      expect(r.gameSlug).toBe("chainle");
+      expect(r.puzzleId).toBe("116");
+      expect(r.primaryValue).toBe(3875);
+      expect(r.metadata).toMatchObject({ max: 5000, rounds: 5, percentile: 86, squares: ["Y", "Y", "Y", "O", "G"], colours: "🟨🟨🟨🟧🟩" });
+    }
   });
-  it("parses Geocrumble with the pasted date", () => {
-    const r = parseSingleGameText(GEOCRUMBLE)!;
-    expect(r.gameSlug).toBe("geocrumble");
-    expect(r.primaryValue).toBe(2450);
-    expect(r.extractedDate).toBe("2026-12-12");
-    expect(r.metadata).toMatchObject({ pieces: [5, 4, 6], outOf: 3000 });
+  it("Chainle: the maximum follows the number of squares, and the percentile is optional", () => {
+    const r = parseSingleGameText("Chainle #117 · 2,100 🔗\n🟩🟨🟧🟧\nhttps://chainle.io")!;
+    expect(r.metadata).toMatchObject({ rounds: 4, max: 4000, percentile: null });
+    expect(r.secondaryValue).toBeNull();
   });
-  it("parses PaintSwirl", () => {
-    const r = parseSingleGameText(PAINTSWIRL)!;
-    expect(r.gameSlug).toBe("paintswirl");
-    expect(r.primaryValue).toBe(249);
-    expect(r.metadata).toMatchObject({ tries: [87, 83, 79], top: 35, outOf: 300 });
+  it("Geocrumble: date 2026-12-12, score 2450, max 3000, rounds 5/4/6 all solved, pb", () => {
+    for (const text of [GEOCRUMBLE, oneLine(GEOCRUMBLE)]) {
+      const r = parseSingleGameText(text)!;
+      expect(r.gameSlug).toBe("geocrumble");
+      expect(r.extractedDate).toBe("2026-12-12");
+      expect(pv(r)).toBe(2450);
+      expect(r.metadata).toMatchObject({
+        max: 3000,
+        pb: true,
+        rounds: [{ pieces: 5, solved: true }, { pieces: 4, solved: true }, { pieces: 6, solved: true }],
+        pieces: [5, 4, 6],
+      });
+    }
   });
-  it("parses Langle: highest level, then guesses, then accuracy", () => {
-    const r = parseSingleGameText(LANGLE)!;
+  it("Geocrumble: a failed round and no PB flag; fewer pieces breaks a tie", () => {
+    const failed = parseSingleGameText("Geocrumble · Dec 12, 2026 🧩🧩❌ 🧩🧩🧩✅ 🧩✅ 1,500 / 3,000")!;
+    expect(failed.metadata).toMatchObject({ rounds: [{ pieces: 2, solved: false }, { pieces: 3, solved: true }, { pieces: 1, solved: true }], pb: false });
+    const slow = parseSingleGameText("Geocrumble · Dec 12, 2026 🧩🧩🧩🧩✅ 🧩🧩🧩🧩✅ 🧩🧩🧩🧩✅ 2,000 / 3,000")!;
+    const fast = parseSingleGameText("Geocrumble · Dec 12, 2026 🧩🧩✅ 🧩🧩✅ 🧩🧩✅ 2,000 / 3,000")!;
+    expect(pv(slow)).toBe(pv(fast));
+    expect(fast.primaryValue).toBeGreaterThan(slow.primaryValue);
+    expect(slow.primaryValue).toBeGreaterThan(1999.99);
+  });
+  it("PaintSwirl: puzzle 17, score 249, max 300, tries 87 83 79, percentile 35", () => {
+    for (const text of [PAINTSWIRL, oneLine(PAINTSWIRL), PAINTSWIRL.replace("—", "-"), PAINTSWIRL.replace("—", "–")]) {
+      const r = parseSingleGameText(text)!;
+      expect(r.gameSlug).toBe("paintswirl");
+      expect(r.puzzleId).toBe("17");
+      expect(pv(r)).toBe(249);
+      expect(r.metadata).toMatchObject({ max: 300, tries: [87, 83, 79], percentile: 35 });
+    }
+  });
+  it("PaintSwirl: the best single try breaks a tie", () => {
+    const a = parseSingleGameText("PaintSwirl #17 — 240/300\n🟩 100 🟩 70 🟩 70")!;
+    const b = parseSingleGameText("PaintSwirl #17 — 240/300\n🟩 80 🟩 80 🟩 80")!;
+    expect(pv(a)).toBe(pv(b));
+    expect(a.primaryValue).toBeGreaterThan(b.primaryValue);
+  });
+  it("Langle level 1 alone: one result, hardest level 1, guesses 1, accuracy 100", () => {
+    const r = parseSingleGameText(LANGLE_1)!;
     expect(r.gameSlug).toBe("langle");
-    expect(r.primaryValue).toBeCloseTo(3095.2, 5);
-    expect(r.displayResult).toBe("L3 · X/6 · 95.2%");
-    const levels = r.metadata.levels as Array<{ level: number; guesses: number; accuracy: number; grid: string[] }>;
-    expect(levels.map((l) => l.level)).toEqual([1, 3]);
-    expect(levels[1].grid).toHaveLength(6);
-    expect(levels[0]).toMatchObject({ guesses: 1, accuracy: 100 });
+    expect(r.puzzleId).toBe("1250");
+    expect(r.metadata.hardest).toEqual({ level: 1, guesses: 1, accuracy: 100 });
   });
-  it("keeps all Langle levels as one result in a multi-game paste", () => {
-    const m = parseMultiGamePaste(`${CHAINLE}\n\n${LANGLE}\n\n${GEOCRUMBLE}\n\n${PAINTSWIRL}`);
+  it("Langle level 3 alone: hardest level 3, failed (null guesses, ranks as 7), accuracy 95.2, grid of 6 rows", () => {
+    const r = parseSingleGameText(LANGLE_3)!;
+    expect(r.metadata.hardest).toEqual({ level: 3, guesses: null, accuracy: 95.2 });
+    const levels = r.metadata.levels as Array<{ grid: string[] }>;
+    expect(levels[0].grid).toHaveLength(6);
+    expect(r.primaryValue).toBeCloseTo(3095.2, 5);
+  });
+  it("Both Langle levels in one paste are one result with the levels detail", () => {
+    const m = parseMultiGamePaste(LANGLE_BOTH);
+    expect(m.parsed).toHaveLength(1);
+    const r = m.parsed[0];
+    expect(r.metadata.hardest).toMatchObject({ level: 3, guesses: null, accuracy: 95.2 });
+    const levels = r.metadata.levels as Array<{ level: number; guesses: number | null; accuracy: number }>;
+    expect(levels.map((l) => [l.level, l.guesses, l.accuracy])).toEqual([[1, 1, 100], [3, null, 95.2]]);
+    expect(r.displayResult).toBe("L3 · X/6 · 95.2%");
+  });
+  it("Langle ranking: L3 X/6 95.2% beats L1 1/6 100%", () => {
+    expect(parseSingleGameText(LANGLE_BOTH)!.primaryValue).toBeGreaterThan(parseSingleGameText(LANGLE_1)!.primaryValue);
+    const solved3 = parseSingleGameText("Langle #1250 level 3: 4/6, 80%\n🟩🟩🟩🟩🟩")!;
+    expect(solved3.primaryValue).toBeGreaterThan(parseSingleGameText(LANGLE_3)!.primaryValue);
+  });
+  it("copes with extra blank lines, trailing spaces and a WhatsApp prefix", () => {
+    const messy = `[12/12, 09:14] Name: Chainle #116 · 3,875 🔗  \n\n\nBeat 86% of players   \n\n🟨🟨🟨🟧🟩  \nhttps://chainle.io  \n`;
+    const r = parseSingleGameText(messy)!;
+    expect(r.gameSlug).toBe("chainle");
+    expect(r.metadata).toMatchObject({ rounds: 5, percentile: 86 });
+    const g = parseSingleGameText(`[12/12, 09:14] Name: ${GEOCRUMBLE}\n\n`)!;
+    expect(g.gameSlug).toBe("geocrumble");
+    expect(pv(g)).toBe(2450);
+    const l = parseMultiGamePaste(`\n\n${LANGLE_1}  \n\n\n${LANGLE_3}\n\n`);
+    expect(l.parsed).toHaveLength(1);
+  });
+  it("keeps all four games apart in a multi-game paste", () => {
+    const m = parseMultiGamePaste(`${CHAINLE}\n\n${LANGLE_BOTH}\n\n${GEOCRUMBLE}\n\n${PAINTSWIRL}`);
     expect(m.unrecognisedBlocks).toEqual([]);
     expect(m.parsed.map((p) => p.gameSlug)).toEqual(["chainle", "langle", "geocrumble", "paintswirl"]);
   });
   it("does not collide with existing detectors", () => {
-    expect(parseWordle(LANGLE)).toBeNull();
+    expect(parseWordle(LANGLE_BOTH)).toBeNull();
     expect(parseWordle(CHAINLE)).toBeNull();
-    for (const t of [CHAINLE, GEOCRUMBLE, PAINTSWIRL, LANGLE]) {
+    for (const t of [CHAINLE, GEOCRUMBLE, PAINTSWIRL, LANGLE_BOTH]) {
       const r = parseSingleGameText(t)!;
       expect(GAMES[r.gameSlug].r2Only).toBe(true);
     }

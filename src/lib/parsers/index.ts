@@ -906,85 +906,112 @@ export function parseWhenography(block: string): ParsedGameSubmission | null {
 // Chainle, Geocrumble, PaintSwirl, Langle (r2Only games)
 // ---------------------------------------------------------------------------------------------
 
-/** Chainle #116 · 3,875 🔗 / Beat 86% of players / 🟨🟨🟨🟧🟩 */
-export function parseChainle(block: string): ParsedGameSubmission | null {
+/** Drops a chat-app prefix such as "[12/12, 09:14] Name: " from the start of a line. */
+const stripChatPrefix = (text: string) => text.replace(/^[ \t]*\[[^\]\n]{3,30}\][ \t]*[^:\n]{1,40}:[ \t]*/gm, "");
+
+const SQUARE_CODE: Record<string, string> = { "🟩": "G", "🟨": "Y", "🟧": "O", "🟥": "R", "⬜": "W" };
+
+/** Chainle #116 · 3,875 🔗 Beat 86% of players 🟨🟨🟨🟧🟩 https://chainle.io (one line or several). */
+export function parseChainle(rawBlock: string): ParsedGameSubmission | null {
+  const block = stripChatPrefix(rawBlock);
   const m = block.match(/^\s*Chainle\s*#?(\d+)\s*[·•\-—]\s*([\d,]+)/im);
   if (!m) return null;
   const points = toNumber(m[2]);
   const beat = block.match(/Beat\s+(\d+)%/i);
-  const row = block.split("\n").map((l) => l.trim()).find((l) => /^[🟥🟧🟨🟩🟦🟪⬜⬛🟫]+$/u.test(l)) ?? "";
+  const afterHeader = block.slice((m.index ?? 0) + m[0].length);
+  const runs = afterHeader.match(/[🟥🟧🟨🟩⬜]+/gu) ?? [];
+  const row = runs.length ? runs[runs.length - 1] : "";
+  const squares = Array.from(row).map((c) => SQUARE_CODE[c] ?? "W");
+  // One square per round, 1,000 a round: the maximum follows the number of squares
+  const rounds = squares.length;
+  const max = rounds * 1000;
+  const percentile = beat ? parseInt(beat[1], 10) : null;
   return {
     gameSlug: "chainle",
     gameName: GAMES.chainle.name,
     puzzleId: m[1],
     extractedDate: null,
     primaryValue: points,
-    secondaryValue: beat ? parseInt(beat[1], 10) : null,
+    secondaryValue: percentile,
     tertiaryValue: null,
     displayResult: points.toLocaleString("en-GB"),
     failed: false,
     rawText: block.trim(),
-    metadata: { colours: row, beatPercent: beat ? parseInt(beat[1], 10) : null },
+    metadata: { colours: row, squares, rounds, max, beatPercent: percentile, percentile },
   };
 }
 
-/** Geocrumble · Dec 12, 2026 / one 🧩…✅ line per round / 2,450 / 3,000 */
-export function parseGeocrumble(block: string): ParsedGameSubmission | null {
+/** Geocrumble · Dec 12, 2026 🧩🧩🧩🧩🧩✅ 🧩🧩🧩🧩✅ 🧩🧩🧩🧩🧩🧩✅ 2,450 / 3,000 (one line or several). */
+export function parseGeocrumble(rawBlock: string): ParsedGameSubmission | null {
+  const block = stripChatPrefix(rawBlock);
   if (!/^\s*Geocrumble\b/im.test(block)) return null;
   const score = block.match(/([\d,]+)\s*\/\s*([\d,]+)/);
   if (!score) return null;
   const points = toNumber(score[1]);
-  const pieces = block
-    .split("\n")
-    .filter((l) => l.includes("🧩"))
-    .map((l) => Array.from(l).filter((c) => c === "🧩").length);
+  const rounds: Array<{ pieces: number; solved: boolean }> = [];
+  for (const tok of block.split(/\s+/)) {
+    const g = tok.match(/^(🧩*)(✅|❌)?$/u);
+    if (!g || !tok) continue;
+    const pieces = Array.from(g[1]).length;
+    if (!pieces && !g[2]) continue;
+    rounds.push({ pieces, solved: g[2] === "✅" });
+  }
+  const pieces = rounds.map((r) => r.pieces);
+  const totalPieces = pieces.reduce((a, b) => a + b, 0);
+  const max = toNumber(score[2]);
   return {
     gameSlug: "geocrumble",
     gameName: GAMES.geocrumble.name,
     puzzleId: null,
     extractedDate: dateFromHeader(block),
-    primaryValue: points,
+    // Fewer pieces breaks a tie: a tiny fraction (under 0.0005, invisible once rounded), higher with fewer pieces
+    primaryValue: points + Math.max(0, 500 - totalPieces) / 1e6,
     secondaryValue: null,
-    tertiaryValue: null,
+    tertiaryValue: totalPieces,
     displayResult: points.toLocaleString("en-GB"),
     failed: false,
     rawText: block.trim(),
-    metadata: { pieces, outOf: toNumber(score[2]) },
+    metadata: { pieces, rounds, score: points, outOf: max, max, pb: /best\s+Geocrumble\s+score\s+yet/i.test(block) },
   };
 }
 
-/** PaintSwirl #17 — 249/300 · Top 35% / 🟩 87   🟩 83   🟩 79 */
-export function parsePaintSwirl(block: string): ParsedGameSubmission | null {
+/** PaintSwirl #17 — 249/300 · Top 35% 🟩 87 🟩 83 🟩 79 https://paintswirl.com/ */
+export function parsePaintSwirl(rawBlock: string): ParsedGameSubmission | null {
+  const block = stripChatPrefix(rawBlock);
   const m = block.match(/^\s*PaintSwirl\s*#?(\d+)\s*[—–\-·]\s*([\d,]+)\s*\/\s*([\d,]+)/im);
   if (!m) return null;
   const points = toNumber(m[2]);
   const top = block.match(/Top\s+(\d+)%/i);
-  const rest = block.split("\n").slice(1).join("\n");
-  const tries = [...rest.matchAll(/[🟥🟧🟨🟩🟦🟪]\s*(\d+)/gu)].map((t) => parseInt(t[1], 10));
+  const rest = block.slice((m.index ?? 0) + m[0].length);
+  const tries = [...rest.matchAll(/[🟥🟧🟨🟩⬜]\s*(\d{1,3})\b/gu)].map((t) => parseInt(t[1], 10));
+  const best = tries.length ? Math.max(...tries) : 0;
   return {
     gameSlug: "paintswirl",
     gameName: GAMES.paintswirl.name,
     puzzleId: m[1],
     extractedDate: null,
-    primaryValue: points,
+    // The best single try breaks a tie: a tiny fraction (at most 0.0001, invisible once rounded)
+    primaryValue: points + best / 1e6,
     secondaryValue: top ? parseInt(top[1], 10) : null,
-    tertiaryValue: null,
+    tertiaryValue: best || null,
     displayResult: points.toLocaleString("en-GB"),
     failed: false,
     rawText: block.trim(),
-    metadata: { tries, triesOutOf: 100, top: top ? parseInt(top[1], 10) : null, outOf: toNumber(m[3]) },
+    metadata: { tries, triesOutOf: 100, top: top ? parseInt(top[1], 10) : null, percentile: top ? parseInt(top[1], 10) : null, score: points, outOf: toNumber(m[3]), max: toNumber(m[3]), best },
   };
 }
 
 /**
- * Langle: any number of "Langle #1250 level 3: X/6, 95.2%" blocks, each followed by its grid.
+ * Langle: any number of "Langle #1250 level 3: X/6, 95.2%" blocks, each followed by its grid
+ * (one row per line, or the rows separated by spaces). One paste = one result.
  * Rank = highest level, then fewest guesses on it (X = 7), then accuracy:
  * primary = level*1000 + (7-guesses)*100 + accuracy.
  */
-export function parseLangle(block: string): ParsedGameSubmission | null {
+export function parseLangle(rawBlock: string): ParsedGameSubmission | null {
+  const block = stripChatPrefix(rawBlock);
   const lines = block.split("\n").map((l) => l.trim());
   const head = /^Langle\s*#?(\d+)\s+level\s+(\d+):\s*([1-6X])\/6,\s*([\d.]+)%/i;
-  const levels: Array<{ level: number; guesses: number; failed: boolean; accuracy: number; grid: string[] }> = [];
+  const levels: Array<{ level: number; guesses: number | null; failed: boolean; accuracy: number; grid: string[] }> = [];
   let puzzleId: string | null = null;
   let cur: (typeof levels)[number] | null = null;
   for (const l of lines) {
@@ -992,15 +1019,16 @@ export function parseLangle(block: string): ParsedGameSubmission | null {
     if (m) {
       puzzleId = puzzleId ?? m[1];
       const failed = m[3].toUpperCase() === "X";
-      cur = { level: parseInt(m[2], 10), guesses: failed ? 7 : parseInt(m[3], 10), failed, accuracy: parseFloat(m[4]), grid: [] };
+      cur = { level: parseInt(m[2], 10), guesses: failed ? null : parseInt(m[3], 10), failed, accuracy: parseFloat(m[4]), grid: [] };
       levels.push(cur);
-    } else if (cur && /^[🟩🟨⬜⬛🟦🟧🟥]+$/u.test(l)) {
-      cur.grid.push(l);
+    } else if (cur && /^[🟩🟨⬜⬛🟦🟧🟥\s]+$/u.test(l)) {
+      cur.grid.push(...l.split(/\s+/).filter(Boolean));
     }
   }
   if (!levels.length) return null;
   const best = levels.reduce((a, b) => (b.level > a.level ? b : a));
-  const primary = Math.round((best.level * 1000 + (7 - best.guesses) * 100 + best.accuracy) * 100) / 100;
+  const rankGuesses = best.guesses ?? 7;
+  const primary = Math.round((best.level * 1000 + (7 - rankGuesses) * 100 + best.accuracy) * 100) / 100;
   return {
     gameSlug: "langle",
     gameName: GAMES.langle.name,
@@ -1012,7 +1040,10 @@ export function parseLangle(block: string): ParsedGameSubmission | null {
     displayResult: `L${best.level} · ${best.failed ? "X" : best.guesses}/6 · ${best.accuracy}%`,
     failed: false,
     rawText: block.trim(),
-    metadata: { levels: levels.map((l) => ({ level: l.level, guesses: l.guesses, failed: l.failed, accuracy: l.accuracy, grid: l.grid })) },
+    metadata: {
+      hardest: { level: best.level, guesses: best.guesses, accuracy: best.accuracy },
+      levels: levels.map((l) => ({ level: l.level, guesses: l.guesses, failed: l.failed, accuracy: l.accuracy, grid: l.grid })),
+    },
   };
 }
 

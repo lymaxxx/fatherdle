@@ -1,3 +1,4 @@
+import { LOGO_H, LOGO_PATHS } from "./logo";
 
 /**
  * Share cards (1080x1350) described once as a list of shapes and text, so the on-screen preview
@@ -76,7 +77,8 @@ export type Op =
       rot?: number;
       pivot?: [number, number];
     }
-  | { t: "icon"; x: number; y: number; size: number; color: string; paths: string[] };
+  | { t: "icon"; x: number; y: number; size: number; color: string; paths: string[] }
+  | { t: "logo"; x: number; y: number; h: number; color: string };
 
 
 // Lucide "trophy" at 24x24
@@ -225,6 +227,18 @@ export function drawOps(ctx: CanvasRenderingContext2D, ops: Op[]) {
         ctx.strokeText(op.text, tx, op.top + op.lh / 2);
       }
       if (op.color !== "transparent") ctx.fillText(op.text, tx, op.top + op.lh / 2);
+    } else if (op.t === "logo") {
+      ctx.save();
+      ctx.translate(op.x, op.y);
+      ctx.scale(op.h / LOGO_H, op.h / LOGO_H);
+      ctx.fillStyle = op.color;
+      for (const g of LOGO_PATHS) {
+        ctx.save();
+        ctx.translate(g.x, g.y);
+        ctx.fill(new Path2D(g.d));
+        ctx.restore();
+      }
+      ctx.restore();
     } else if (op.t === "icon") {
       ctx.save();
       ctx.translate(op.x, op.y);
