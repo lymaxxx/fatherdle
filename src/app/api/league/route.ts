@@ -446,7 +446,13 @@ export async function POST(req: NextRequest) {
       }
 
       const settings = await getRoomSettings(room);
-      const dateFor = (item: (typeof parsed)[number]) => targetDate || item.extractedDate || getTodayDate();
+      // A date inside the share is used only if it is within 3 days of today (either day/month reading).
+      const today = getTodayDate();
+      const close = (iso: unknown): iso is string =>
+        typeof iso === "string" && Math.abs(new Date(iso).getTime() - new Date(today).getTime()) <= 3 * 86400000;
+      const dateFor = (item: (typeof parsed)[number]) =>
+        targetDate ||
+        (close(item.extractedDate) ? item.extractedDate : close(item.metadata?.altDate) ? item.metadata.altDate : today);
       const allowed = parsed.filter((item) => isGameEnabled(settings, item.gameSlug, dateFor(item)));
       const skippedGames = parsed.filter((item) => !allowed.includes(item)).map((item) => item.gameName);
       if (allowed.length === 0) {

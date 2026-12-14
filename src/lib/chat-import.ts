@@ -121,6 +121,10 @@ function addDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+function daysBetween(a: string, b: string): number {
+  return Math.round((new Date(`${a}T12:00:00Z`).getTime() - new Date(`${b}T12:00:00Z`).getTime()) / 86400000);
+}
+
 const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 
 function resultDate(
@@ -128,7 +132,8 @@ function resultDate(
   puzzleId: string | null,
   extractedDate: string | null,
   text: string,
-  messageDate: string
+  messageDate: string,
+  altDate: string | null = null
 ): string {
   // MapTap only says "November 16": take the year from when it was sent, not a fixed one
   if (game === "maptap") {
@@ -141,7 +146,13 @@ function resultDate(
       return iso;
     }
   }
-  if (extractedDate) return extractedDate;
+  // A date in the share is trusted only when it is close to when it was sent: day/month order
+  // depends on the sharer's phone, so try the other reading too, else keep the send date.
+  const near = (iso: string | null) =>
+    iso !== null && /^\d{4}-\d{2}-\d{2}$/.test(iso) && Math.abs(daysBetween(iso, messageDate)) <= 3;
+  if (near(extractedDate)) return extractedDate!;
+  if (near(altDate)) return altDate!;
+  if (extractedDate || altDate) return messageDate;
   const anchor = ANCHORS[game];
   const num = puzzleId ? parseInt(puzzleId.replace(/\D/g, ""), 10) : NaN;
   if (anchor && Number.isFinite(num)) {
@@ -187,7 +198,14 @@ export function parseWhatsAppChat(raw: string): ParsedChat {
     for (const item of parsed) {
       results.push({
         sender: msg.sender,
-        date: resultDate(item.gameSlug, item.puzzleId, item.extractedDate, item.rawText, msg.date),
+        date: resultDate(
+          item.gameSlug,
+          item.puzzleId,
+          item.extractedDate,
+          item.rawText,
+          msg.date,
+          typeof item.metadata?.altDate === "string" ? item.metadata.altDate : null
+        ),
         messageDate: msg.date,
         game: item.gameSlug,
         displayResult: item.displayResult,

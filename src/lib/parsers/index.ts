@@ -744,7 +744,14 @@ export function parseGeoguessr(block: string): ParsedGameSubmission | null {
       displayResult: points.toLocaleString("en-GB"),
       failed: false,
       rawText: block.trim(),
-      metadata: { rounds, total },
+      // The share uses the sharer's locale: 12/03/2026 is 12 Mar (UK) or 3 Dec (US). Keep both readings.
+      metadata: {
+        rounds,
+        total,
+        ...(parseInt(daily[1], 10) <= 12 && daily[1] !== daily[2]
+          ? { altDate: `${daily[3]}-${daily[1].padStart(2, "0")}-${daily[2].padStart(2, "0")}` }
+          : {}),
+      },
     };
   }
 

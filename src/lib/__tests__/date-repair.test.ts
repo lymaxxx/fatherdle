@@ -1,0 +1,52 @@
+import { describe, it, expect } from "vitest";
+import { parseWhatsAppChat } from "../chat-import";
+import { parseSingleGameText } from "../parsers";
+import { repairSwappedGeoguessrDates } from "../db/repairs";
+import type { LeagueData, Submission } from "../types";
+
+const share = (date: string) => `GeoGuessr Daily · ${date} · 19,411 🥈
+🟪🟪🟪🟪🟪⬛⬛⬛⬛⬛
+2,714 pts · 566 miles · 🚶 55 steps
+www.geoguessr.com/dc/nxjqrf66`;
+
+describe("GeoGuessr dates in either order", () => {
+  it("keeps both readings of an ambiguous date", () => {
+    const r = parseSingleGameText(share("12/03/2026"));
+    expect(r?.extractedDate).toBe("2026-03-12");
+    expect((r?.metadata as { altDate?: string }).altDate).toBe("2026-12-03");
+  });
+
+  it("chat import picks the reading close to the send date, else the send date", () => {
+    const chat = `[03/12/2026, 09:00:00] Sam: ${share("12/03/2026")}
+[05/12/2026, 09:00:00] Sam: ${share("01/01/2026")}`;
+    const { results } = parseWhatsAppChat(chat);
+    expect(results.map((r) => r.date)).toEqual(["2026-12-03", "2026-12-05"]);
+  });
+});
+
+describe("repairSwappedGeoguessrDates", () => {
+  const sub = (id: string, game: string, date: string, player = "p1"): Submission =>
+    ({ id, playerId: player, gameSlug: game, leagueDate: date, submittedAt: `${date}T12:00:00.000Z` } as unknown as Submission);
+
+  it("moves early GeoGuessr results to the month/day date and drops clashes", () => {
+    const data = {
+      players: [],
+      submissions: [
+        sub("a", "wordle", "2026-10-28"),
+        sub("b", "geoguessr", "2026-03-12"), // really 3 Dec
+        sub("c", "geoguessr", "2026-04-12"), // really 4 Dec, but one already exists that day
+        sub("d", "geoguessr", "2026-12-04"),
+        sub("e", "geoguessr", "2026-11-20"), // fine
+      ],
+    } as unknown as LeagueData;
+    expect(repairSwappedGeoguessrDates(data, "2026-12-15")).toBe(2);
+    const byId = Object.fromEntries(data.submissions.map((s) => [s.id, s.leagueDate]));
+    expect(byId).toEqual({ a: "2026-10-28", b: "2026-12-03", d: "2026-12-04", e: "2026-11-20" });
+    expect(data.submissions.find((s) => s.id === "b")?.submittedAt).toBe("2026-12-03T12:00:00.000Z");
+  });
+
+  it("leaves dates whose swap would be in the future", () => {
+    const data = { players: [], submissions: [sub("a", "wordle", "2026-10-28"), sub("b", "geoguessr", "2026-05-12")] } as unknown as LeagueData;
+    expect(repairSwappedGeoguessrDates(data, "2026-12-01")).toBe(0);
+  });
+});

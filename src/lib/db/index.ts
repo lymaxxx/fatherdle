@@ -11,6 +11,9 @@ import { computeSyncId, syncIdOf } from "../sync";
 import quizboisSeed from "../seed/quizbois-seed.json";
 import newGamesBackfill from "../seed/backfill-newgames.json";
 import nov16to22Backfill from "../seed/backfill-nov16-22.json";
+import { repairSwappedGeoguessrDates } from "./repairs";
+
+const GEOGUESSR_DATE_REPAIR = "geoguessr-mdy-2026-12-15";
 
 /**
  * Storage layer.
@@ -386,6 +389,13 @@ async function load(room: string, forWrite = false): Promise<LeagueData> {
         const normalised = normalizeResults(data);
         const backfilled = applyBackfills(data);
         if (normalised || backfilled) await writePersisted(room, data);
+      }
+      const done = (data.appliedBackfills ??= []);
+      if (!done.includes(GEOGUESSR_DATE_REPAIR)) {
+        const moved = repairSwappedGeoguessrDates(data, getTodayDate());
+        if (moved) console.log(`[repair] ${room}: ${moved} GeoGuessr result(s) moved to the month/day date`);
+        done.push(GEOGUESSR_DATE_REPAIR);
+        await writePersisted(room, data);
       }
       caches.set(room, { data, at: Date.now() });
       return data;
