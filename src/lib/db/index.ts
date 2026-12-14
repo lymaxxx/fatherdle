@@ -130,41 +130,43 @@ type StoreRoute = { label: string; open: () => ReturnType<typeof getStore>; time
  * automatic edge route, then the Netlify API using the same automatic credentials.
  */
 function storeRoutes(): StoreRoute[] {
-  const siteID = process.env.FATHERDLE_BLOBS_SITE_ID;
-  const token = process.env.FATHERDLE_BLOBS_TOKEN;
-  if (siteID && token) {
-    return [
-      {
-        label: "manual credentials",
-        open: () => getStore({ name: BLOB_STORE, siteID, token, consistency: "strong", fetch: rawFetch() }),
-        timeoutMs: 7000,
-      },
-    ];
-  }
-  const ctx = blobsContext();
+  // The automatic deploy credentials come first: a manual token can be revoked (e.g. a personal
+  // access token after a plan change) and must never be the only way in. Manual credentials, if set,
+  // are the last resort.
   const routes: StoreRoute[] = [
     // Strong reads: a stale edge-cached copy could otherwise be read, modified and written back, losing results.
-    // If the context has no uncachedEdgeURL the client throws BlobsConsistencyError; onStore then falls
-    // through to the "api" route below (always strongly consistent) instead of using a stale read.
+    // If the context has no uncachedEdgeURL the client throws BlobsConsistencyError and the next route is tried.
     {
       label: "edge",
       open: () => getStore({ name: BLOB_STORE, consistency: "strong", fetch: rawFetch() }),
       timeoutMs: 3000,
     },
   ];
-  if (ctx.siteID && ctx.token) {
+  if (blobsContext().siteID && blobsContext().token) {
     routes.push({
       label: "api",
-      open: () =>
-        getStore({
+      // Read the context on every open: its token is per deploy/invocation and must not be cached.
+      open: () => {
+        const ctx = blobsContext();
+        return getStore({
           name: BLOB_STORE,
           siteID: ctx.siteID!,
           token: ctx.token!,
           apiURL: ctx.apiURL,
           consistency: "strong",
           fetch: rawFetch(),
-        }),
+        });
+      },
       timeoutMs: 4000,
+    });
+  }
+  const siteID = process.env.FATHERDLE_BLOBS_SITE_ID;
+  const token = process.env.FATHERDLE_BLOBS_TOKEN;
+  if (siteID && token) {
+    routes.push({
+      label: "manual credentials",
+      open: () => getStore({ name: BLOB_STORE, siteID, token, consistency: "strong", fetch: rawFetch() }),
+      timeoutMs: 7000,
     });
   }
   return routes;
@@ -177,7 +179,9 @@ async function onStore<T>(
   what: string,
   fn: (store: ReturnType<typeof getStore>) => Promise<T>
 ): Promise<T> {
-  const routes = workingRoute ? [workingRoute] : storeRoutes();
+  // The route that last worked goes first, but the others are still tried in this same request if it fails.
+  const all = storeRoutes();
+  const routes = workingRoute ? [workingRoute, ...all.filter((r) => r.label !== workingRoute!.label)] : all;
   const errors: string[] = [];
   for (const route of routes) {
     try {
