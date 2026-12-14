@@ -253,8 +253,8 @@ export function R2RoomGate({ memberships, initialMode = "join", initialCode = ""
             <CopyButton text={g.created.code} label="Copy code" tone="ink" />
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 48, padding: "0 16px", borderRadius: 99, background: "var(--r2-surface)", boxShadow: "inset 0 0 0 1px var(--r2-line)", fontSize: 14, fontWeight: 600 }}>
-            <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--r2-muted)" }}>{inviteLink(g.created.code, undefined, "/test/")}</span>
-            <CopyButton text={inviteLink(g.created.code, undefined, "/test/")} label="Copy link" />
+            <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--r2-muted)" }}>{inviteLink(g.created.code, undefined, "/")}</span>
+            <CopyButton text={inviteLink(g.created.code, undefined, "/")} label="Copy link" />
           </div>
           <div style={{ borderRadius: 24, background: "var(--r2-orange)", color: "var(--r2-ink)", padding: "16px 20px" }}>
             <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase" }}>Admin PIN</div>

@@ -24,7 +24,7 @@ interface Confirm {
   run: () => void;
 }
 
-/** Admin at /test/admin: PIN login, room settings, game switches and player management. Same /api/admin as v1. */
+/** Admin at /admin: PIN login, room settings, game switches and player management. Same /api/admin as v1. */
 export function Admin() {
   const shell = useShellData();
   const a = useAdmin({ onChanged: () => { invalidateLeague(); void shell.reload(); } });
@@ -97,7 +97,7 @@ export function Admin() {
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <span data-testid="admin-room-code" className="r2-display" style={{ fontSize: 56, lineHeight: 1, letterSpacing: "0.06em" }}>{room.code}</span>
-            <button type="button" className="r2-btn r2-btn-outline" style={{ boxShadow: "inset 0 0 0 1.5px var(--r2-ink)", color: "var(--r2-ink)", height: 44 }} onClick={async () => { if (await copyText(inviteLink(room.code || shell.roomCode, undefined, "/test/"))) { setLinkCopied(true); setTimeout(() => setLinkCopied(false), 1600); } }}>
+            <button type="button" className="r2-btn r2-btn-outline" style={{ boxShadow: "inset 0 0 0 1.5px var(--r2-ink)", color: "var(--r2-ink)", height: 44 }} onClick={async () => { if (await copyText(inviteLink(room.code || shell.roomCode, undefined, "/"))) { setLinkCopied(true); setTimeout(() => setLinkCopied(false), 1600); } }}>
               {linkCopied ? <Check size={16} aria-hidden /> : <Link2 size={16} aria-hidden />}
               {linkCopied ? "Copied" : "Copy invite link"}
             </button>

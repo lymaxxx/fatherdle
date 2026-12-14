@@ -20,7 +20,7 @@ export function LeagueCard({ w }: { w: R2PreviousLeague }) {
   const youText = w.myPlace == null ? null : w.myPlace === 1 ? "you won" : `you: ${ordinalLower(w.myPlace)}`;
   return (
     <Link
-      href={`/test/league/${w.id}`}
+      href={`/league/${w.id}`}
       className="r2-tile"
       style={{
         display: "flex",

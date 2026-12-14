@@ -75,7 +75,7 @@ function WeekView({ W, data }: { W: R2Week; data: Record<string, any> }) {
   const meId = W.standings.find((r) => r.you)?.player.id ?? "";
   return (
     <div data-testid="r2-week">
-      <Link href="/test" className="max-md:hidden" style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--r2-muted)", fontSize: 13, fontWeight: 600, textDecoration: "none", marginBottom: 6 }}>
+      <Link href="/" className="max-md:hidden" style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--r2-muted)", fontSize: 13, fontWeight: 600, textDecoration: "none", marginBottom: 6 }}>
         <ArrowLeft size={14} aria-hidden /> League
       </Link>
       <PageHeader
@@ -84,10 +84,10 @@ function WeekView({ W, data }: { W: R2Week; data: Record<string, any> }) {
         right={
           <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
             <span className="max-md:hidden" style={{ display: "inline-flex", gap: 10 }}>
-              <RoundLink href={W.prevId ? `/test/league/${W.prevId}` : null} label="Previous week">
+              <RoundLink href={W.prevId ? `/league/${W.prevId}` : null} label="Previous week">
                 <ChevronLeft size={20} aria-hidden />
               </RoundLink>
-              <RoundLink href={W.nextId ? `/test/league/${W.nextId}` : W.nextIsCurrent ? "/test" : null} label="Next week">
+              <RoundLink href={W.nextId ? `/league/${W.nextId}` : W.nextIsCurrent ? "/" : null} label="Next week">
                 <ChevronRight size={20} aria-hidden />
               </RoundLink>
             </span>
@@ -98,10 +98,10 @@ function WeekView({ W, data }: { W: R2Week; data: Record<string, any> }) {
       {/* phone: week arrows under the title */}
       <div className="md:hidden">
         <div style={{ display: "flex", gap: 10, marginTop: "var(--r2-stack-gap)" }}>
-          <RoundLink href={W.prevId ? `/test/league/${W.prevId}` : null} label="Previous week">
+          <RoundLink href={W.prevId ? `/league/${W.prevId}` : null} label="Previous week">
             <ChevronLeft size={20} aria-hidden />
           </RoundLink>
-          <RoundLink href={W.nextId ? `/test/league/${W.nextId}` : W.nextIsCurrent ? "/test" : null} label="Next week">
+          <RoundLink href={W.nextId ? `/league/${W.nextId}` : W.nextIsCurrent ? "/" : null} label="Next week">
             <ChevronRight size={20} aria-hidden />
           </RoundLink>
         </div>
@@ -141,7 +141,7 @@ function WeekView({ W, data }: { W: R2Week; data: Record<string, any> }) {
           ) : (
             <div className="r2-winners" style={{ marginTop: 16 }}>
               {W.gameWinners.items.map((g, gi) => (
-                <Link key={g.slug} className={!allWinners && gi >= 4 ? "max-md:hidden" : undefined} href={`/test/games/${g.slug}`} style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 8px 8px 8px", borderRadius: 14, background: "var(--r2-surface2)", color: "var(--r2-text)", textDecoration: "none", minHeight: 48 }}>
+                <Link key={g.slug} className={!allWinners && gi >= 4 ? "max-md:hidden" : undefined} href={`/games/${g.slug}`} style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 8px 8px 8px", borderRadius: 14, background: "var(--r2-surface2)", color: "var(--r2-text)", textDecoration: "none", minHeight: 48 }}>
                   <GameIcon slug={g.slug} size={32} />
                   <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.name}</span>
                   {g.winner ? (
@@ -222,10 +222,10 @@ function WeekSkeleton({ number }: { number?: string }) {
 export function WeekOverviewPage({ weekId }: { weekId: string }) {
   const monday = mondayOfWeekId(decodeURIComponent(weekId));
   const { data, error, loading, reload } = useLeague({ week: monday ?? weekId });
-  if (!monday) return <EmptyState title="No such week" body="That week id doesn't look right. Try one from the league page." action={<Link href="/test" style={{ color: "var(--r2-lime)", fontWeight: 700 }}>Back to the league</Link>} />;
+  if (!monday) return <EmptyState title="No such week" body="That week id doesn't look right. Try one from the league page." action={<Link href="/" style={{ color: "var(--r2-lime)", fontWeight: 700 }}>Back to the league</Link>} />;
   if (error && !data) return <ErrorState title="Couldn't load this week" message={error} onRetry={() => void reload()} />;
   if (loading || !data) return <WeekSkeleton number={/-W(\d+)/i.exec(weekId)?.[1]} />;
   const W = data.r2?.week as R2Week | undefined;
-  if (!W) return <EmptyState title="Nothing for this week" body="No results were posted that week, or it hasn't started yet." action={<Link href="/test" style={{ color: "var(--r2-lime)", fontWeight: 700 }}>Back to the league</Link>} />;
+  if (!W) return <EmptyState title="Nothing for this week" body="No results were posted that week, or it hasn't started yet." action={<Link href="/" style={{ color: "var(--r2-lime)", fontWeight: 700 }}>Back to the league</Link>} />;
   return <WeekView W={W} data={data} />;
 }

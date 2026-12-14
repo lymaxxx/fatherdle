@@ -37,7 +37,7 @@ export function Header({ alwaysVisible, roomName, active, firstGame, meId, meIni
       style={{ height: "var(--r2-header-h)", borderBottom: "1px solid var(--r2-line)", background: "var(--r2-bg)", position: "sticky", top: 0, zIndex: 30 }}
     >
       <div style={{ maxWidth: 1440, margin: "0 auto", height: "100%", padding: "0 var(--r2-margin)", display: "flex", alignItems: "center", gap: 20 }}>
-        <Link href="/test" aria-label="Puzzleague home" style={{ height: 44, display: "flex", alignItems: "center", color: "var(--r2-text)" }}>
+        <Link href="/" aria-label="Puzzleague home" style={{ height: 44, display: "flex", alignItems: "center", color: "var(--r2-text)" }}>
           <Logo />
         </Link>
         <button

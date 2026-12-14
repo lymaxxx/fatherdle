@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Avatar, pcolor } from "@/r2/blocks/game/shared";
 import type { R2PlayerRailItem } from "@/lib/analytics/r2/player-types";
 
-const href = (id: string) => `/test/players/${id}`;
+const href = (id: string) => `/players/${id}`;
 
 /** Desktop: sticky list of players (circle, name, this week's games and wins, points). The current player is filled in their colour. */
 export function PlayerRail({ items, current }: { items: R2PlayerRailItem[]; current: string }) {

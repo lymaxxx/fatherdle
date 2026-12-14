@@ -17,11 +17,11 @@ import { useWrapped } from "@/r2/hooks/useWrapped";
 import type { WrappedPillState } from "./WrappedPill";
 
 /**
- * The /test app frame: header (desktop), phone bar + dock (phone), content column, and the overlays the
+ * The / app frame: header (desktop), phone bar + dock (phone), content column, and the overlays the
  * shell owns (room switcher, paste modal, pick-player).
  */
 export function R2Frame({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname() || "/test";
+  const pathname = usePathname() || "/";
   const rooms = useRooms();
   const shell = useShellData();
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -65,7 +65,7 @@ export function R2Frame({ children }: { children: React.ReactNode }) {
   const needPick = Boolean(rooms) && playersLoaded && !shell.me && (rooms?.pendingPick || stale) && !pickDismissed;
 
   // The dev kit renders its own copies of the chrome.
-  if (pathname.startsWith("/test/kit")) return <>{children}</>;
+  if (pathname.startsWith("/kit")) return <>{children}</>;
 
   return (
     <>
@@ -93,7 +93,7 @@ export function R2Frame({ children }: { children: React.ReactNode }) {
         onClose={() => setSwitcherOpen(false)}
         anchor={anchor}
         onCopyInvite={async (code) => {
-          if (await copyText(inviteLink(code, undefined, "/test/"))) {
+          if (await copyText(inviteLink(code, undefined, "/"))) {
             setInviteCopied(true);
             setTimeout(() => setInviteCopied(false), 1800);
           }

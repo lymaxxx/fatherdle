@@ -1,4 +1,4 @@
-/** Primary navigation for /test. Used by Header (desktop) and Dock (phone). */
+/** Primary navigation for /. Used by Header (desktop) and Dock (phone). */
 export interface NavTarget {
   id: "league" | "feed" | "stats" | "games" | "players";
   label: string;
@@ -9,22 +9,22 @@ export interface NavTarget {
 
 export function navTargets(opts: { firstGame: string; meId: string }): NavTarget[] {
   return [
-    { id: "league", label: "League", short: "League", href: "/test" },
-    { id: "feed", label: "Feed", short: "Feed", href: "/test/feed" },
-    { id: "stats", label: "Statistics", short: "Stats", href: "/test/stats" },
-    { id: "games", label: "Games", short: "Games", href: `/test/games/${opts.firstGame}` },
-    { id: "players", label: "Players", short: "Players", href: `/test/players/${opts.meId || "me"}` },
+    { id: "league", label: "League", short: "League", href: "/" },
+    { id: "feed", label: "Feed", short: "Feed", href: "/feed" },
+    { id: "stats", label: "Statistics", short: "Stats", href: "/stats" },
+    { id: "games", label: "Games", short: "Games", href: `/games/${opts.firstGame}` },
+    { id: "players", label: "Players", short: "Players", href: `/players/${opts.meId || "me"}` },
   ];
 }
 
-/** Which tab a pathname belongs to (null on /test/wrapped, /test/admin ...). */
+/** Which tab a pathname belongs to (null on /wrapped, /admin ...). */
 export function activeNav(pathname: string): NavTarget["id"] | null {
   const p = pathname.replace(/\/+$/, "");
-  if (p === "/test" || p.startsWith("/test/league")) return "league";
-  if (p.startsWith("/test/feed")) return "feed";
-  if (p.startsWith("/test/stats")) return "stats";
-  if (p.startsWith("/test/games")) return "games";
-  if (p.startsWith("/test/players")) return "players";
+  if (p === "/" || p.startsWith("/league")) return "league";
+  if (p.startsWith("/feed")) return "feed";
+  if (p.startsWith("/stats")) return "stats";
+  if (p.startsWith("/games")) return "games";
+  if (p.startsWith("/players")) return "players";
   return null;
 }
 

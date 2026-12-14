@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Fatherdle — Daily games. One table.",
-  description: "Daily games. One table. Statistics, standings, and multi-game score tracker.",
+  title: "Puzzleague",
+  description: "Daily games. One table.",
 };
 
 // Stop pinch/double-tap zooming from throwing the layout off on phones.

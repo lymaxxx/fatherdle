@@ -15,7 +15,7 @@ const ICONS: Record<NavTarget["id"], LucideIcon> = {
 };
 
 export interface DockWrapped {
-  /** open = live pill (links to /test/wrapped); locked = pre-launch pill with a countdown, not tappable. */
+  /** open = live pill (links to /wrapped); locked = pre-launch pill with a countdown, not tappable. */
   state: "open" | "locked";
   /** "12d 04h" (hours and minutes below 24h). */
   countdown?: string;
@@ -92,7 +92,7 @@ export function Dock({ alwaysVisible, active, firstGame, meId, onPaste, wrapped 
         <div style={{ display: "flex", alignItems: "center", height: "calc(var(--r2-dock-h) - 1px)", padding: "0 6px", boxSizing: "border-box" }}>{tabs.map(item)}</div>
       </nav>
       {wrapped?.state === "open" ? (
-        <Link href="/test/wrapped" className={cls} data-testid="r2-dock-wrapped" data-state="open" aria-label={WRAPPED.label} style={{ ...pill, width: 150, background: "var(--r2-hot)", color: "var(--r2-ink)", fontSize: 18, letterSpacing: "0.5px", textDecoration: "none" }}>
+        <Link href="/wrapped" className={cls} data-testid="r2-dock-wrapped" data-state="open" aria-label={WRAPPED.label} style={{ ...pill, width: 150, background: "var(--r2-hot)", color: "var(--r2-ink)", fontSize: 18, letterSpacing: "0.5px", textDecoration: "none" }}>
           <Sparkles size={18} aria-hidden style={{ flex: "none" }} />
           {WRAPPED.label}
         </Link>

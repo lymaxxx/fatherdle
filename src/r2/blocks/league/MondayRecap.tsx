@@ -75,7 +75,7 @@ export function MondayRecap({ recap, onShare, onDismiss }: { recap: R2Recap; onS
         </div>
       ) : null}
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 20 }}>
-        <Link href={`/test/league/${recap.weekId}`} style={{ display: "inline-flex", alignItems: "center", gap: 8, height: 48, padding: "0 22px", borderRadius: 99, background: "var(--r2-ink)", color: "var(--r2-lime)", fontWeight: 700, fontSize: 15, textDecoration: "none" }}>
+        <Link href={`/league/${recap.weekId}`} style={{ display: "inline-flex", alignItems: "center", gap: 8, height: 48, padding: "0 22px", borderRadius: 99, background: "var(--r2-ink)", color: "var(--r2-lime)", fontWeight: 700, fontSize: 15, textDecoration: "none" }}>
           See the week <ArrowRight size={16} aria-hidden />
         </Link>
         {onShare ? (

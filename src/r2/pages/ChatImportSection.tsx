@@ -9,7 +9,7 @@ import { useChatImport } from "@/lib/client/useChatImport";
 const h2: React.CSSProperties = { margin: 0, fontFamily: "var(--r2-font-display)", fontWeight: 400, fontSize: 24, lineHeight: 1, textTransform: "uppercase", letterSpacing: "0.01em" };
 const small: React.CSSProperties = { margin: 0, fontSize: 14, color: "var(--r2-muted)", lineHeight: 1.45 };
 
-/** WhatsApp chat import for /test/admin. Same logic as v1 (useChatImport), r2 styling. */
+/** WhatsApp chat import for /admin. Same logic as v1 (useChatImport), r2 styling. */
 export function ChatImportSection({ players, onImported }: { players: { id: string; name: string }[]; onImported: () => void }) {
   const [open, setOpen] = useState(false);
   const c = useChatImport({ players, onImported, active: open });

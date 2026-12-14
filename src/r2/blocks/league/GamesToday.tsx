@@ -40,7 +40,7 @@ function Tile({ tile, span }: { tile: R2GameTile; span: number }) {
   const count = `${tile.submissionCount}/${tile.totalPlayers}`;
   return (
     <Link
-      href={`/test/games/${tile.slug}`}
+      href={`/games/${tile.slug}`}
       className="r2-tile r2-tile-span"
       style={
         {
@@ -83,7 +83,7 @@ function SoloTile({ tile }: { tile: R2GameTile }) {
   const edge = gameIconOf(tile.slug).edge;
   return (
     <Link
-      href={`/test/games/${tile.slug}`}
+      href={`/games/${tile.slug}`}
       style={{ display: "block", padding: "var(--r2-card-pad)", borderRadius: "var(--r2-card-r)", background: "var(--r2-surface)", borderTop: `3px solid ${edge}`, color: "var(--r2-text)", textDecoration: "none" }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
@@ -166,7 +166,7 @@ export function GamesToday({ games, total: onlyOne }: { games: R2GamesToday; tot
               STILL QUIET
             </span>
             {games.quiet.map((q) => (
-              <Link key={q.slug} href={`/test/games/${q.slug}`} style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--r2-muted)", fontSize: 13, fontWeight: 500, textDecoration: "none" }}>
+              <Link key={q.slug} href={`/games/${q.slug}`} style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--r2-muted)", fontSize: 13, fontWeight: 500, textDecoration: "none" }}>
                 <GameIcon slug={q.slug} size={24} />
                 {q.name}
               </Link>

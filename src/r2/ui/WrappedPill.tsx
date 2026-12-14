@@ -18,7 +18,7 @@ export interface WrappedPillProps {
 }
 
 /** Header "WRAPPED '26" pill (handover: pill-states). */
-export function WrappedPill({ state, countdown, href = "/test/wrapped", className }: WrappedPillProps) {
+export function WrappedPill({ state, countdown, href = "/wrapped", className }: WrappedPillProps) {
   const base: React.CSSProperties = {
     position: "relative",
     display: "inline-flex",

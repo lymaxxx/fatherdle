@@ -359,7 +359,7 @@ export function FatherdleApp({
   useEffect(() => {
     if (!identityChecked) return;
     const path =
-      activeTab === "games" ? `/games/${selectedGameSlug}` : activeTab === "admin" ? "/admin" : "/";
+      activeTab === "games" ? `/old/games/${selectedGameSlug}` : activeTab === "admin" ? "/old/admin" : "/old";
     if (window.location.pathname !== path) window.history.replaceState(null, "", path);
   }, [activeTab, selectedGameSlug, identityChecked]);
 

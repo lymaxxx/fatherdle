@@ -107,7 +107,7 @@ export function Standings({ rows, mode, countedTotal, maxSmall = 12, link = true
 
   const wrap = (r: R2StandingRow, node: React.ReactNode) =>
     link ? (
-      <Link key={r.player.id} data-flip={r.player.id} data-rank={r.rank} href={`/test/players/${r.player.id}`} style={{ display: "block", color: "inherit", textDecoration: "none" }}>
+      <Link key={r.player.id} data-flip={r.player.id} data-rank={r.rank} href={`/players/${r.player.id}`} style={{ display: "block", color: "inherit", textDecoration: "none" }}>
         {node}
       </Link>
     ) : (

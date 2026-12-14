@@ -105,7 +105,7 @@ export function PasteModal({ isOpen, onClose, players, activePlayerId, defaultDa
             <button type="button" className="r2-btn r2-btn-outline" onClick={() => { p.setRawText(""); setDone(null); }}>
               Paste another
             </button>
-            <button type="button" data-autofocus className="r2-btn r2-btn-lime" onClick={() => { onClose(); router.push("/test"); }}>
+            <button type="button" data-autofocus className="r2-btn r2-btn-lime" onClick={() => { onClose(); router.push("/"); }}>
               <ArrowRight size={18} aria-hidden /> See today&apos;s board
             </button>
           </div>

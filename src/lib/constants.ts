@@ -381,7 +381,7 @@ export const ACTIVE_GAME_SLUGS: GameSlug[] = [
   "langle",
 ];
 
-/** Games the old site shows: everything except the r2Only (/test) games. */
+/** Games the old site shows: everything except the r2Only (/) games. */
 export function v1Games(): GameSlug[] {
   return ACTIVE_GAME_SLUGS.filter((slug) => !GAMES[slug]?.r2Only);
 }

@@ -29,7 +29,7 @@ function Dot({ day, size }: { day: R2FeedDay; size: number }) {
   );
 }
 
-export const feedHref = (date: string, today: string) => (date === today ? "/test/feed" : `/test/feed?date=${date}`);
+export const feedHref = (date: string, today: string) => (date === today ? "/feed" : `/feed?date=${date}`);
 
 /** Desktop: sticky list of days (month headings, big day number, leader dot). */
 export function DayRail({ days, selected, today }: { days: R2FeedDay[]; selected: string; today: string }) {

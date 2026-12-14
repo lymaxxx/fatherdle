@@ -1,13 +1,13 @@
 # Puzzleague v2 (`src/r2`)
 
-The redesign lives at the route `/test` and is isolated from the v1 app at `/`. Same rooms, same APIs, different UI.
+The redesign is the main site at `/`; the v1 app is kept at `/old`. Same rooms, same APIs, different UI.
 Visual source of truth: `design/redesign-v2/REDESIGN-V2-HANDOVER.md` and `design/fatherdle.pen` (page "4. Redesign v2").
 
 ## Layout
 
 | Path | What |
 | --- | --- |
-| `src/app/test/**` | Routes. `layout.tsx` = `ThemeRoot` (`<div data-r2 data-mode>`) > `R2RoomShell` (room gating) > `R2Frame` (header, phone bar, dock, paste, switcher). `/test/kit` previews every primitive in dark and light. |
+| `src/app/**` | Routes. `layout.tsx` = `ThemeRoot` (`<div data-r2 data-mode>`) > `R2RoomShell` (room gating) > `R2Frame` (header, phone bar, dock, paste, switcher). `/kit` previews every primitive in dark and light. |
 | `src/r2/tokens.css` | CSS variables under `[data-r2]` (dark/light via `data-mode`, desktop/phone via a 768px media query, motion tokens). Imported by the test layout only. |
 | `src/r2/motion.css` | Keyframes and classes: `r2-grow-x/y/w`, `r2-fade-up`, `r2-sticker-pop`, `r2-sticker-sway`, `r2-dot-pop`, `r2-draw`, `r2-ring-mask`, `r2-tile`. Under `prefers-reduced-motion` everything becomes a 120ms opacity fade. |
 | `src/r2/tokens.ts` | The same values as TS constants, per-game icon colours, player palette, Wrapped dates. |
@@ -68,15 +68,15 @@ Rows sharing a scale share the prop. Day dots show on desktop big rows only.
 ## Notes
 
 - `R2RoomShell` is a twin of `src/components/RoomShell.tsx` (same storage keys, events and APIs) that renders `children`, so v1 stays untouched.
-- Overlays and room flows live in `src/r2/overlays/` (step 7): `Modal` (centred card on desktop, bottom sheet on phone; focus trap, Esc, backdrop, scroll lock; `useDialogBehavior` is reusable), `PasteModal`, `ShareModal`, `RoomSwitcher` (sheet on phone, popover hanging from the header room chip on desktop), `RoomGate` (`R2RoomGate` join/create/ready, `R2RoomNotFound`, `R2PickPlayer`). Admin is `src/r2/pages/Admin.tsx` (`/test/admin`). Button/field classes `r2-btn`, `r2-field`, `r2-label` are in tokens.css.
+- Overlays and room flows live in `src/r2/overlays/` (step 7): `Modal` (centred card on desktop, bottom sheet on phone; focus trap, Esc, backdrop, scroll lock; `useDialogBehavior` is reusable), `PasteModal`, `ShareModal`, `RoomSwitcher` (sheet on phone, popover hanging from the header room chip on desktop), `RoomGate` (`R2RoomGate` join/create/ready, `R2RoomNotFound`, `R2PickPlayer`). Admin is `src/r2/pages/Admin.tsx` (`/admin`). Button/field classes `r2-btn`, `r2-field`, `r2-label` are in tokens.css.
 - The logic is shared with v1 through hooks in `src/lib/client`: `usePasteResult` + `paste.ts`, `useShareCard` (+ `cardQuery`, `exportCard`), `useRoomGate` + `gate.ts`, `useAdmin` + `admin.ts`. Change behaviour there, not in the two skins. Tests: `src/lib/__tests__/client-flows.test.ts`.
 - Pick-player (`rooms.pendingPick`, or the admin removed your player) is drawn by `R2Frame`.
 
-- League (`/test`) and Week overview (`/test/league/2026-W46`) read `r2.league` / `r2.week` from `/api/league?v=2&me=<playerId>[&week=<id>]`. Week ids are ISO and year-safe (`src/lib/analytics/r2/weekid.ts`; Monday dates also accepted).
+- League (`/`) and Week overview (`/league/2026-W46`) read `r2.league` / `r2.week` from `/api/league?v=2&me=<playerId>[&week=<id>]`. Week ids are ISO and year-safe (`src/lib/analytics/r2/weekid.ts`; Monday dates also accepted).
 - `useLeague` is an external store: `invalidateLeague()` marks entries stale and mounted hooks refetch. The shell reads `useRoomSnapshot()` so it never double-fetches.
 - `max-md:hidden` / `md:hidden` win over inline `display` (global `!important` rule in tokens.css).
 
-### Feed (`/test/feed`)
+### Feed (`/feed`)
 
 - `view=feed` is a lean view: the route returns only `{ r2: { feed }, todayDate, room, players }` (the shell reads `players`, `room.name/activeGames`, `todayDate`). Later views (stats, game, player) should do the same instead of building the whole v1 payload.
 - Result graphics (`src/r2/ui/result`) come from `resultModuleFor` (`src/lib/analytics/cards.ts`); extra fields (`rows`, `estimatedRounds`, `rawYearsOff`, `flags`, `grid`, `results`) are additive so the share cards are unchanged. Games with no usable data draw no graphic (never the game name). Open-ended games use `ScoreBar` against the day's best.

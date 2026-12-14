@@ -20,7 +20,7 @@ export interface WrappedState {
 
 /** Shared by the desktop header pill and the phone dock pill: visibility, seen flag and countdown. */
 export function useWrapped(todayDate: string): WrappedState {
-  const pathname = usePathname() || "/test";
+  const pathname = usePathname() || "/";
   const [force, setForce] = useState<WrappedForce>(null);
   const [seen, setSeen] = useState(false);
   useEffect(() => {
@@ -31,7 +31,7 @@ export function useWrapped(todayDate: string): WrappedState {
       /* ignore */
     }
   }, [pathname]);
-  const onWrapped = pathname.startsWith("/test/wrapped");
+  const onWrapped = pathname.startsWith("/wrapped");
   useEffect(() => {
     if (!onWrapped) return;
     try {

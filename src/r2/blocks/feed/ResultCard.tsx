@@ -48,11 +48,11 @@ export function ResultCard({ item, now, sameDay, index = 0, otherRooms, onDelete
       <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
         <PlayerCircle initials={player.initials} color={player.color} size={32} />
         <div style={{ flex: 1, minWidth: 0, fontSize: 15, lineHeight: 1.2, display: "flex", gap: 5, alignItems: "baseline", flexWrap: "wrap" }}>
-          <Link href={`/test/players/${player.id}`} style={{ fontWeight: 700, color: "var(--r2-text)", textDecoration: "none" }}>
+          <Link href={`/players/${player.id}`} style={{ fontWeight: 700, color: "var(--r2-text)", textDecoration: "none" }}>
             {player.name}
           </Link>
           <span style={{ color: "var(--r2-muted)", fontWeight: 500 }}>played</span>
-          <Link href={`/test/games/${game.slug}`} className="r2-feed-game" style={{ "--c": game.color, fontWeight: 700, textDecoration: "none" } as React.CSSProperties}>
+          <Link href={`/games/${game.slug}`} className="r2-feed-game" style={{ "--c": game.color, fontWeight: 700, textDecoration: "none" } as React.CSSProperties}>
             {game.name}
           </Link>
         </div>

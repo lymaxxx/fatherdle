@@ -104,7 +104,7 @@ export function AvatarMenu({ initial, color, size = 44, name }: AvatarMenuProps)
               </button>
             ))}
           </div>
-          <Link href="/test/admin" role="menuitem" onClick={() => setOpen(false)} style={{ padding: "6px 4px", fontSize: 14, fontWeight: 600, color: "var(--r2-text)" }}>
+          <Link href="/admin" role="menuitem" onClick={() => setOpen(false)} style={{ padding: "6px 4px", fontSize: 14, fontWeight: 600, color: "var(--r2-text)" }}>
             Admin
           </Link>
         </div>

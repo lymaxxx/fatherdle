@@ -22,7 +22,7 @@ export function PhoneBar({ alwaysVisible, roomName, meInitial, meColor, meName, 
   return (
     <header className={alwaysVisible ? undefined : "md:hidden"} style={{ height: "var(--r2-phonebar-h)", display: "flex", alignItems: "center", padding: "0 var(--r2-margin)", background: "var(--r2-bg)", position: "sticky", top: 0, zIndex: 30 }}>
       <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-        <Link href="/test" aria-label="Puzzleague home" style={{ color: "var(--r2-text)", display: "flex" }}>
+        <Link href="/" aria-label="Puzzleague home" style={{ color: "var(--r2-text)", display: "flex" }}>
           <Logo small />
         </Link>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

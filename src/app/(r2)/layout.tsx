@@ -8,7 +8,6 @@ import { R2Frame } from "@/r2/ui/R2Frame";
 export const metadata: Metadata = {
   title: "Puzzleague",
   description: "Daily games. One table.",
-  robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {
@@ -16,7 +15,7 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-/** Puzzleague v2 (/test): same rooms and APIs as /, fully separate UI. Theme is applied before first paint. */
+/** Puzzleague v2 (/): same rooms and APIs as /, fully separate UI. Theme is applied before first paint. */
 export default function TestLayout({ children }: { children: React.ReactNode }) {
   return (
     <ThemeRoot>

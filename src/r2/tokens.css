@@ -161,7 +161,7 @@
   --r2-place-4: #ECE8DC;
 }
 
-/* keep the page behind /test in the theme colour (overscroll, short pages) */
+/* keep the page behind / in the theme colour (overscroll, short pages) */
 html:has([data-r2][data-mode="light"]),
 html:has([data-r2][data-mode="light"]) body {
   background-color: #F6F3EA;

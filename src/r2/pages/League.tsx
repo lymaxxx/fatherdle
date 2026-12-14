@@ -55,7 +55,7 @@ function League({ L, view, setView, data }: { L: R2League; view: View; setView: 
   const [share, setShare] = useState(false);
   const invite = async () => {
     const code = rooms?.active || L.room.code;
-    if (code && (await copyText(inviteLink(code, undefined, "/test/")))) {
+    if (code && (await copyText(inviteLink(code, undefined, "/")))) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     }

@@ -6,7 +6,7 @@ import { GameIcon } from "@/r2/ui/GameIcon";
 import { panelColorOf } from "@/lib/analytics/r2/colors";
 import type { R2GameRailItem } from "@/lib/analytics/r2/game-types";
 
-const gameHref = (slug: string) => `/test/games/${slug}`;
+const gameHref = (slug: string) => `/games/${slug}`;
 
 function Heading({ children }: { children: string }) {
   return (
