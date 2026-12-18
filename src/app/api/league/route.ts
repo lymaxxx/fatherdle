@@ -115,7 +115,7 @@ export async function GET(req: NextRequest) {
 
     // Wrapped '26 stories: `me` is the viewer, `player` the deck owner (defaults to the viewer).
     if (searchParams.get("v") === "2" && searchParams.get("view") === "wrapped") {
-      return leanR2("wrapped", { playerId: searchParams.get("player") || searchParams.get("me") || activePlayerId || undefined });
+      return leanR2("wrapped", { playerId: searchParams.get("player") || activePlayerId || searchParams.get("me") || undefined });
     }
 
     const earliestDate =

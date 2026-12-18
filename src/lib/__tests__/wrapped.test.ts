@@ -197,7 +197,7 @@ describe("wrapped group", () => {
   });
 
   it("numbers Wordle for 1 Jan 2027", () => {
-    expect(wordleNumberOn("2026-01-01")).toBe(1657);
-    expect(wordleNumberOn("2027-01-01")).toBe(2022);
+    expect(wordleNumberOn("2026-01-01")).toBe(1658);
+    expect(wordleNumberOn("2027-01-01")).toBe(2023);
   });
 });

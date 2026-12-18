@@ -3,7 +3,7 @@ import type { DailyGameStanding, GameSlug, Player, Submission } from "@/lib/type
 import { addDays, listDatesInRange, mondayOf, resolveDatePeriod } from "./dates";
 import { calculateAllDailyStandings, calculateLeagueStandings, compareGameSubmissions } from "./engine";
 import { fixedMax } from "./r2/stats";
-import { safeMeta, valueOf } from "./r2/game";
+import { connectionsSolved, safeMeta, valueOf } from "./r2/game";
 import type { R2Context } from "./r2/types";
 
 /**
@@ -40,7 +40,7 @@ export interface P02 { results: number; games: number; daysPlayed: number }
 export interface P03 { cells: { date: string; state: "played" | "missed" | "before" | "future" }[]; played: number; possible: number; missed: number; since: string | null }
 export interface P04 { game: WGame; count: number; tiedWith: WGame[] }
 export interface P05 { rows: { game: WGame; count: number }[] }
-export interface P06 { game: WGame; rate: number; wins: number; played: number; tiedWith: WGame[]; others: { game: WGame; rate: number }[] }
+export interface P06 { game: WGame; rate: number; wins: number; played: number; tiedWith: WGame[]; others: { player: WPlayer; rate: number }[] }
 export interface P07 {
   total: number;
   byType: { game: WGame; count: number; label: string }[];
@@ -48,13 +48,19 @@ export interface P07 {
 }
 export interface P08 { items: { game: WGame; value: string; date: string }[]; total: number }
 export interface P09 { date: string; points: number; of: number; won: WGame[]; notWon: WGame[] }
-export interface P10 { days: number; from: string; to: string; cells: { date: string; inRun: boolean }[] }
-export interface P11 { weeksWon: number; podiums: number; bestFinish: number | null; bestTied: boolean; weeksPlayed: number; hunting: boolean }
+export interface P10 { days: number; from: string; to: string; cells: { date: string; state: "run" | "played" | "missed" | "before" | "future" }[]; holes: number }
+export interface P11 {
+  weeksWon: number; podiums: number; bestFinish: number | null; bestTied: boolean; weeksPlayed: number; hunting: boolean;
+  /** Every finished week in order: your rank, null when you sat it out. */
+  weeks: { n: number; rank: number | null; tied: boolean }[];
+  /** Other players in the room. */
+  field: number;
+}
 export interface P12 { nemesis: WPlayer; theirWins: number; yourWins: number; shared: number; victim: { player: WPlayer; yourWins: number } | null }
-export interface P13 { fails: number; wordle: number; top: { game: WGame; count: number } }
-export interface P14 { hist: number[]; peak: number; median: number; real: number; label: string }
+export interface P13 { fails: number; wordle: number; top: { game: WGame; count: number }; examples: { game: WGame; puzzleId: string | null; date: string; rawText: string }[] }
+export interface P14 { hist: number[]; peak: number; peakCount: number; median: number; medianMin: number; real: number; label: string }
 export interface P15 { name: string; traits: string[]; line: string; color: string }
-export interface P16 { posted: number; beat: number; of: number; place: number; tied: boolean; room: string }
+export interface P16 { posted: number; beat: number; of: number; place: number; tied: boolean; room: string; rows: { player: WPlayer; n: number; you: boolean }[] }
 export interface P17 {
   persona: string | null;
   topGame: WGame | null;
@@ -81,11 +87,11 @@ export interface PersonalWrapped {
 }
 
 export interface G01 { results: number; games: number; daysPlayed: number; points: number }
-export interface G02 { top: WGame; count: number; tiedWith: WGame[]; untouched: WGame | null }
+export interface G02 { top: WGame; count: number; tiedWith: WGame[]; untouched: WGame | null; games: WGame[] }
 export interface G03 { champions: WPlayer[]; weeks: number; rows: { player: WPlayer; weeksWon: number }[]; finishedWeeks: number }
 export interface G04 { monday: string; label: string; leadChanges: number; margin: number; leader: WPlayer; rows: { player: WPlayer; ranks: number[]; points: number }[] }
 export interface G05 { game: WGame; winner: WPlayer; runnerUp: WPlayer; diff: number; unit: string; date: string; winValue: string; runValue: string }
-export interface G06 { date: string; game: WGame; results: number; failed: number; allFailed: boolean; players: number }
+export interface G06 { date: string; game: WGame; results: number; failed: number; allFailed: boolean; players: number; rows: { player: WPlayer; text: string; failed: boolean }[] }
 export interface G07 { a: WPlayer; b: WPlayer; aWins: number; bWins: number; level: number; shared: number }
 export interface G08 { awards: { player: WPlayer; title: string; why: string }[] }
 export interface G09 { champions: WPlayer[]; topGame: WGame | null; results: number; days: number; games: number; awards: { player: WPlayer; title: string }[] }
@@ -133,7 +139,7 @@ function ranks(vals: number[]): number[] {
 }
 
 /** Wordle's day count: #1 was 19 Jun 2021. */
-export const wordleNumberOn = (iso: string) => daysBetween("2021-06-19", iso);
+export const wordleNumberOn = (iso: string) => daysBetween("2021-06-19", iso) + 1;
 
 const ACE_LABEL: Record<string, string> = {
   wordle: "Wordle in 2 or less",
@@ -270,6 +276,25 @@ function longestRun(dates: Set<string>, end: string, start: string): { days: num
   return best;
 }
 
+/** Win rate in one game for every other player (first place among contested results). */
+function othersRate(m: Model, slug: string, exceptId: string): { player: WPlayer; rate: number }[] {
+  const tally = new Map<string, { played: number; wins: number }>();
+  for (const dg of m.daily) {
+    if (dg.gameSlug !== slug || dg.rankings.length < 2) continue;
+    for (const r of dg.rankings) {
+      if (r.playerId === exceptId) continue;
+      const t = tally.get(r.playerId) ?? tally.set(r.playerId, { played: 0, wins: 0 }).get(r.playerId)!;
+      t.played++;
+      if (r.placement === 1) t.wins++;
+    }
+  }
+  return [...tally.entries()]
+    .filter(([id, t]) => t.played >= 3 && m.byId.has(id))
+    .map(([id, t]) => ({ player: pref(m.byId.get(id)!), rate: t.wins / t.played }))
+    .sort((a, b) => b.rate - a.rate || byName(a.player, b.player))
+    .slice(0, 4);
+}
+
 export function buildPersonalWrapped(ctx: R2Context, playerId: string, shared?: Model): PersonalWrapped | null {
   const m = shared ?? buildModel(ctx);
   const p = m.byId.get(playerId);
@@ -328,11 +353,7 @@ export function buildPersonalWrapped(ctx: R2Context, playerId: string, shared?: 
       wins: t.wins,
       played: t.played,
       tiedWith: rated.slice(1).filter((r) => r.rate === t.rate && r.wins === t.wins).map((r) => gref(r.slug)),
-      others: [...rates.entries()]
-        .filter(([slug, r]) => slug !== t.slug && r.played >= 3)
-        .map(([slug, r]) => ({ game: gref(slug), rate: r.wins / r.played }))
-        .sort((a, b) => b.rate - a.rate || a.game.name.localeCompare(b.game.name))
-        .slice(0, 4),
+      others: othersRate(m, t.slug, p.id),
     };
   }
 
@@ -386,7 +407,14 @@ export function buildPersonalWrapped(ctx: R2Context, playerId: string, shared?: 
   const run = longestRun(playedDates, m.end, m.start);
   const p10: P10 | null =
     run && run.days >= 3
-      ? { ...run, cells: listDatesInRange(m.start, WRAPPED_END).map((date) => ({ date, inRun: date >= run.from && date <= run.to })) }
+      ? {
+          ...run,
+          cells: listDatesInRange(m.start, WRAPPED_END).map((date) => ({
+            date,
+            state: date >= run.from && date <= run.to ? ("run" as const) : date < from ? ("before" as const) : date > m.end ? ("future" as const) : playedDates.has(date) ? ("played" as const) : ("missed" as const),
+          })),
+          holes: Math.max(0, possible - playedDates.size),
+        }
       : null;
 
   // ---- trophy cabinet
@@ -396,7 +424,16 @@ export function buildPersonalWrapped(ctx: R2Context, playerId: string, shared?: 
   const podiums = mineRows.filter((x) => x.r.rank <= 3).length;
   const bestRank = mineRows.length ? Math.min(...mineRows.map((x) => x.r.rank)) : null;
   const p11: P11 | null = mineRows.length
-    ? { weeksWon, podiums, bestFinish: bestRank, bestTied: bestRank !== null && mineRows.some((x) => x.r.rank === bestRank && x.w.rows.filter((r) => r.rank === bestRank).length > 1), weeksPlayed: mineRows.length, hunting: podiums === 0 }
+    ? {
+        weeksWon, podiums, bestFinish: bestRank,
+        bestTied: bestRank !== null && mineRows.some((x) => x.r.rank === bestRank && x.w.rows.filter((r) => r.rank === bestRank).length > 1),
+        weeksPlayed: mineRows.length, hunting: podiums === 0,
+        weeks: m.weeks.filter((w) => w.rows.length).map((w, i) => {
+          const r = w.rows.find((x) => x.id === p.id);
+          return { n: i + 1, rank: r ? r.rank : null, tied: !!r && w.rows.filter((x) => x.rank === r.rank).length > 1 };
+        }),
+        field: m.subsBy.size > 0 ? [...m.subsBy.keys()].filter((id) => id !== p.id).length : 0,
+      }
     : null;
 
   // ---- head to head
@@ -435,7 +472,14 @@ export function buildPersonalWrapped(ctx: R2Context, playerId: string, shared?: 
     const wordle = fc.get("wordle") ?? 0;
     // Wordle leads when it has any fails (the roast is "3 Wordles lost"); otherwise the game with most fails.
     const lead = wordle ? ["wordle", wordle] : [...fc.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
-    p13 = { fails: failed.length, wordle, top: { game: gref(lead[0] as string), count: lead[1] as number } };
+    const exSlug = lead[0] as string;
+    const examples = failed
+      .filter((s) => s.gameSlug === exSlug)
+      .sort((a, b) => b.leagueDate.localeCompare(a.leagueDate))
+      .slice(0, 3)
+      .reverse()
+      .map((s) => ({ game: gref(s.gameSlug), puzzleId: s.puzzleId, date: s.leagueDate, rawText: s.rawText }));
+    p13 = { fails: failed.length, wordle, top: { game: gref(exSlug), count: lead[1] as number }, examples };
   }
 
   // ---- golden hour (real timestamps only)
@@ -447,7 +491,11 @@ export function buildPersonalWrapped(ctx: R2Context, playerId: string, shared?: 
     for (const h of hours) hist[h]++;
     const peak = hist.indexOf(Math.max(...hist));
     const med = median(hours);
-    p14 = { hist, peak, median: med, real: real.length, label: med < 9 ? "Early bird" : med < 17 ? "Daytime player" : med < 22 ? "Evening regular" : "Night owl" };
+    const mins = real.map((s) => {
+      const parts = new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "numeric", hour12: false, timeZone: "Europe/London" }).formatToParts(new Date(s.submittedAt));
+      return (Number(parts.find((x) => x.type === "hour")?.value) % 24) * 60 + Number(parts.find((x) => x.type === "minute")?.value);
+    });
+    p14 = { hist, peak, peakCount: hist[peak], median: med, medianMin: median(mins), real: real.length, label: med < 9 ? "Early bird" : med < 17 ? "Daytime player" : med < 22 ? "Evening regular" : "Night owl" };
   }
 
   // ---- persona
@@ -497,6 +545,9 @@ export function buildPersonalWrapped(ctx: R2Context, playerId: string, shared?: 
       place: 1 + counts.filter((c) => c.n > myN).length,
       tied: counts.some((c) => c.id !== p.id && c.n === myN),
       room: m.ctx.room?.name ?? "",
+      rows: counts
+        .map((c) => ({ player: pref(m.byId.get(c.id)!), n: c.n, you: c.id === p.id }))
+        .sort((a, b) => b.n - a.n || byName(a.player, b.player)),
     };
   }
 
@@ -546,14 +597,15 @@ export function buildGroupWrapped(ctx: R2Context, shared?: Model): GroupWrapped 
   for (const s of m.subs) gc.set(s.gameSlug, (gc.get(s.gameSlug) ?? 0) + 1);
   const gl = [...gc.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const untouched = ctx.activeGames.filter((g) => !gamesUsed.has(g)).sort()[0];
-  out.g02 = { top: gref(gl[0][0]), count: gl[0][1], tiedWith: gl.slice(1).filter((g) => g[1] === gl[0][1]).map((g) => gref(g[0])), untouched: untouched ? gref(untouched) : null };
+  out.g02 = { top: gref(gl[0][0]), count: gl[0][1], tiedWith: gl.slice(1).filter((g) => g[1] === gl[0][1]).map((g) => gref(g[0])), untouched: untouched ? gref(untouched) : null, games: gl.map((g) => gref(g[0])) };
 
   // G03
   const wonBy = new Map<string, number>();
   for (const w of m.weeks) for (const c of w.champions) wonBy.set(c, (wonBy.get(c) ?? 0) + 1);
   if (wonBy.size) {
-    const rows = [...wonBy.entries()]
-      .map(([id, n]) => ({ player: pref(m.byId.get(id)!), weeksWon: n }))
+    const rows = [...m.subsBy.keys()]
+      .filter((id) => m.byId.has(id))
+      .map((id) => ({ player: pref(m.byId.get(id)!), weeksWon: wonBy.get(id) ?? 0 }))
       .sort((a, b) => b.weeksWon - a.weeksWon || byName(a.player, b.player));
     out.g03 = { champions: rows.filter((r) => r.weeksWon === rows[0].weeksWon).map((r) => r.player), weeks: rows[0].weeksWon, rows, finishedWeeks: m.weeks.filter((w) => w.rows.length).length };
   }
@@ -590,7 +642,7 @@ export function buildGroupWrapped(ctx: R2Context, shared?: Model): GroupWrapped 
       const rows = best.w.rows
         .slice()
         .sort((a, b) => a.rank - b.rank || byName(m.byId.get(a.id)!, m.byId.get(b.id)!))
-        .slice(0, 4)
+                .slice(0, 6)
         .map((r) => ({ player: pref(m.byId.get(r.id)!), ranks: best!.cum.get(r.id)!, points: r.points }));
       out.g04 = {
         monday: best.w.monday,
@@ -662,7 +714,15 @@ export function buildGroupWrapped(ctx: R2Context, shared?: Model): GroupWrapped 
         .sort((x, y) => x.a - y.a || y.l.length - x.l.length || x.slug.localeCompare(y.slug))[0];
       if (worst) {
         const fails = worst.l.filter((s) => s.failed).length;
-        out.g06 = { date: best.date, game: gref(worst.slug), results: worst.l.length, failed: fails, allFailed: fails === worst.l.length, players: new Set(worst.l.map((s) => s.playerId)).size };
+        out.g06 = {
+          date: best.date, game: gref(worst.slug), results: worst.l.length, failed: fails, allFailed: fails === worst.l.length,
+          players: new Set(worst.l.map((s) => s.playerId)).size,
+          rows: worst.l.slice(0, 6).map((s) => ({
+            player: pref(m.byId.get(s.playerId)!),
+            text: worst.slug === "connections" ? `${s.failed ? 0 : connectionsSolved(s.rawText).length || 4} / 4` : s.failed ? "X" : cleanResult(s.displayResult),
+            failed: s.failed,
+          })),
+        };
       }
     }
   }

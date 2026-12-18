@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Play } from "lucide-react";
 import { useShellData } from "@/r2/hooks/useShellData";
 import { Sticker } from "@/r2/ui/Sticker";
-import { Modal } from "@/r2/overlays/Modal";
+import { WrappedStories } from "@/r2/overlays/WrappedStories";
 import { useWrapped } from "@/r2/hooks/useWrapped";
 
 interface DeckCard {
@@ -18,12 +18,15 @@ interface DeckCard {
   rotate: number;
 }
 
-/** Wrapped '26 landing: two deck cards. The story decks are not built yet, so each card opens a "coming soon" state. */
+/** Wrapped '26 landing: two deck cards; Play opens the full-screen story player. */
 export function WrappedLanding() {
   const shell = useShellData();
   // Same visibility helper as the dock pill; ?wrapped=1 forces it open.
   const live = useWrapped(shell.todayDate).visibility === "open";
   const [open, setOpen] = useState<DeckCard | null>(null);
+  // ?player=<id> plays someone else's Wrapped.
+  const [player, setPlayer] = useState<string | undefined>(undefined);
+  useEffect(() => setPlayer(new URLSearchParams(window.location.search).get("player") || undefined), []);
   const first = shell.me?.name ?? "you";
   const mesh = useRef<HTMLDivElement>(null);
   // Pause the glow rotation while the tab is hidden.
@@ -81,14 +84,7 @@ export function WrappedLanding() {
           </section>
         ))}
       </div>
-      <Modal open={Boolean(open)} onClose={() => setOpen(null)} label="Coming soon" title="Coming soon" width={440} testId="wrapped-soon">
-        <p style={{ margin: "0 0 20px", fontSize: 15, lineHeight: 1.45, color: "var(--r2-muted)" }}>
-          {open?.id === "you" ? "Your story deck" : "The group's story deck"} isn&apos;t ready yet. Keep pasting results and it will be worth the wait.
-        </p>
-        <div style={{ display: "flex", justifyContent: "flex-end" }}>
-          <button type="button" data-autofocus className="r2-btn r2-btn-lime" onClick={() => setOpen(null)}>Got it</button>
-        </div>
-      </Modal>
+      {open && <WrappedStories kind={open.id} player={player} onClose={() => setOpen(null)} />}
     </div>
   );
 }
