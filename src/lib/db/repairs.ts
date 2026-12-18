@@ -72,3 +72,32 @@ export function repairSwappedImportDates(data: LeagueData, start: string, today:
   if (drop.size) data.submissions = data.submissions.filter((s) => !drop.has(s.id));
   return changed;
 }
+
+/**
+ * MapTap shares only say "December 5": the old import took the year from the (misread) send date and,
+ * when that looked more than six months early, used the year before, so results landed in Dec 2025.
+ * Imported MapTap results dated before `start` move to the same day one year later when that falls
+ * inside the league's life. A clash with a result already there drops the misdated copy.
+ */
+export function repairLastYearMaptap(data: LeagueData, start: string, today: string): number {
+  let changed = 0;
+  const drop = new Set<string>();
+  for (const s of data.submissions) {
+    // MapTap is the known case; any other imported result a year early is just as impossible.
+    if (!s.submittedAt.endsWith("T12:00:00.000Z") || s.leagueDate >= start) continue;
+    const next = `${parseInt(s.leagueDate.slice(0, 4), 10) + 1}${s.leagueDate.slice(4)}`;
+    if (next < start || next > today) continue;
+    const clash = data.submissions.some(
+      (x) => x !== s && !drop.has(x.id) && x.gameSlug === s.gameSlug && x.playerId === s.playerId && x.leagueDate === next
+    );
+    if (clash) drop.add(s.id);
+    else {
+      s.leagueDate = next;
+      s.submittedAt = `${next}T12:00:00.000Z`;
+      delete s.syncId;
+    }
+    changed++;
+  }
+  if (drop.size) data.submissions = data.submissions.filter((s) => !drop.has(s.id));
+  return changed;
+}

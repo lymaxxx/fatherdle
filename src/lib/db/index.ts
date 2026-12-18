@@ -11,10 +11,11 @@ import { computeSyncId, syncIdOf } from "../sync";
 import quizboisSeed from "../seed/quizbois-seed.json";
 import newGamesBackfill from "../seed/backfill-newgames.json";
 import nov16to22Backfill from "../seed/backfill-nov16-22.json";
-import { repairSwappedGeoguessrDates, repairSwappedImportDates } from "./repairs";
+import { repairLastYearMaptap, repairSwappedGeoguessrDates, repairSwappedImportDates } from "./repairs";
 
 const GEOGUESSR_DATE_REPAIR = "geoguessr-mdy-2026-12-15";
 const IMPORT_DATE_REPAIR = "import-mdy-2026-12-18";
+const MAPTAP_YEAR_REPAIR = "maptap-year-2026-12-18";
 /** Nobody logged results before late October 2026. */
 const LEAGUE_START = "2026-10-15";
 
@@ -404,6 +405,12 @@ async function load(room: string, forWrite = false): Promise<LeagueData> {
         const moved = repairSwappedImportDates(data, LEAGUE_START, getTodayDate());
         if (moved) console.log(`[repair] ${room}: ${moved} imported result(s) moved to the month/day date`);
         done.push(IMPORT_DATE_REPAIR);
+        await writePersisted(room, data);
+      }
+      if (!done.includes(MAPTAP_YEAR_REPAIR)) {
+        const moved = repairLastYearMaptap(data, LEAGUE_START, getTodayDate());
+        if (moved) console.log(`[repair] ${room}: ${moved} MapTap result(s) moved from last year`);
+        done.push(MAPTAP_YEAR_REPAIR);
         await writePersisted(room, data);
       }
       caches.set(room, { data, at: Date.now() });

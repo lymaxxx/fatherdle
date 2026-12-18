@@ -109,3 +109,21 @@ describe("WhatsApp date order", () => {
     expect(parseWhatsAppChat("[11/05/26, 9:05:00 PM] Sam: hi\n[16/11/26, 9:05:00 PM] Sam: hi").dateOrder).toBe("DMY");
   });
 });
+
+import { repairLastYearMaptap } from "../db/repairs";
+
+describe("repairLastYearMaptap", () => {
+  const sub = (id: string, date: string, time = "T12:00:00.000Z"): Submission =>
+    ({ id, playerId: "p1", gameSlug: "maptap", leagueDate: date, submittedAt: `${date}${time}` } as unknown as Submission);
+
+  it("moves imported results from last December to this one", () => {
+    const data = {
+      players: [],
+      submissions: [sub("a", "2025-12-05"), sub("b", "2025-12-30"), sub("c", "2025-12-06", "T09:10:11.123Z"), sub("d", "2025-11-03")],
+    } as unknown as LeagueData;
+    expect(repairLastYearMaptap(data, "2026-10-15", "2026-12-18")).toBe(2);
+    const byId = Object.fromEntries(data.submissions.map((s) => [s.id, s.leagueDate]));
+    // b would be 30 Dec 2026, after today; c was pasted, not imported
+    expect(byId).toEqual({ a: "2026-12-05", b: "2025-12-30", c: "2025-12-06", d: "2026-11-03" });
+  });
+});
