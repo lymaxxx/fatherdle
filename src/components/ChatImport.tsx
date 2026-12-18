@@ -18,7 +18,7 @@ export function ChatImport({
   onImported: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const { raw, setRaw, parsed, mapping, setMapping, from, setFrom, to, setTo, overwrite, setOverwrite, busy, message, readChat, onFile, plan, runImport, unrecognised } =
+  const { raw, setRaw, parsed, mapping, setMapping, from, setFrom, to, setTo, overwrite, setOverwrite, busy, message, readChat, onFile, plan, runImport, unrecognised, swapDateOrder } =
     useChatImport({ players, onImported, active: open });
 
   return (
@@ -86,7 +86,12 @@ export function ChatImport({
               <div className="text-[13px] text-muted">
                 Read {parsed.messages.length.toLocaleString()} messages and found{" "}
                 <strong className="text-text">{parsed.results.length}</strong> results
-                {parsed.results.length > 0 && ` (dates read as ${parsed.dateOrder === "DMY" ? "day/month" : "month/day"})`}.
+                {parsed.results.length > 0 && ` (dates read as ${parsed.dateOrder === "DMY" ? "day/month" : "month/day"})`}.{" "}
+                {parsed.results.length > 0 && (
+                  <button type="button" onClick={swapDateOrder} className="font-semibold underline">
+                    Swap day/month
+                  </button>
+                )}
               </div>
 
               <div className="space-y-2">

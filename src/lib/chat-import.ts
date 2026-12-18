@@ -56,7 +56,7 @@ interface RawLine {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-export function parseChatMessages(raw: string): { messages: ChatMessage[]; dateOrder: "DMY" | "MDY" } {
+export function parseChatMessages(raw: string, order?: "DMY" | "MDY"): { messages: ChatMessage[]; dateOrder: "DMY" | "MDY" } {
   const lines = raw.replace(/\r\n?/g, "\n").split("\n");
   const rows: Array<RawLine | { cont: string }> = [];
   for (const rawLine of lines) {
@@ -81,9 +81,10 @@ export function parseChatMessages(raw: string): { messages: ChatMessage[]; dateO
   }
 
   const stamped = rows.filter((r): r is RawLine => "a" in r);
-  // 16/11 can only be day/month and 11/16 only month/day; with neither, assume day first
-  const dayFirstImpossible = stamped.some((r) => r.a > 12 && r.b <= 12) ? false : stamped.some((r) => r.b > 12 && r.a <= 12);
-  const dateOrder: "DMY" | "MDY" = dayFirstImpossible ? "MDY" : "DMY";
+  // WhatsApp exports here write month/day (11/05/26 = 5 Nov). Only a chat that can't be month/day
+  // (a first number above 12, and never a second one) is read as day/month. `order` overrides both.
+  const dayFirstProven = stamped.some((r) => r.a > 12 && r.b <= 12) && !stamped.some((r) => r.b > 12 && r.a <= 12);
+  const dateOrder: "DMY" | "MDY" = order ?? (dayFirstProven ? "DMY" : "MDY");
 
   const messages: ChatMessage[] = [];
   let current: ChatMessage | null = null;
@@ -183,8 +184,8 @@ function withoutQuotes(body: string): string {
 // "Bordivide · Nov 16, 2026", or the name alone on a line with the date on the next
 const GAME_LINE = /^([A-Za-z][A-Za-z ]{2,24}?)\s*(?:·\s*|\n)[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}/m;
 
-export function parseWhatsAppChat(raw: string): ParsedChat {
-  const { messages, dateOrder } = parseChatMessages(raw);
+export function parseWhatsAppChat(raw: string, order?: "DMY" | "MDY"): ParsedChat {
+  const { messages, dateOrder } = parseChatMessages(raw, order);
   const results: ChatResult[] = [];
   const unrecognised: Record<string, number> = {};
   const senderStats = new Map<string, { messages: number; results: number }>();

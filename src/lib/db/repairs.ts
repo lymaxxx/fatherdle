@@ -37,3 +37,38 @@ export function repairSwappedGeoguessrDates(data: LeagueData, today: string): nu
   if (drop.size) data.submissions = data.submissions.filter((s) => !drop.has(s.id));
   return changed;
 }
+
+/**
+ * Chat imports used to read ambiguous WhatsApp dates as day/month, but the exports are month/day, so
+ * some imported results sit on swapped days (5 Nov stored as 11 May). Imported results are the ones
+ * stamped with the placeholder time 12:00:00.000Z. One is moved only when its stored day is outside
+ * the league's life (before `start` or after `today`) and the swapped day is inside it, so results
+ * that were read correctly are never touched. A move that would clash with a result already on that
+ * day for the same player and game drops the misdated copy instead. Returns how many changed.
+ */
+export function repairSwappedImportDates(data: LeagueData, start: string, today: string): number {
+  let changed = 0;
+  const drop = new Set<string>();
+  for (const s of data.submissions) {
+    if (!s.submittedAt.endsWith("T12:00:00.000Z")) continue;
+    if (s.leagueDate >= start && s.leagueDate <= today) continue;
+    const [y, m, d] = s.leagueDate.split("-");
+    if (parseInt(d, 10) > 12) continue;
+    const swapped = `${y}-${d}-${m}`;
+    const check = new Date(`${swapped}T12:00:00Z`);
+    if (Number.isNaN(check.getTime()) || check.toISOString().slice(0, 10) !== swapped) continue;
+    if (swapped < start || swapped > today) continue;
+    const clash = data.submissions.some(
+      (x) => x !== s && !drop.has(x.id) && x.gameSlug === s.gameSlug && x.playerId === s.playerId && x.leagueDate === swapped
+    );
+    if (clash) drop.add(s.id);
+    else {
+      s.leagueDate = swapped;
+      s.submittedAt = `${swapped}T12:00:00.000Z`;
+      delete s.syncId;
+    }
+    changed++;
+  }
+  if (drop.size) data.submissions = data.submissions.filter((s) => !drop.has(s.id));
+  return changed;
+}

@@ -37,9 +37,9 @@ export function useChatImport({ players, onImported, active = true }: { players:
     if (active) loadExisting();
   }, [active, loadExisting]);
 
-  const readChat = (text: string) => {
+  const readChat = (text: string, order?: "DMY" | "MDY") => {
     setMessage(null);
-    const chat = parseWhatsAppChat(text);
+    const chat = parseWhatsAppChat(text, order);
     if (chat.messages.length === 0) {
       setParsed(null);
       setMessage({
@@ -92,7 +92,12 @@ export function useChatImport({ players, onImported, active = true }: { players:
     }
   };
 
+  /** Read the same chat again with day and month the other way round. */
+  const swapDateOrder = () => {
+    if (parsed && raw) readChat(raw, parsed.dateOrder === "DMY" ? "MDY" : "DMY");
+  };
+
   const unrecognised = parsed ? Object.entries(parsed.unrecognised).sort((a, b) => b[1] - a[1]) : [];
 
-  return { raw, setRaw, parsed, mapping, setMapping, from, setFrom, to, setTo, overwrite, setOverwrite, busy, message, readChat, onFile, plan, runImport, unrecognised };
+  return { raw, setRaw, parsed, mapping, setMapping, from, setFrom, to, setTo, overwrite, setOverwrite, busy, message, readChat, onFile, plan, runImport, unrecognised, swapDateOrder };
 }

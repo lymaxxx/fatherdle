@@ -46,6 +46,7 @@ export interface ImportOutcome {
   replaced?: number;
   skippedExisting?: number;
   timesAdded?: number;
+  moved?: number;
   unreadable?: number;
   createdPlayers?: string[];
 }
@@ -54,6 +55,7 @@ export function describeImportResult(out: ImportOutcome): string {
   const bits = [
     `Added ${out.added}`,
     out.replaced ? `replaced ${out.replaced}` : "",
+    out.moved ? `moved ${out.moved} to the right day` : "",
     out.timesAdded ? `added the message time to ${out.timesAdded} already there` : "",
     out.skippedExisting ? `skipped ${out.skippedExisting} already there` : "",
     out.unreadable ? `${out.unreadable} unreadable` : "",

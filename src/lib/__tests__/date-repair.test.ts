@@ -19,7 +19,7 @@ describe("GeoGuessr dates in either order", () => {
   it("chat import picks the reading close to the send date, else the send date", () => {
     const chat = `[03/12/2026, 09:00:00] Sam: ${share("12/03/2026")}
 [05/12/2026, 09:00:00] Sam: ${share("01/01/2026")}`;
-    const { results } = parseWhatsAppChat(chat);
+    const { results } = parseWhatsAppChat(chat, "DMY");
     expect(results.map((r) => r.date)).toEqual(["2026-12-03", "2026-12-05"]);
   });
 });
@@ -67,7 +67,45 @@ describe("chat message times", () => {
   });
 
   it("chat results carry the send time", () => {
-    const { results } = parseWhatsAppChat(`[03/12/2026, 21:05:10] Sam: ${share("03/12/2026")}`);
+    const { results } = parseWhatsAppChat(`[03/12/2026, 21:05:10] Sam: ${share("03/12/2026")}`, "DMY");
     expect(results[0].sentAt).toBe("2026-12-03T21:05:10.000Z");
+  });
+});
+
+import { repairSwappedImportDates } from "../db/repairs";
+
+describe("repairSwappedImportDates", () => {
+  const sub = (id: string, date: string, opts: { time?: string; game?: string; player?: string } = {}): Submission =>
+    ({
+      id,
+      playerId: opts.player ?? "p1",
+      gameSlug: opts.game ?? "wordle",
+      leagueDate: date,
+      submittedAt: `${date}${opts.time ?? "T12:00:00.000Z"}`,
+    } as unknown as Submission);
+
+  it("swaps only imported results stored outside the league's life", () => {
+    const data = {
+      players: [],
+      submissions: [
+        sub("a", "2026-05-11"), // imported, really 5 Nov
+        sub("b", "2026-11-05", { player: "p2" }), // imported, read correctly
+        sub("c", "2026-12-11"), // imported, in range: left alone
+        sub("d", "2026-03-12", { time: "T08:14:22.512Z" }), // pasted: never touched
+        sub("e", "2026-05-12", { game: "maptap" }), // would be 5 Dec, but one is already there
+        sub("f", "2026-12-05", { game: "maptap" }),
+        sub("g", "2026-01-09"), // swap is 1 Sep, before the league: left alone
+      ],
+    } as unknown as LeagueData;
+    expect(repairSwappedImportDates(data, "2026-10-15", "2026-12-18")).toBe(2);
+    const byId = Object.fromEntries(data.submissions.map((s) => [s.id, s.leagueDate]));
+    expect(byId).toEqual({ a: "2026-11-05", b: "2026-11-05", c: "2026-12-11", d: "2026-03-12", f: "2026-12-05", g: "2026-01-09" });
+  });
+});
+
+describe("WhatsApp date order", () => {
+  it("reads an ambiguous chat as month/day and a provably UK one as day/month", () => {
+    expect(parseWhatsAppChat("[11/05/26, 9:05:00 PM] Sam: hi").dateOrder).toBe("MDY");
+    expect(parseWhatsAppChat("[11/05/26, 9:05:00 PM] Sam: hi\n[16/11/26, 9:05:00 PM] Sam: hi").dateOrder).toBe("DMY");
   });
 });

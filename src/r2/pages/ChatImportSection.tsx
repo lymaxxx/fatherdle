@@ -63,7 +63,12 @@ export function ChatImportSection({ players, onImported }: { players: { id: stri
             <>
               <p style={{ ...small, color: "var(--r2-text)" }} data-testid="chat-import-found">
                 Read {parsed.messages.length.toLocaleString()} messages and found <strong>{parsed.results.length}</strong> results
-                {parsed.results.length > 0 ? ` (dates read as ${parsed.dateOrder === "DMY" ? "day/month" : "month/day"})` : ""}.
+                {parsed.results.length > 0 ? ` (dates read as ${parsed.dateOrder === "DMY" ? "day/month" : "month/day"})` : ""}.{" "}
+                {parsed.results.length > 0 ? (
+                  <button type="button" onClick={c.swapDateOrder} data-testid="chat-import-swap" style={{ fontWeight: 700, textDecoration: "underline", background: "none", border: 0, padding: 0, color: "inherit", cursor: "pointer" }}>
+                    Swap day/month
+                  </button>
+                ) : null}
               </p>
 
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>

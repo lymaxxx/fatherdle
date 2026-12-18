@@ -11,9 +11,12 @@ import { computeSyncId, syncIdOf } from "../sync";
 import quizboisSeed from "../seed/quizbois-seed.json";
 import newGamesBackfill from "../seed/backfill-newgames.json";
 import nov16to22Backfill from "../seed/backfill-nov16-22.json";
-import { repairSwappedGeoguessrDates } from "./repairs";
+import { repairSwappedGeoguessrDates, repairSwappedImportDates } from "./repairs";
 
 const GEOGUESSR_DATE_REPAIR = "geoguessr-mdy-2026-12-15";
+const IMPORT_DATE_REPAIR = "import-mdy-2026-12-18";
+/** Nobody logged results before late October 2026. */
+const LEAGUE_START = "2026-10-15";
 
 /**
  * Storage layer.
@@ -395,6 +398,12 @@ async function load(room: string, forWrite = false): Promise<LeagueData> {
         const moved = repairSwappedGeoguessrDates(data, getTodayDate());
         if (moved) console.log(`[repair] ${room}: ${moved} GeoGuessr result(s) moved to the month/day date`);
         done.push(GEOGUESSR_DATE_REPAIR);
+        await writePersisted(room, data);
+      }
+      if (!done.includes(IMPORT_DATE_REPAIR)) {
+        const moved = repairSwappedImportDates(data, LEAGUE_START, getTodayDate());
+        if (moved) console.log(`[repair] ${room}: ${moved} imported result(s) moved to the month/day date`);
+        done.push(IMPORT_DATE_REPAIR);
         await writePersisted(room, data);
       }
       caches.set(room, { data, at: Date.now() });
@@ -1293,6 +1302,8 @@ export interface ChatImportSummary {
   joinDatesMoved: number;
   /** Results already there that only had the placeholder time and now have the message's time. */
   timesAdded: number;
+  /** Results stored on the wrong day (e.g. day and month swapped) moved to the day the chat says. */
+  moved: number;
 }
 
 const PLACEHOLDER_TIME = "T12:00:00.000Z";
@@ -1321,6 +1332,7 @@ export async function importChatResults(
     createdPlayers: [],
     joinDatesMoved: 0,
     timesAdded: 0,
+    moved: 0,
   };
 
   const earliest = new Map<string, string>();
@@ -1353,6 +1365,16 @@ export async function importChatResults(
     }
   }
 
+  // How often each share text occurs per player and game in this import: only unique ones are moved.
+  const textCount = new Map<string, number>();
+  for (const e of entries) {
+    const pid = idFor.get(e.player);
+    const first = pid && e.text.length < 6000 ? parseMultiGamePaste(e.text).parsed[0] : undefined;
+    if (!first) continue;
+    const k = `${pid}|${first.gameSlug}|${first.rawText.trim()}`;
+    textCount.set(k, (textCount.get(k) ?? 0) + 1);
+  }
+
   for (const e of entries) {
     const playerId = idFor.get(e.player);
     const parsed = /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.text.length < 6000 ? parseMultiGamePaste(e.text).parsed : [];
@@ -1368,6 +1390,29 @@ export async function importChatResults(
     const sub = makeSubmission(playerId, e.date, parsed[0]);
     const sentAt = validSentAt(e.sentAt, e.date);
     if (sentAt) sub.submittedAt = sentAt;
+
+    // The same share already stored on another day (an earlier import read the dates the wrong way
+    // round): move it to the day the chat says, or drop it if that day already has this game.
+    const text = sub.rawText.trim();
+    if (textCount.get(`${playerId}|${sub.gameSlug}|${text}`) === 1) {
+      const elsewhere = data.submissions.filter(
+        (x) => x.playerId === playerId && x.gameSlug === sub.gameSlug && x.leagueDate !== e.date && x.rawText.trim() === text
+      );
+      if (elsewhere.length === 1) {
+        const stray = elsewhere[0];
+        const taken = data.submissions.some((x) => x !== stray && x.playerId === playerId && x.gameSlug === sub.gameSlug && x.leagueDate === e.date);
+        if (taken) data.submissions = data.submissions.filter((x) => x !== stray);
+        else {
+          stray.leagueDate = e.date;
+          if (sentAt) stray.submittedAt = sentAt;
+          else if (/T12:00:00\.000Z$/.test(stray.submittedAt)) stray.submittedAt = `${e.date}T12:00:00.000Z`;
+          if (!data.submissions.some((x) => x.id === sub.id)) stray.id = sub.id;
+          delete stray.syncId;
+        }
+        summary.moved++;
+        if (!taken) continue;
+      }
+    }
     const i = data.submissions.findIndex(
       (x) => x.playerId === playerId && x.gameSlug === sub.gameSlug && x.leagueDate === e.date
     );
