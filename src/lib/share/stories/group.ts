@@ -3,6 +3,7 @@ import type { G01, G02, G03, G04, G05, G06, G07, G08, G09, WPlayer } from "@/lib
 import { isoWeekParts } from "@/lib/analytics/r2/weekid";
 import { THEME } from "../theme";
 import {
+  tieLines,
   COLW, CREAM, INK, MX, NAVY, SW,
   anton, aw, arch, body, checker, crossOut, disc, dm, ellipsize, fitAnton, fmtN, gameTile, heroGame, heroName, hexagon, MEDAL_ICON, paragraph,
   pillText, plural, playerDot, ringBands, stackLines, star, stripes, tint, TROPHY_ICON, wavyLines,
@@ -52,8 +53,7 @@ export const g02: StoryDef<G02> = {
       for (let c = 0; c < 6; c++) ops.push(...gameTile(slugs[(r * 6 + c) % slugs.length].slug, -40 + c * 200 + (r % 2) * 100, 940 + r * 200 + (c % 2) * 14, 170, { rot: -8, dim: true }));
     ops.push(anton({ x: MX, y: 275, text: "GAME OF THE YEAR", size: 70, color: t.ink }));
     ops.push(...gameTile(d.top.slug, 52, 390, 245, { rot: -8, stroke: INK, strokeWidth: 8 }));
-    const label = d.tiedWith.length ? and([d.top.name, ...d.tiedWith.map((g) => g.name)]) : d.top.name;
-    const hero = heroGame(env, label, COLW, 288);
+    const hero = d.tiedWith.length ? tieLines(env, [d.top.name, ...d.tiedWith.map((g) => g.name)], COLW, 288) : heroGame(env, d.top.name, COLW, 288);
     const st = stackLines(hero.lines, { x: MX + 6, y: 665, size: hero.size, color: t.ink, gap: hero.size * 0.06 });
     ops.push(...st.ops);
     const line = d.tiedWith.length ? `A dead heat at the top: ${fmtN(d.count)} results each.` : `Most played game. ${fmtN(d.count)} results and counting.`;

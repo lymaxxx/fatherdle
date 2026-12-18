@@ -497,4 +497,14 @@ export function crossOut(cx: number, cy: number, size: number, color: string, th
   return [40, -40].map((rot) => ({ t: "rect" as const, x: cx - size / 2, y: cy - thick / 2, w: size, h: thick, r: thick / 2, fill: color, rot, pivot: [cx, cy] as [number, number] }));
 }
 
-export const plural = (n: number, one: string, many = `${one}s`): string => (n === 1 ? one : many);
+export const plural = (n: number, one: string, many = `${one}${one === one.toUpperCase() ? "S" : "s"}`): string => (n === 1 ? one : many);
+
+/** Joint game names as hero lines ("A &", "B &", "C"), at most 3 lines, the rest folded into "+N MORE". */
+export function tieLines(env: StoryEnv, names: string[], box: number, max: number): HeroText {
+  const up = names.map((n) => n.toUpperCase());
+  const shown = up.length > 3 ? [...up.slice(0, 2), `+${up.length - 2} MORE`] : up;
+  const lines = shown.map((n, i) => (i < shown.length - 1 ? `${n} &` : n));
+  const cap = lines.length >= 3 ? Math.min(max, 230) : lines.length === 2 ? Math.min(max, 270) : max;
+  const longest = lines.reduce((a, b) => (aw(env, a, 100) >= aw(env, b, 100) ? a : b));
+  return { lines, size: fitAnton(env, longest, box, cap, 14) };
+}

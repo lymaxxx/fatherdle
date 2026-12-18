@@ -4,7 +4,7 @@ import { resolveDatePeriod, listDatesInRange } from "../analytics/dates";
 import { buildWrapped } from "../analytics/wrapped";
 import type { R2Context } from "../analytics/r2/types";
 import { approxMeasurers } from "../share/cards";
-import { aw, ellipsize, fitAnton, headerNameWidth, heroGame, heroName, NAME_BOX, COLW, type StoryEnv } from "../share/stories/kit";
+import { aw, tieLines, plural, ellipsize, fitAnton, headerNameWidth, heroGame, heroName, NAME_BOX, COLW, type StoryEnv } from "../share/stories/kit";
 import { assignThemes, groupDeck, personalDeck, STORY_H, STORY_W, type StoryId } from "../share/stories";
 
 const env = (name: string, extra: Partial<StoryEnv> = {}): StoryEnv => ({ m: approxMeasurers, name, you: true, mode: "view", index: 0, count: 10, ...extra });
@@ -54,6 +54,15 @@ describe("wrapped story fit rules", () => {
   it("fits a four-digit number in its box", () => {
     const e = env("x");
     for (const n of ["1,234", "9,999", "12,345"]) expect(aw(e, n, fitAnton(e, n, 520, 216))).toBeLessThanOrEqual(520);
+  });
+
+  it("folds long ties into at most three hero lines and keeps plurals in caps", () => {
+    const e = env("x");
+    const t = tieLines(e, ["Connections", "Flagle", "Krillion", "Maptap", "Wordle"], COLW, 306);
+    expect(t.lines).toEqual(["CONNECTIONS &", "FLAGLE &", "+3 MORE"]);
+    for (const l of t.lines) expect(aw(e, l, t.size)).toBeLessThanOrEqual(COLW);
+    expect(plural(5, "DAY")).toBe("DAYS");
+    expect(plural(1, "DAY")).toBe("DAY");
   });
 
   it("gives WORDISHINGRILLIONTAPDLE three hyphenated lines that fit", () => {

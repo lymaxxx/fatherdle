@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Share2, X } from "lucide-react";
 import { useLeague } from "@/r2/hooks/useLeague";
@@ -195,7 +196,7 @@ export function WrappedStories({ kind: initialKind, player, onClose }: Props) {
   const isLast = count > 0 && safeIndex === count - 1;
   const pill: React.CSSProperties = { height: 56, borderRadius: 28, border: `3px solid ${t.ink}`, background: t.ink, color: t.bg, fontWeight: 800, fontSize: 16, letterSpacing: "0.04em", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "0 22px", cursor: "pointer" };
 
-  return (
+  return createPortal(
     <div
       ref={rootRef}
       role="dialog"
@@ -203,7 +204,7 @@ export function WrappedStories({ kind: initialKind, player, onClose }: Props) {
       aria-label="Puzzleague Wrapped '26"
       tabIndex={-1}
       data-testid="wrapped-stories"
-      style={{ position: "fixed", inset: 0, zIndex: 1000, background: "#000", display: "flex", alignItems: "center", justifyContent: "center", touchAction: "none", userSelect: "none" }}
+      style={{ position: "fixed", inset: 0, zIndex: 2000, background: story?.bg ?? "#000", display: "flex", alignItems: "center", justifyContent: "center", touchAction: "none", userSelect: "none" }}
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
       onPointerCancel={() => {
@@ -211,17 +212,17 @@ export function WrappedStories({ kind: initialKind, player, onClose }: Props) {
         down.current = null;
       }}
     >
+      <span className="max-md:hidden" data-nogesture>
       <button
         type="button"
-        data-nogesture
         aria-label="Close"
         data-testid="wrapped-close"
         onClick={onClose}
-        className="max-md:hidden"
         style={{ position: "fixed", top: 16, right: 16, width: 44, height: 44, borderRadius: 22, border: "2px solid #F6F3EA", background: "rgba(0,0,0,.5)", color: "#F6F3EA", display: "grid", placeItems: "center", cursor: "pointer" }}
       >
         <X size={22} />
       </button>
+      </span>
       <div style={{ position: "relative", height: "min(100dvh, calc(100vw * 16 / 9))", aspectRatio: "9 / 16", background: story?.bg ?? "#0F0F0E", overflow: "hidden" }}>
         <canvas ref={canvasRef} width={STORY_W} height={STORY_H} data-testid="wrapped-canvas" data-story={story?.id ?? ""} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: story && measurers ? "block" : "none" }} />
         {(!model || !measurers) && !error && <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "#F6F3EA", fontWeight: 700 }}>Wrapping up your year&hellip;</div>}
@@ -255,6 +256,7 @@ export function WrappedStories({ kind: initialKind, player, onClose }: Props) {
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

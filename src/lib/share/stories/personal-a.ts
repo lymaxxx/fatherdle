@@ -2,6 +2,7 @@ import type { Op } from "../render";
 import type { P01, P02, P03, P04, P05, P06, P07, P08, P09, WGame } from "@/lib/analytics/wrapped";
 import { THEME } from "../theme";
 import {
+  tieLines,
   COLW, CREAM, INK, MX, SH, SW, NAVY,
   anton, aw, body, checker, confetti, disc, dm, fitAnton, fmtN, gameTile, halftone, heroGame, heroName, hexagon, monthGrid, monthName, paragraph,
   pillText, plural, ringBands, stackLines, star, stripes, sw, tint, wavy,
@@ -89,9 +90,8 @@ export const p04b: StoryDef<P04> = {
   build(d, env, t) {
     const ops: Op[] = [disc(895, 485, 355, INK)];
     ops.push(...gameTile(d.game.slug, 660, 320, 370, { rot: 8 }));
-    const label = d.tiedWith.length ? `${d.game.name} & ${names(d.tiedWith).replace(/ and /g, " & ")}` : d.game.name;
-    const hero = heroGame(env, label, COLW, 306);
-    const y0 = 862 - (hero.lines.length - 1) * 41;
+    const hero = d.tiedWith.length ? tieLines(env, [d.game.name, ...d.tiedWith.map((g) => g.name)], COLW, 306) : heroGame(env, d.game.name, COLW, 306);
+    const y0 = d.tiedWith.length ? 862 : 862 - (hero.lines.length - 1) * 41;
     const st = stackLines(hero.lines, { x: MX + 6, y: y0, size: hero.size, color: t.ink, gap: hero.size * 0.06 });
     ops.push(...st.ops);
     const text = d.tiedWith.length ? `Joint most played, ${d.count} times each. Commitment issues.` : `Played ${d.count} times. Basically a lifestyle.`;
