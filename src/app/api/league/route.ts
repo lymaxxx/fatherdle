@@ -62,7 +62,7 @@ export async function GET(req: NextRequest) {
     );
 
     // v2 views (feed, stats, game): the page reads only its own r2 slice plus the shell basics. Skips the (large) v1 payload.
-    const leanR2 = (view: "feed" | "stats" | "game" | "player", ctxExtra: Partial<Parameters<typeof buildR2>[0]> = {}) => {
+    const leanR2 = (view: "feed" | "stats" | "game" | "player" | "wrapped", ctxExtra: Partial<Parameters<typeof buildR2>[0]> = {}) => {
       const me = players.find((p) => p.id === searchParams.get("me"))?.id;
       const r2 = buildR2({
         todayDate,
@@ -111,6 +111,11 @@ export async function GET(req: NextRequest) {
         period: resolveDatePeriod("month", todayDate),
         playerId: searchParams.get("player") || activePlayerId,
       });
+    }
+
+    // Wrapped '26 stories: `me` is the viewer, `player` the deck owner (defaults to the viewer).
+    if (searchParams.get("v") === "2" && searchParams.get("view") === "wrapped") {
+      return leanR2("wrapped", { playerId: searchParams.get("player") || searchParams.get("me") || activePlayerId || undefined });
     }
 
     const earliestDate =

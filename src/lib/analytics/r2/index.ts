@@ -5,6 +5,7 @@ import { buildFeed } from "./feed";
 import { buildStats } from "./stats";
 import { buildGame } from "./game";
 import { buildPlayer } from "./player";
+import { buildWrapped } from "../wrapped";
 
 export type { R2Context, R2Payload } from "./types";
 
@@ -31,5 +32,10 @@ export function buildR2(ctx: R2Context): R2Payload {
   if (ctx.view === "game" && ctx.gameSlug !== undefined) out.game = buildGame(ctx);
   // Player block (`view=player`): lean payload like the game view.
   if (ctx.view === "player") out.player = buildPlayer(ctx);
+  // Wrapped '26 (`view=wrapped`): lean payload like the game view.
+  if (ctx.view === "wrapped") {
+    const wrapped = buildWrapped(ctx);
+    if (wrapped) out.wrapped = wrapped;
+  }
   return out;
 }

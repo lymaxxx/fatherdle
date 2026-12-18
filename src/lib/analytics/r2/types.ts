@@ -1,3 +1,4 @@
+import type { WrappedModel } from "../wrapped";
 import type { DailyGameStanding, DatePeriod, GameSlug, Player, PlayerStandingRow, Submission } from "@/lib/types";
 import type { LeaguesPayload } from "../feed";
 import type { ResultModule } from "../cards";
@@ -317,4 +318,5 @@ export interface R2Payload {
   stats?: R2Stats;
   game?: R2Game;
   player?: R2Player;
+  wrapped?: WrappedModel;
 }
