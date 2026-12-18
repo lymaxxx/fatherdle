@@ -49,8 +49,9 @@ export const g02: StoryDef<G02> = {
   build(d, env, t) {
     const ops: Op[] = [];
     const slugs = d.games.length ? d.games : [d.top];
-    for (let r = 0; r < 4; r++)
-      for (let c = 0; c < 6; c++) ops.push(...gameTile(slugs[(r * 6 + c) % slugs.length].slug, -40 + c * 200 + (r % 2) * 100, 940 + r * 200 + (c % 2) * 14, 170, { rot: -8, dim: true }));
+    const tie = d.tiedWith.length > 0;
+    for (let r = 0; r < (tie ? 2 : 4); r++)
+      for (let c = 0; c < 6; c++) ops.push(...gameTile(slugs[(r * 6 + c) % slugs.length].slug, -40 + c * 200 + (r % 2) * 100, (tie ? 1580 : 940) + r * 200 + (c % 2) * 14, 170, { rot: -8, dim: true }));
     ops.push(anton({ x: MX, y: 275, text: "GAME OF THE YEAR", size: 70, color: t.ink }));
     ops.push(...gameTile(d.top.slug, 52, 390, 245, { rot: -8, stroke: INK, strokeWidth: 8 }));
     const hero = d.tiedWith.length ? tieLines(env, [d.top.name, ...d.tiedWith.map((g) => g.name)], COLW, 288) : heroGame(env, d.top.name, COLW, 288);
@@ -58,7 +59,7 @@ export const g02: StoryDef<G02> = {
     ops.push(...st.ops);
     const line = d.tiedWith.length ? `A dead heat at the top: ${fmtN(d.count)} results each.` : `Most played game. ${fmtN(d.count)} results and counting.`;
     ops.push(...paragraph(env, line, { y: st.bottom + 50, size: 56, color: t.ink, box: 880, maxLines: 2, lh: 66 }).ops);
-    if (d.untouched) {
+    if (d.untouched && !tie) {
       ops.push({ t: "rect", x: 185, y: 1295, w: 720, h: 255, r: 70, fill: INK, rot: -6, pivot: [545, 1422] });
       const tile = gameTile(d.untouched.slug, 235, 1355, 135, { rot: -6, dim: true });
       ops.push(...tile);
@@ -198,7 +199,8 @@ export const g07: StoryDef<G07> = {
     const size = Math.min(A.size, B.size);
     const la = heroName(env, d.a.name, COLW, size, 60).lines;
     const lb = heroName(env, d.b.name, COLW, size, 60).lines;
-    const sa = stackLines(la, { x: MX + 6, y: 400, size, color: d.a.color, gap: size * 0.06 });
+    const near = (a: string, b: string) => { const h = (x: string) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16)); const [p, q] = [h(a), h(b)]; return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 110; };
+    const sa = stackLines(la, { x: MX + 6, y: 400, size, color: near(d.a.color, t.bg) ? INK : d.a.color, gap: size * 0.06 });
     ops.push(...sa.ops);
     const yb = sa.bottom + 164;
     ops.push(...stackLines(lb, { x: MX + 6, y: yb, size, color: INK, gap: size * 0.06 }).ops);

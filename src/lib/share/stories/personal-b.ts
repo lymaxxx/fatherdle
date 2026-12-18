@@ -162,7 +162,7 @@ export const p13: StoryDef<P13> = {
         for (let r = 0; r < 6; r++)
           for (let c = 0; c < 5; c++) ops.push({ t: "rect", x: x + 18 + c * 51, y: 726 + r * 51, w: 42, h: 42, r: 8, fill: WORDLE_FILL[rows[r]?.[c]] ?? "#3A3A3C" });
         ops.push(...crossOut(x + bw / 2, 870, 250, THEME.hot, 18));
-        const label = e.puzzleId ? `WORDLE #${Number(e.puzzleId).toLocaleString("en-US")}` : "WORDLE";
+        const label = /\d/.test(e.puzzleId ?? "") ? `WORDLE #${Number((e.puzzleId ?? "").replace(/\D/g, "")).toLocaleString("en-US")}` : "WORDLE";
         ops.push(anton({ x: x - 20, w: bw + 40, align: "center", y: 1073 - 0, text: label, size: 40, color: t.ink }));
         ops.push(body({ x: x - 20, w: bw + 40, align: "center", y: 1130, text: dm(e.date), size: 44, color: THEME.sand }));
       });
