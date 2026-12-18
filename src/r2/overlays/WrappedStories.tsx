@@ -30,6 +30,23 @@ function paint(canvas: HTMLCanvasElement, story: DeckStory, env: StoryEnv) {
   drawOps(ctx, story.ops(env));
 }
 
+/** On screens taller than 9:16 the canvas grows; the first and last rows of the story stretch into the extra space so shapes bleed. */
+function paintView(canvas: HTMLCanvasElement, story: DeckStory, env: StoryEnv) {
+  const off = document.createElement("canvas");
+  off.width = STORY_W;
+  off.height = STORY_H;
+  paint(off, story, env);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const dy = Math.max(0, Math.round((canvas.height - STORY_H) / 2));
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (dy > 0) {
+    ctx.drawImage(off, 0, 0, STORY_W, 1, 0, 0, STORY_W, dy + 1);
+    ctx.drawImage(off, 0, STORY_H - 1, STORY_W, 1, 0, dy + STORY_H - 1, STORY_W, canvas.height - dy - STORY_H + 1);
+  }
+  ctx.drawImage(off, 0, dy);
+}
+
 async function toFile(story: DeckStory, env: StoryEnv, name: string): Promise<File | null> {
   const canvas = document.createElement("canvas");
   canvas.width = STORY_W;
@@ -62,6 +79,19 @@ export function WrappedStories({ kind: initialKind, player, onClose }: Props) {
   const [kind, setKind] = useState<DeckKind>(initialKind);
   const [index, setIndex] = useState(0);
   const [fonts, setFonts] = useState(false);
+  const [vp, setVp] = useState({ w: 390, h: 844 });
+  useEffect(() => {
+    const on = () => setVp({ w: window.innerWidth, h: window.innerHeight });
+    on();
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  const tall = vp.h / vp.w >= 16 / 9;
+  const frameW = tall ? vp.w : (vp.h * 9) / 16;
+  const frameH = vp.h;
+  const regionH = (frameW * 16) / 9;
+  const oy = (frameH - regionH) / 2;
+  const canvasH = Math.max(STORY_H, Math.min(Math.round((STORY_W * frameH) / frameW), 3200));
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -94,8 +124,8 @@ export function WrappedStories({ kind: initialKind, player, onClose }: Props) {
   // Draw the current story.
   useEffect(() => {
     const env = envFor(safeIndex, "view");
-    if (story && env && canvasRef.current) paint(canvasRef.current, story, env);
-  }, [story, envFor, safeIndex]);
+    if (story && env && canvasRef.current) paintView(canvasRef.current, story, env);
+  }, [story, envFor, safeIndex, canvasH]);
 
   const go = useCallback(
     (to: number) => setIndex(Math.max(0, Math.min(count - 1, to))),
@@ -151,7 +181,7 @@ export function WrappedStories({ kind: initialKind, player, onClose }: Props) {
     if (Math.abs(dx) > 14 || Math.abs(dy) > 14 || Date.now() - d.t > 450) return;
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const fx = (e.clientX - rect.left) / rect.width;
-    const fy = (e.clientY - rect.top) / rect.height;
+    const fy = (e.clientY - rect.top - oy) / regionH;
     const h = story?.hit;
     if (h && fx * STORY_W >= h.x && fx * STORY_W <= h.x + h.w && fy * STORY_H >= h.y && fy * STORY_H <= h.y + h.h) {
       setKind("group");
@@ -223,14 +253,14 @@ export function WrappedStories({ kind: initialKind, player, onClose }: Props) {
         <X size={22} />
       </button>
       </span>
-      <div style={{ position: "relative", height: "min(100dvh, calc(100vw * 16 / 9))", aspectRatio: "9 / 16", background: story?.bg ?? "#0F0F0E", overflow: "hidden" }}>
-        <canvas ref={canvasRef} width={STORY_W} height={STORY_H} data-testid="wrapped-canvas" data-story={story?.id ?? ""} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: story && measurers ? "block" : "none" }} />
+      <div style={{ position: "relative", width: frameW, height: frameH, background: story?.bg ?? "#0F0F0E", overflow: "hidden" }}>
+        <canvas ref={canvasRef} width={STORY_W} height={canvasH} data-testid="wrapped-canvas" data-story={story?.id ?? ""} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: story && measurers ? "block" : "none" }} />
         {(!model || !measurers) && !error && <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "#F6F3EA", fontWeight: 700 }}>Wrapping up your year&hellip;</div>}
         {error && !model && <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "#F6F3EA", fontWeight: 700, padding: 24, textAlign: "center" }}>Couldn&apos;t load Wrapped. Try again in a moment.</div>}
         {model && count === 0 && <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "#F6F3EA", fontWeight: 700, padding: 24, textAlign: "center" }}>Nothing to show yet. Keep pasting results.</div>}
 
         {count > 0 && (
-          <div data-nogesture style={{ position: "absolute", left: "5.5%", right: "5.5%", top: "1.6%", display: "flex", gap: "0.8%", height: 5 }} aria-hidden>
+          <div data-nogesture style={{ position: "absolute", left: "5.5%", right: "5.5%", top: oy + regionH * 0.016, display: "flex", gap: "0.8%", height: 5 }} aria-hidden>
             {deck.map((s, i) => (
               <div key={`${s.id}-${i}`} style={{ flex: 1, borderRadius: 3, background: `${t.ink}40`, overflow: "hidden" }}>
                 <div ref={i === safeIndex ? barRef : undefined} style={{ height: "100%", width: i < safeIndex ? "100%" : 0, background: t.ink }} />
@@ -241,7 +271,7 @@ export function WrappedStories({ kind: initialKind, player, onClose }: Props) {
 
 
         {story && measurers && (
-          <div data-nogesture style={{ position: "absolute", left: "5.5%", right: "5.5%", bottom: "5.2%", display: "flex", gap: 12, justifyContent: "center", alignItems: "center" }}>
+          <div data-nogesture style={{ position: "absolute", left: "5.5%", right: "5.5%", bottom: oy + regionH * 0.052, display: "flex", gap: 12, justifyContent: "center", alignItems: "center" }}>
             <button type="button" data-testid="wrapped-share" style={{ ...pill, flex: 1 }} onClick={() => share(false)} disabled={busy}>
               <Share2 size={18} aria-hidden /> SHARE
             </button>

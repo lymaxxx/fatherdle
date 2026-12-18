@@ -292,7 +292,7 @@ export const p17: StoryDef<P17> = {
     cell(MX, 1085, "BEST STREAK", d.bestStreak ? `${d.bestStreak} ${plural(d.bestStreak, "DAY")}` : "-", 440);
     cell(558, 1085, "WEEKS WON", String(d.weeksWon), 460);
     line(1265);
-    const pb = d.bestPB ? `${d.bestPB.game.name} ${d.bestPB.value}`.toUpperCase() : "-";
+    const pb = d.bestPB ? `${d.bestPB.game.name} · ${d.bestPB.value}`.toUpperCase() : "-";
     cell(MX, 1305, "BEST PB", pb, COLW, 120, 50);
     ops.push(body({ x: MX, y: 1560, text: "The family group chat is shaking.", size: 52, color: t.ink }));
     return ops;

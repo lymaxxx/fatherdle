@@ -3,6 +3,7 @@ import type { DailyGameStanding, GameSlug, Player, Submission } from "@/lib/type
 import { addDays, listDatesInRange, mondayOf, resolveDatePeriod } from "./dates";
 import { calculateAllDailyStandings, calculateLeagueStandings, compareGameSubmissions } from "./engine";
 import { fixedMax } from "./r2/stats";
+import { scoreFor } from "./r2/feed";
 import { connectionsSolved, safeMeta, valueOf } from "./r2/game";
 import type { R2Context } from "./r2/types";
 
@@ -189,6 +190,11 @@ export function aceWeight(s: Submission): number {
 }
 
 const cleanResult = (s: string) => s.replace(/\*$/, "").trim();
+/** A result as the game itself shows it, with its unit ("0 mistakes", "2/6", "987", "L4 · 83%"), never the raw primaryValue. */
+export const resultText = (s: Submission): string => {
+  const { score, unit } = scoreFor(s);
+  return cleanResult(unit ? `${score} ${unit}` : score);
+};
 
 // ------------------------------------------------------------------------------------------------ shared model
 
@@ -367,20 +373,25 @@ export function buildPersonalWrapped(ctx: R2Context, playerId: string, shared?: 
     p07 = {
       total: aces.length,
       byType: [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([slug, count]) => ({ game: gref(slug), count, label: ACE_LABEL[slug] ?? slug })),
-      best: { game: gref(best.gameSlug), label: ACE_LABEL[best.gameSlug] ?? best.gameSlug, date: best.leagueDate, display: cleanResult(best.displayResult), rawText: best.rawText },
+      best: { game: gref(best.gameSlug), label: ACE_LABEL[best.gameSlug] ?? best.gameSlug, date: best.leagueDate, display: resultText(best), rawText: best.rawText },
     };
   }
 
   // ---- personal bests: best result per game, games with at least two results
-  const pbs: { game: WGame; value: string; date: string; n: number }[] = [];
+  const pbs: { game: WGame; value: string; date: string; n: number; rank: number }[] = [];
   for (const [slug, list] of perGame) {
     const ok = list.filter((s) => !s.failed);
     if (list.length < 2 || !ok.length) continue;
     const sorted = [...ok].sort((a, b) => compareGameSubmissions(a, b) || a.leagueDate.localeCompare(b.leagueDate));
-    pbs.push({ game: gref(slug), value: cleanResult(sorted[0].displayResult), date: sorted[0].leagueDate, n: list.length });
+    const best = sorted[0];
+    // How impressive: the share of the room's results in this game that the PB beats (ties count half).
+    const field = m.subs.filter((x) => x.gameSlug === slug);
+    const beaten = field.reduce((a, x) => a + (compareGameSubmissions(best, x) < 0 ? 1 : compareGameSubmissions(best, x) === 0 ? 0.5 : 0), 0);
+    pbs.push({ game: gref(slug), value: resultText(best), date: best.leagueDate, n: list.length, rank: field.length ? beaten / field.length : 0 });
   }
-  pbs.sort((a, b) => b.n - a.n || a.game.name.localeCompare(b.game.name));
-  const p08: P08 | null = pbs.length >= 3 ? { items: pbs.slice(0, 5).map((x) => ({ game: x.game, value: x.value, date: x.date })), total: pbs.length } : null;
+  const byPlays = [...pbs].sort((a, b) => b.n - a.n || a.game.name.localeCompare(b.game.name));
+  const p08: P08 | null = pbs.length >= 3 ? { items: byPlays.slice(0, 5).map((x) => ({ game: x.game, value: x.value, date: x.date })), total: pbs.length } : null;
+  const impressive = [...pbs].sort((a, b) => b.rank - a.rank || b.n - a.n || a.game.name.localeCompare(b.game.name))[0];
 
   // ---- best day: most counted points in one day
   let p09: P09 | null = null;
@@ -557,7 +568,7 @@ export function buildPersonalWrapped(ctx: R2Context, playerId: string, shared?: 
     results: mine.length,
     bestStreak: run?.days ?? 0,
     weeksWon,
-    bestPB: pbs.length ? { game: pbs[0].game, value: pbs[0].value } : null,
+    bestPB: impressive ? { game: impressive.game, value: impressive.value } : null,
   };
   const p18: P18 = { wordleNo: wordleNumberOn(addDays(WRAPPED_END, 1)) };
 
@@ -678,8 +689,8 @@ export function buildGroupWrapped(ctx: R2Context, shared?: Model): GroupWrapped 
         diff: best.diff,
         unit: best.diff === 1 && g.unit.endsWith("s") ? g.unit.slice(0, -1) : g.unit,
         date: best.dg.leagueDate,
-        winValue: cleanResult(a.displayResult),
-        runValue: cleanResult(b.displayResult),
+        winValue: resultText(m.subs.find((x) => x.playerId === a.playerId && x.gameSlug === best.dg.gameSlug && x.leagueDate === best.dg.leagueDate) ?? ({ ...({} as Submission), displayResult: a.displayResult, gameSlug: best.dg.gameSlug } as Submission)),
+        runValue: resultText(m.subs.find((x) => x.playerId === b.playerId && x.gameSlug === best.dg.gameSlug && x.leagueDate === best.dg.leagueDate) ?? ({ ...({} as Submission), displayResult: b.displayResult, gameSlug: best.dg.gameSlug } as Submission)),
       };
     }
   }
