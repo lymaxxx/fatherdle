@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useRooms } from "@/components/rooms-context";
 import { RoomSwitcher } from "@/r2/overlays/RoomSwitcher";
 import { PasteModal } from "@/r2/overlays/PasteModal";
+import { WrappedAnnounce } from "@/r2/overlays/WrappedAnnounce";
 import { R2PickPlayer } from "@/r2/overlays/RoomGate";
 import { copyText, inviteLink, setMembershipPlayer } from "@/lib/client/rooms";
 import { Header } from "./Header";
@@ -113,6 +114,7 @@ export function R2Frame({ children }: { children: React.ReactNode }) {
           void shell.reload();
         }}
       />
+      <WrappedAnnounce ready={vis === "open" && !force && Boolean(shell.me) && !needPick && !pasteOpen && !switcherOpen} onWrapped={onWrapped} />
       {needPick ? (
         <div style={{ position: "fixed", inset: 0, zIndex: 70, overflowY: "auto", background: "var(--r2-bg)" }}>
           <R2PickPlayer

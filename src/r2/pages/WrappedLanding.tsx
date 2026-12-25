@@ -27,7 +27,9 @@ export function WrappedLanding() {
   // ?player=<id> plays someone else's Wrapped.
   const [player, setPlayer] = useState<string | undefined>(undefined);
   useEffect(() => setPlayer(new URLSearchParams(window.location.search).get("player") || undefined), []);
-  const first = shell.me?.name ?? "you";
+  // Someone else in this room; your own id or an unknown one is just your deck.
+  const other = shell.players.find((p) => p.id === player && p.id !== shell.me?.id);
+  const first = other?.name ?? shell.me?.name ?? "you";
   const mesh = useRef<HTMLDivElement>(null);
   // Pause the glow rotation while the tab is hidden.
   useEffect(() => {
@@ -37,7 +39,7 @@ export function WrappedLanding() {
     return () => document.removeEventListener("visibilitychange", sync);
   }, []);
   const cards: DeckCard[] = [
-    { id: "you", color: "var(--r2-hot)", eyebrow: `FOR ${first.toUpperCase()}`, title: "Your Wrapped", body: "Your games, your streaks, your nemesis. 18 stories.", stories: 18, cta: "Play your year", rotate: -8 },
+    { id: "you", color: "var(--r2-hot)", eyebrow: `FOR ${first.toUpperCase()}`, title: other ? `${other.name}'s Wrapped` : "Your Wrapped", body: `${other ? "Their games, their streaks, their nemesis" : "Your games, your streaks, your nemesis"}. 18 stories.`, stories: 18, cta: other ? "Play their year" : "Play your year", rotate: -8 },
     { id: "group", color: "var(--r2-violet)", eyebrow: `FOR ${(shell.roomName || "the room").toUpperCase()}`, title: "The group's Wrapped", body: "Who won the year, the hardest day, and an award for everyone. 9 stories.", stories: 9, cta: "Play the group's year", rotate: 8 },
   ];
   return (
@@ -84,7 +86,7 @@ export function WrappedLanding() {
           </section>
         ))}
       </div>
-      {open && <WrappedStories kind={open.id} player={player} onClose={() => setOpen(null)} />}
+      {open && <WrappedStories kind={open.id} player={other?.id} onClose={() => setOpen(null)} />}
     </div>
   );
 }

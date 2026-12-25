@@ -190,7 +190,7 @@ export const p14: StoryDef<P14> = {
     ops.push(...paragraph(env, joke, { y: 565, size: 56, color: t.ink, box: 800, lh: 56 }).ops);
     const max = Math.max(1, ...d.hist);
     for (let h = 0; h < 24; h++) {
-      const y = 740 + h * 37.6;
+      const y = 716 + h * 36;
       const isPeak = h === d.peak;
       if (d.hist[h] > 0) {
         const w = Math.max(34, Math.round((625 * d.hist[h]) / max));
@@ -199,10 +199,10 @@ export const p14: StoryDef<P14> = {
       if ([0, 6, 12, 18].includes(h) || isPeak) ops.push(anton({ x: MX, y: y - 2, text: String(h).padStart(2, "0"), size: 30, color: isPeak ? INK : CREAM }));
     }
     const kind = d.peak < 12 ? "MORNINGS" : d.peak < 17 ? "AFTERNOONS" : d.peak < 22 ? "EVENINGS" : "LATE NIGHTS";
-    const py = 740 + d.peak * 37.6;
+    const py = 716 + d.peak * 36;
     const pw = Math.max(34, 625);
     ops.push(anton({ x: 145 + pw + 20, y: py - 4, text: `${d.hist[d.peak]} ${d.hist[d.peak] === 1 ? kind.replace(/S$/, "") : kind}`, size: 40, color: INK }));
-    ops.push(body({ x: MX, y: 1660, text: "Each bar: results posted in that hour.", size: 48, color: t.ink }));
+    ops.push(body({ x: MX, y: 1584, text: "Each bar: results posted in that hour.", size: 48, color: t.ink }));
     return ops;
   },
 };
