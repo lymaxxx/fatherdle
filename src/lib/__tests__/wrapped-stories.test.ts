@@ -4,6 +4,7 @@ import { resolveDatePeriod, listDatesInRange } from "../analytics/dates";
 import { buildWrapped } from "../analytics/wrapped";
 import type { R2Context } from "../analytics/r2/types";
 import { approxMeasurers } from "../share/cards";
+import type { Op } from "../share/render";
 import { aw, tieLines, plural, ellipsize, fitAnton, headerNameWidth, heroGame, heroName, NAME_BOX, COLW, type StoryEnv } from "../share/stories/kit";
 import { assignThemes, groupDeck, personalDeck, STORY_H, STORY_W, type StoryId } from "../share/stories";
 
@@ -137,4 +138,51 @@ describe("wrapped decks", () => {
       for (const op of ops) if (op.t === "text" && !op.rot && !op.align && op.font === "anton") expect(op.x + approxMeasurers.anton(op.text, op.size), `${s.id} "${op.text}"`).toBeLessThanOrEqual(STORY_W + 1);
     }
   });
+});
+
+describe("wrapped story overlaps", () => {
+  type Box = { text: string; x0: number; x1: number; y0: number; y1: number };
+  const boxes = (ops: Op[]): Box[] =>
+    ops.flatMap((op) => {
+      if (op.t !== "text" || op.rot || !op.text) return [];
+      const w = op.font === "anton" ? approxMeasurers.anton(op.text, op.size) : approxMeasurers.spline(op.text, op.size) * 0.95;
+      const x0 = op.align === "right" ? op.x + (op.w ?? 0) - w : op.align === "center" ? op.x + ((op.w ?? 0) - w) / 2 : op.x;
+      const mid = op.top + op.lh / 2;
+      // Ink: cap top to baseline for Anton; ascender to baseline for Spline (descenders may tuck in).
+      const [up, down] = op.font === "anton" ? [0.578, 0.281] : [0.431, 0.303];
+      return [{ text: op.text, x0, x1: x0 + w, y0: mid - up * op.size, y1: mid + down * op.size }];
+    });
+
+  const NAMES8 = ["Duncan", "Lochy", "Adam", "Ahmed", "Max", "Peter", "Bartholomew", "Jo"];
+  const people = (n: number): Player[] => NAMES8.slice(0, n).map((name, i) => ({ ...players[i % 4], id: `p${i + 1}`, slug: name.toLowerCase(), name, avatarInitials: name[0] }));
+  /** `tied` players take turns winning whole weeks. */
+  const season = (n: number, tied: number): Submission[] => {
+    const out: Submission[] = [];
+    listDatesInRange("2026-11-02", "2026-12-18").forEach((d, day) => {
+      const lead = Math.floor(day / 7) % tied;
+      for (let i = 0; i < n; i++) {
+        const place = (i - lead + n) % n;
+        out.push(sub(`p${i + 1}`, "maptap", d, 900 - place * 30));
+        if (day % 2 === 0) out.push(sub(`p${i + 1}`, "wordle", d, 3 + (place % 3)));
+        if (day % 3 === 0) out.push(sub(`p${i + 1}`, "connections", d, place % 4));
+      }
+    });
+    return out;
+  };
+
+  for (const [n, tied] of [[4, 1], [6, 2], [6, 3], [8, 2]] as const)
+    it(`keeps every line of text clear of the others and of the Share bar (${n} players, ${tied} in turn)`, () => {
+      const ps = people(n);
+      const m = buildWrapped(ctx(season(n, tied), "p1", ps))!;
+      const bad: string[] = [];
+      for (const [who, deck] of [["Duncan", personalDeck(m)], ["Quizbois", groupDeck(m)]] as const)
+        for (const s of deck) {
+          const bs = boxes(s.ops(env(who)));
+          bs.forEach((a, i) => {
+            if (a.y1 > 1662) bad.push(`${s.id} "${a.text}" under Share (${Math.round(a.y1)})`);
+            for (const b of bs.slice(i + 1)) if (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 4 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 4) bad.push(`${s.id} "${a.text}" x "${b.text}"`);
+          });
+        }
+      expect(bad).toEqual([]);
+    });
 });

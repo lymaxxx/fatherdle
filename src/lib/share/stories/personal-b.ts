@@ -196,7 +196,7 @@ export const p14: StoryDef<P14> = {
         const w = Math.max(34, Math.round((625 * d.hist[h]) / max));
         ops.push({ t: "rect", x: 145, y, w, h: 24, r: 12, fill: isPeak ? INK : CREAM });
       }
-      if ([0, 6, 12, 18].includes(h) || isPeak) ops.push(anton({ x: MX, y: y - 2, text: String(h).padStart(2, "0"), size: 30, color: isPeak ? INK : CREAM }));
+      if (isPeak || ([0, 6, 12, 18].includes(h) && Math.abs(h - d.peak) > 1)) ops.push(anton({ x: MX, y: y - 2, text: String(h).padStart(2, "0"), size: 30, color: isPeak ? INK : CREAM }));
     }
     const kind = d.peak < 12 ? "MORNINGS" : d.peak < 17 ? "AFTERNOONS" : d.peak < 22 ? "EVENINGS" : "LATE NIGHTS";
     const py = 716 + d.peak * 36;
@@ -245,7 +245,7 @@ export const p16: StoryDef<P16> = {
     ops.push(anton({ x: MX + 2, y: 310 + (152 - hs) * 0.4, text: hero, size: hs, color: t.ink }));
     ops.push(body({ x: MX, y: 473, text: `Technically ${d.beat} of the other ${d.of}. Still bragging.`, size: 48, color: t.ink }));
     const rows = d.rows.length > 10 ? [...d.rows.slice(0, 9), ...d.rows.filter((r) => r.you && d.rows.indexOf(r) >= 9)] : d.rows;
-    const pitch = Math.min(144, Math.floor(1060 / rows.length));
+    const pitch = Math.min(144, Math.floor(1000 / rows.length));
     const dd = pitch - 24;
     const top = Math.max(...d.rows.map((r) => r.n), 1);
     rows.forEach((r, i) => {

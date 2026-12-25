@@ -4,7 +4,7 @@ import { isoWeekParts } from "@/lib/analytics/r2/weekid";
 import { THEME } from "../theme";
 import {
   tieLines,
-  COLW, CREAM, INK, MX, NAVY, SW,
+  COLW, CREAM, INK, MX, NAVY, SH, SW,
   anton, aw, arch, body, checker, crossOut, disc, dm, ellipsize, fitAnton, fmtN, gameTile, heroGame, heroName, hexagon, MEDAL_ICON, paragraph,
   pillText, plural, playerDot, ringBands, stackLines, star, stripes, tint, TROPHY_ICON, wavyLines,
   type StoryDef,
@@ -37,7 +37,7 @@ export const g01: StoryDef<G01> = {
       ops.push(anton({ x: MX + 2, y, text: num, size, color: t.ink }));
       const x = MX + aw(env, num, size) + 44;
       ops.push(anton({ x, y: y + 75, text: label, size: 56, color: t.ink }));
-      ops.push(body({ x, y: y + 118, text: joke, size: fitSp(env, joke, SW - MX - x, 44), color: t.ink }));
+      ops.push(body({ x, y: y + 126, text: joke, size: fitSp(env, joke, SW - MX - x, 44), color: t.ink }));
     });
     return ops;
   },
@@ -50,22 +50,25 @@ export const g02: StoryDef<G02> = {
     const ops: Op[] = [];
     const slugs = d.games.length ? d.games : [d.top];
     const tie = d.tiedWith.length > 0;
-    for (let r = 0; r < (tie ? 2 : 4); r++)
-      for (let c = 0; c < 6; c++) ops.push(...gameTile(slugs[(r * 6 + c) % slugs.length].slug, -40 + c * 200 + (r % 2) * 100, (tie ? 1580 : 940) + r * 200 + (c % 2) * 14, 170, { rot: -8, dim: true }));
     ops.push(anton({ x: MX, y: 275, text: "GAME OF THE YEAR", size: 70, color: t.ink }));
     ops.push(...gameTile(d.top.slug, 52, 390, 245, { rot: -8, stroke: INK, strokeWidth: 8 }));
     const hero = d.tiedWith.length ? tieLines(env, [d.top.name, ...d.tiedWith.map((g) => g.name)], COLW, 288) : heroGame(env, d.top.name, COLW, 288);
     const st = stackLines(hero.lines, { x: MX + 6, y: 665, size: hero.size, color: t.ink, gap: hero.size * 0.06 });
     ops.push(...st.ops);
     const line = d.tiedWith.length ? `A dead heat at the top: ${fmtN(d.count)} results each.` : `Most played game. ${fmtN(d.count)} results and counting.`;
-    ops.push(...paragraph(env, line, { y: st.bottom + 50, size: 56, color: t.ink, box: 880, maxLines: 2, lh: 66 }).ops);
+    const par = paragraph(env, line, { y: st.bottom + 50, size: 56, color: t.ink, box: 880, maxLines: 2, lh: 66 });
+    ops.push(...par.ops);
+    // The wall of games starts under the text, never behind it.
+    const wall = Math.max(tie ? 1580 : 940, par.bottom + 60);
+    for (let r = 0; wall + r * 200 < SH; r++)
+      for (let c = 0; c < 6; c++) ops.push(...gameTile(slugs[(r * 6 + c) % slugs.length].slug, -40 + c * 200 + (r % 2) * 100, wall + r * 200 + (c % 2) * 14, 170, { rot: -8, dim: true }));
     if (d.untouched && !tie) {
       ops.push({ t: "rect", x: 185, y: 1295, w: 720, h: 255, r: 70, fill: INK, rot: -6, pivot: [545, 1422] });
       const tile = gameTile(d.untouched.slug, 235, 1355, 135, { rot: -6, dim: true });
       ops.push(...tile);
       const nm = d.untouched.name.toUpperCase();
       ops.push(anton({ x: 410, y: 1366, text: nm, size: fitAnton(env, nm, 450, 66, 24), color: THEME.pink, rot: -6, pivot: [545, 1422] }));
-      ops.push(body({ x: 410, y: 1440, text: "Nobody touched it. Not once.", size: 44, color: CREAM, rot: -6, pivot: [545, 1422] }));
+      ops.push(body({ x: 410, y: 1440, text: "Nobody touched it. Not once.", size: fitSp(env, "Nobody touched it. Not once.", 450, 44), color: CREAM, rot: -6, pivot: [545, 1422] }));
     }
     return ops;
   },
@@ -78,17 +81,18 @@ export const g03: StoryDef<G03> = {
     const ops: Op[] = [arch(120, 750, 1100, 1300, BLUE_LIGHT)];
     ops.push(anton({ x: MX, y: 262, text: "CHAMPION OF THE YEAR", size: fitAnton(env, "CHAMPION OF THE YEAR", COLW, 74), color: t.ink }));
     const label = and(d.champions.map((c) => c.name.toUpperCase()));
-    const hero = heroName(env, label, 700, 309, 100);
+    const hero = heroName(env, label, 610, 309, 100);
     const st = stackLines(hero.lines, { x: MX + 10, y: 352, size: hero.size, color: d.champions[0]?.color ?? THEME.pink, gap: hero.size * 0.06 });
     ops.push(...st.ops);
     ops.push(star(845, 520, 150, THEME.lime, { points: 9, inner: 0.78, rot: -8 }));
     ops.push(anton({ x: 745, w: 200, align: "center", y: 440, text: String(d.weeks), size: 150, color: INK, rot: -8, pivot: [845, 520] }));
     ops.push(anton({ x: 745, w: 200, align: "center", y: 580, text: plural(d.weeks, "WEEK"), size: 44, color: INK, rot: -8, pivot: [845, 520] }));
-    ops.push(...paragraph(env, d.champions.length > 1 ? "Joint champions. Weeks won is the only stat that counts." : "Weeks won. That's the only stat that counts.", { y: st.bottom + 32, size: 56, color: t.ink, box: 700, lh: 54 }).ops);
+    const par = paragraph(env, d.champions.length > 1 ? "Joint champions. Weeks won is the only stat that counts." : "Weeks won. That's the only stat that counts.", { y: st.bottom + 32, size: 56, color: t.ink, box: 880, lh: 60 });
+    ops.push(...par.ops);
     const rows = d.rows.slice(0, 8);
-    const pitch = Math.min(118, Math.floor(640 / rows.length));
+    const y0 = Math.max(890, par.bottom + 24);
+    const pitch = Math.min(118, Math.floor((1540 - y0) / rows.length));
     const r = Math.min(46, pitch * 0.39);
-    const y0 = 890;
     rows.forEach((row, i) => {
       const cy = y0 + i * pitch + 45;
       ops.push(...playerDot(row.player, MX + r + 4, cy, r));
@@ -122,10 +126,11 @@ export const g04: StoryDef<G04> = {
     days.forEach((dn, c) => ops.push(anton({ x: 213 + c * 126 - 63, w: 126, align: "center", y: 742, text: dn, size: 38, color: t.ink })));
     const players = d.rows;
     const rowsN = players.length;
-    for (let r = 0; r < rowsN; r++) ops.push(anton({ x: MX, y: 826 + r * 108, text: ordinalOfLocal(r + 1), size: 38, color: t.ink }));
+    const pitch = Math.min(108, Math.floor(690 / rowsN));
+    for (let r = 0; r < rowsN; r++) ops.push(anton({ x: MX, y: 826 + r * pitch, text: ordinalOfLocal(r + 1), size: 38, color: t.ink }));
     for (let c = 0; c < 7; c++) {
       const order = players.map((p, i) => ({ p, rank: p.ranks[c] ?? 99, i })).sort((a, b) => a.rank - b.rank || a.i - b.i);
-      order.forEach((o, r) => ops.push(...playerDot(o.p.player, 213 + c * 126, 846 + r * 108, 47, { strokeWidth: r === 0 ? 12 : 6 })));
+      order.forEach((o, r) => ops.push(...playerDot(o.p.player, 213 + c * 126, 846 + r * pitch, Math.min(47, pitch * 0.44), { strokeWidth: r === 0 ? 12 : 6 })));
     }
     ops.push(body({ x: MX, y: 1560, text: `Top row = who led that night. ${d.leader.name} held on.`, size: fitSp(env, `Top row = who led that night. ${d.leader.name} held on.`, COLW, 50), color: t.ink }));
     return ops;
@@ -155,8 +160,8 @@ export const g05: StoryDef<G05> = {
       ops.push({ t: "rect", x: 108, y: y + 63, w: 864, h: 3, fill: "#3A3935" });
     });
     ops.push(anton({ x: 108, y: 1430, text: `${d.game.name.toUpperCase()} · ${dm(d.date).toUpperCase()} · FINAL SCORE`, size: fitAnton(env, `${d.game.name.toUpperCase()} · ${dm(d.date).toUpperCase()} · FINAL SCORE`, 620, 38, 18, 3), color: MUTED, ls: 3 }));
-    ops.push(star(880, 1545, 160, THEME.lime, { points: 9, inner: 0.62, rot: -8, stroke: INK, strokeWidth: 6 }));
-    ["CLOSEST", "EVER"].forEach((l, i) => ops.push(anton({ x: 740, w: 280, align: "center", y: 1480 + i * 56, text: l, size: 52, color: INK, rot: -8, pivot: [880, 1545] })));
+    ops.push(star(880, 1490, 160, THEME.lime, { points: 9, inner: 0.62, rot: -8, stroke: INK, strokeWidth: 6 }));
+    ["CLOSEST", "EVER"].forEach((l, i) => ops.push(anton({ x: 740, w: 280, align: "center", y: 1425 + i * 56, text: l, size: 52, color: INK, rot: -8, pivot: [880, 1490] })));
     return ops;
   },
 };
@@ -196,7 +201,10 @@ export const g07: StoryDef<G07> = {
     ops.push(anton({ x: MX, y: 338, text: "TONIGHT · THE GROUP CHAT ARENA", size: fitAnton(env, "TONIGHT · THE GROUP CHAT ARENA", COLW, 40, 20, 5), color: CREAM, ls: 5 }));
     const A = heroName(env, d.a.name, COLW, 289, 80);
     const B = heroName(env, d.b.name, COLW, 289, 80);
-    const size = Math.min(A.size, B.size);
+    // Both names, the VS badge and the score panel share the space between y 400 and 1190.
+    let size = Math.min(A.size, B.size);
+    const stackH = (s: number) => [d.a.name, d.b.name].reduce((h, n) => { const k = heroName(env, n, COLW, s, 60).lines.length; return h + k * s * 0.858 + (k - 1) * s * 0.06; }, 0);
+    while (size > 60 && 400 + stackH(size) + 164 + 28 > 1190) size -= 2;
     const la = heroName(env, d.a.name, COLW, size, 60).lines;
     const lb = heroName(env, d.b.name, COLW, size, 60).lines;
     const near = (a: string, b: string) => { const h = (x: string) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16)); const [p, q] = [h(a), h(b)]; return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 110; };
@@ -240,7 +248,7 @@ export const g08: StoryDef<G08> = {
     ops.push(body({ x: MX, y: 465, text: "Sort of. One trophy each, no refunds.", size: 56, color: t.ink }));
     const list = d.awards.slice(0, 14);
     const compact = list.length > 6;
-    const ch = compact ? Math.min(150, Math.floor(1130 / Math.ceil(list.length / 2)) - 12) : 300;
+    const ch = compact ? Math.min(150, Math.floor(1090 / Math.ceil(list.length / 2)) - 24) : 300;
     list.forEach((a, i) => {
       const x = i % 2 === 0 ? MX : 552;
       const y = 570 + Math.floor(i / 2) * (ch + 24);
@@ -285,8 +293,12 @@ export const g09: StoryDef<G09> = {
     if (champ) {
       ops.push(...playerDot(champ, 157, 412, 98, { strokeWidth: 8 }));
       ops.push(anton({ x: 292, y: 305, text: d.champions.length > 1 ? "JOINT CHAMPIONS" : "CHAMPION", size: 38, color: t.ink, ls: 6 }));
-      const hero = heroName(env, and(d.champions.map((c) => c.name.toUpperCase())), 728, 177, 70);
-      ops.push(...stackLines(hero.lines, { x: 292, y: 360 - (hero.lines.length - 1) * 8, size: hero.size, color: t.ink, gap: hero.size * 0.06 }).ops);
+      // The row is 160px tall: one line when it can stay big, else two small ones.
+      const names = and(d.champions.map((c) => c.name.toUpperCase()));
+      const one = fitAnton(env, names, 728, 177, 1);
+      const hero = one >= 84 ? { lines: [names], size: one } : heroName(env, names, 728, 88, 40);
+      const heroH = hero.lines.length * hero.size * 0.858 + (hero.lines.length - 1) * hero.size * 0.06;
+      ops.push(...stackLines(hero.lines, { x: 292, y: 360 + (152 - heroH) / 2, size: hero.size, color: t.ink, gap: hero.size * 0.06 }).ops);
     } else ops.push(anton({ x: MX, y: 330, text: "NO CHAMPION YET", size: 120, color: t.ink }));
     const line = (y: number) => ops.push({ t: "rect", x: MX, y, w: COLW, h: 6, fill: INK });
     line(540);

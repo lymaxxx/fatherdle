@@ -12,6 +12,13 @@ export const ANTON = 'Anton, Impact, sans-serif';
 
 export type FontKey = "anton" | "spline";
 
+/**
+ * Distance from the middle of a text's line box down to its baseline, in em. Text is drawn on the alphabetic
+ * baseline with these values because canvas `textBaseline = "middle"` differs by browser: Safari puts Anton
+ * 0.14 em lower than Chrome, which pushed large numbers into the text under them.
+ */
+const MID_TO_BASELINE: Record<FontKey, number> = { anton: 0.2814, spline: 0.3029 };
+
 /** CSS font-family for a text op. */
 export function opFontFamily(op: { font?: FontKey }): string {
   if (op.font === "anton") return ANTON;
@@ -124,7 +131,7 @@ function drawMesh(ctx: CanvasRenderingContext2D, op: Extract<Op, { t: "rect" }>)
 }
 
 export function drawOps(ctx: CanvasRenderingContext2D, ops: Op[]) {
-  ctx.textBaseline = "middle";
+  ctx.textBaseline = "alphabetic";
   for (const op of ops) {
     const rot = (op.t === "rect" || op.t === "text" || op.t === "path") && op.rot ? op : null;
     if (rot) {
@@ -219,14 +226,15 @@ export function drawOps(ctx: CanvasRenderingContext2D, ops: Op[]) {
       ctx.letterSpacing = `${op.ls ?? 0}px`;
       ctx.font = `${op.font === "anton" ? 400 : op.weight} ${op.size}px ${opFontFamily(op)}`;
       const tx = op.align === "right" ? op.x + (op.w ?? 0) : op.align === "center" ? op.x + (op.w ?? 0) / 2 : op.x;
+      const ty = op.top + op.lh / 2 + MID_TO_BASELINE[op.font ?? "spline"] * op.size;
       ctx.textAlign = op.align ?? "left";
       if (op.stroke) {
         ctx.strokeStyle = op.stroke;
         ctx.lineWidth = op.strokeWidth ?? 2;
         ctx.lineJoin = "round";
-        ctx.strokeText(op.text, tx, op.top + op.lh / 2);
+        ctx.strokeText(op.text, tx, ty);
       }
-      if (op.color !== "transparent") ctx.fillText(op.text, tx, op.top + op.lh / 2);
+      if (op.color !== "transparent") ctx.fillText(op.text, tx, ty);
     } else if (op.t === "logo") {
       ctx.save();
       ctx.translate(op.x, op.y);

@@ -140,8 +140,13 @@ export const p06: StoryDef<P06> = {
   bg: THEME.pink, alts: [THEME.lime, THEME.teal, THEME.sky],
   build(d, env, t) {
     const ops: Op[] = [disc(300, 1620, 630, tint(t, 0.1))];
-    const head = `${env.you ? "YOU" : env.name.toUpperCase()} WON ${d.game.name.toUpperCase()}`;
-    const alt = `${env.you ? "YOU" : env.name.toUpperCase()} WON ${d.game.short.toUpperCase()}`;
+    const best = Math.max(0, ...d.others.map((o) => o.rate));
+    // Your best game is only "won" when nobody else has a higher rate in it.
+    const led = best <= d.rate;
+    const who = env.name.toUpperCase();
+    const lead = led ? `${env.you ? "YOU" : who} WON` : `${env.you ? "YOUR" : `${who}'S`} BEST:`;
+    const head = `${lead} ${d.game.name.toUpperCase()}`;
+    const alt = `${lead} ${d.game.short.toUpperCase()}`;
     const useShort = fitAnton(env, head, COLW, 107, 0) < 60;
     const text = useShort ? alt : head;
     ops.push(anton({ x: MX, y: 245, text, size: fitAnton(env, text, COLW, 107, 20), color: t.ink }));
@@ -149,15 +154,14 @@ export const p06: StoryDef<P06> = {
     ops.push({ t: "arc", cx: 345, cy: 675, r: 285, thickness: 87, start: 0, end: 1, color: tint(t, 0.16) });
     ops.push({ t: "arc", cx: 345, cy: 675, r: 285, thickness: 87, start: 0, end: Math.min(1, d.rate), color: t.ink });
     ops.push(anton({ x: 60, w: 570, align: "center", y: 585, text: `${pct}%`, size: 160, color: t.ink }));
-    ops.push(body({ x: 60, w: 570, align: "center", y: 718, text: "of days", size: 46, color: t.ink, weight: 600 }));
-    const best = d.others[0]?.rate ?? 0;
-    const line = d.tiedWith.length ? `A tie with ${names(d.tiedWith)}. Pick a favourite.` : best < d.rate * 0.75 || !d.others.length ? "Nobody else came close." : "Close, but this one's yours.";
-    ops.push(body({ x: MX, y: 1010, text: line, size: 64, color: t.ink, weight: 600 }));
+    ops.push(body({ x: 60, w: 570, align: "center", y: 734, text: "of days", size: 46, color: t.ink, weight: 600 }));
+    const line = !led ? "Not the group's best. Still a personal favourite." : d.tiedWith.length ? `A tie with ${names(d.tiedWith)}. Pick a favourite.` : best < d.rate * 0.75 || !d.others.length ? "Nobody else came close." : "Close, but this one's yours.";
+    ops.push(body({ x: MX, y: 1010, text: line, size: fitSize(env, line, COLW, 64), color: t.ink, weight: 600 }));
     d.others.slice(0, 4).forEach((o, i) => {
       const cy = 1180 + i * 102;
       ops.push(disc(100, cy, 41, o.player.color, INK, 6));
       ops.push(anton({ x: 59, w: 82, align: "center", y: cy - 21, text: o.player.initials.toUpperCase(), size: 42, color: INK }));
-      const w = Math.max(60, Math.round((620 * o.rate) / Math.max(d.rate, 0.01)));
+      const w = Math.max(60, Math.round((620 * o.rate) / Math.max(d.rate, best, 0.01)));
       ops.push({ t: "rect", x: 168, y: cy - 15, w, h: 30, r: 15, fill: INK });
       ops.push(anton({ x: 168 + w + 30, y: cy - 22, text: `${Math.round(o.rate * 100)}%`, size: 52, color: t.ink }));
     });
