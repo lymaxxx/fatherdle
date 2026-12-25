@@ -7,23 +7,28 @@ import { WRAPPED } from "@/r2/tokens";
 import { Modal } from "./Modal";
 
 /** Kept apart from the pill's "seen" flag, which is also set by visiting the page while it is still locked. */
-export const WRAPPED_ANNOUNCED_KEY = `puzzleague.wrappedAnnounced.${WRAPPED.year}`;
+export const WRAPPED_ANNOUNCED_KEY = `puzzleague.wrappedPopupShown.${WRAPPED.year}`;
 
 /**
  * "Wrapped is live": shown once per device, the first time the app is opened after Wrapped opens.
- * `ready` is false while Wrapped is closed or another dialog is up; opening the Wrapped page itself counts as told.
+ * `ready` is false while Wrapped is closed or another dialog is up. It never covers the Wrapped
+ * page itself, but waits for the next other page. `/?wrapped=popup` previews it without marking it as shown.
  */
 export function WrappedAnnounce({ ready, onWrapped }: { ready: boolean; onWrapped: boolean }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || onWrapped) return;
+    if (new URLSearchParams(window.location.search).get("wrapped") === "popup") {
+      setOpen(true);
+      return;
+    }
     try {
       if (window.localStorage.getItem(WRAPPED_ANNOUNCED_KEY) === "1") return;
       window.localStorage.setItem(WRAPPED_ANNOUNCED_KEY, "1");
     } catch {
       return; // Storage is blocked: skip it rather than show it on every visit.
     }
-    if (!onWrapped) setOpen(true);
+    setOpen(true);
   }, [ready, onWrapped]);
   const close = () => setOpen(false);
   return (
